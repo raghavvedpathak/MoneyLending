@@ -1,0 +1,1156 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/clock/today_provider.dart';
+import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/caps.dart';
+import '../../../core/domain/date_only.dart';
+import '../../../core/domain/exceptions.dart';
+import '../../../core/domain/ledger_item.dart';
+import '../../../core/domain/ledger_record.dart';
+import '../../../core/domain/party.dart';
+import '../../../core/domain/photo_store.dart';
+import '../../../core/domain/record_draft.dart';
+import '../../../core/domain/record_type.dart';
+import '../../../core/engine/ledger_engine.dart';
+import '../../../core/format/format.dart';
+import '../../../core/ui/app_text.dart';
+import 'item_entry_notifier.dart';
+
+/// Family parameter identifying NEW vs EDIT entry mode (§Step 6).
+@immutable
+class AddEditRecordArgs {
+  final String? recordId;
+  final RecordType? initialType;
+
+  const AddEditRecordArgs({
+    this.recordId,
+    this.initialType,
+  }) : assert(recordId != null || initialType != null);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AddEditRecordArgs &&
+          other.recordId == recordId &&
+          other.initialType == initialType;
+
+  @override
+  int get hashCode => Object.hash(recordId, initialType);
+}
+
+/// Summary shown in confirmation dialog when an edit changes principal, rate, or end date
+/// on a record that already has payments (§Step 6).
+@immutable
+class EditSplitConfirmationPreview {
+  final int paymentCount;
+  final Money oldTotalDue;
+  final Money newTotalDue;
+
+  const EditSplitConfirmationPreview({
+    required this.paymentCount,
+    required this.oldTotalDue,
+    required this.newTotalDue,
+  });
+}
+
+@immutable
+class AddEditRecordState {
+  final bool isLoading;
+  final String? loadError;
+  final bool isSaving;
+  final String? submitError;
+
+  final String? recordId;
+  final RecordType type; // stored once; AddEditRecordNotifier exposes NO setter
+  final LedgerRecord? loadedRecord;
+
+  // Party
+  final bool partyLocked;
+  final String? lockedPartyName;
+  final String? lockedPartyDisplayId;
+  final int paymentCount;
+  final String? selectedPartyId;
+  final String partySearchQuery;
+
+  // Linked Borrower record (when type == RecordType.lender)
+  final String? linkedRecordId;
+  final DateOnly? linkedRecordStartDate;
+  final String? linkedRecordDisplayLabel;
+  final bool linkedRecordIsReadOnlySettled;
+  final List<LedgerItem> linkedRecordItems;
+  final Set<String> linkedPledgedOutItemIds;
+  final Set<String> linkedCheckedSourceItemIds;
+
+  // Borrower-edit constraints (when editing an active Borrower record)
+  final Set<String> borrowerPledgedOutItemIds;
+  final DateOnly? earliestLinkedLenderStart;
+
+  // Dates
+  final DateOnly today;
+  final DateOnly? startDate;
+  final String? startDateInputError;
+  final bool dateLocked;
+
+  final bool noEndDate;
+  final DateOnly? endDate;
+  final String? endDateInputError;
+
+  // Amounts & rates
+  final String principalText;
+  final Money? principalMoney;
+  final String? principalError;
+
+  final String interestRateText;
+  final int? interestRateBp;
+  final String? interestRateError;
+  final bool userEditedInterestRate;
+
+  // Collateral items + active item sub-form
+  final List<EditableItemRow> items;
+  final ItemSubFormState subForm;
+  final int nextDraftSeq;
+
+  // Newly saved temp photos on disk (to clean up if dismissed/cancelled)
+  final List<String> unsavedTempPhotoPaths;
+
+  const AddEditRecordState({
+    this.isLoading = true,
+    this.loadError,
+    this.isSaving = false,
+    this.submitError,
+    this.recordId,
+    required this.type,
+    this.loadedRecord,
+    this.partyLocked = false,
+    this.lockedPartyName,
+    this.lockedPartyDisplayId,
+    this.paymentCount = 0,
+    this.selectedPartyId,
+    this.partySearchQuery = '',
+    this.linkedRecordId,
+    this.linkedRecordStartDate,
+    this.linkedRecordDisplayLabel,
+    this.linkedRecordIsReadOnlySettled = false,
+    this.linkedRecordItems = const [],
+    this.linkedPledgedOutItemIds = const {},
+    this.linkedCheckedSourceItemIds = const {},
+    this.borrowerPledgedOutItemIds = const {},
+    this.earliestLinkedLenderStart,
+    required this.today,
+    this.startDate,
+    this.startDateInputError,
+    this.dateLocked = false,
+    this.noEndDate = true,
+    this.endDate,
+    this.endDateInputError,
+    this.principalText = '',
+    this.principalMoney,
+    this.principalError,
+    this.interestRateText = '',
+    this.interestRateBp,
+    this.interestRateError,
+    this.userEditedInterestRate = false,
+    this.items = const [],
+    this.subForm = const ItemSubFormState(),
+    this.nextDraftSeq = 1,
+    this.unsavedTempPhotoPaths = const [],
+  });
+
+  bool get isEditMode => recordId != null;
+
+  static const DateOnly minStartDate = DateOnly(2000, 1, 1);
+
+  String? get startDateError {
+    if (dateLocked) return null;
+    if (startDateInputError != null) return startDateInputError;
+    final d = startDate;
+    if (d == null) return AppText.errorInvalidDate;
+    if (d > today) return AppText.errorFutureDate;
+    if (d < minStartDate) {
+      return AppText.errorDateBefore(formatDate(minStartDate));
+    }
+    if (type.isLender &&
+        linkedRecordStartDate != null &&
+        d < linkedRecordStartDate!) {
+      return AppText.formatCannotBeBefore(linkedRecordStartDate!);
+    }
+    if (type.isBorrower &&
+        earliestLinkedLenderStart != null &&
+        d > earliestLinkedLenderStart!) {
+      return AppText.formatCannotBeAfter(earliestLinkedLenderStart!);
+    }
+    return null;
+  }
+
+  String? get endDateError {
+    if (noEndDate) return null;
+    if (endDateInputError != null) return endDateInputError;
+    final end = endDate;
+    if (end == null) return null;
+    final start = startDate;
+    if (start != null) {
+      if (end < start) return AppText.errorEndDateBeforeStart;
+      if (getMonthsBetween(start, end) > LedgerCaps.maxLoanMonths) {
+        return AppText.errorSpanExceeds600Months;
+      }
+    }
+    return null;
+  }
+
+  bool get canSave {
+    if (isLoading || isSaving || loadError != null) return false;
+    if (selectedPartyId == null || selectedPartyId!.isEmpty) return false;
+    if (startDate == null || startDateError != null) return false;
+    if (!noEndDate && (endDate == null || endDateError != null)) return false;
+    if (principalMoney == null || principalError != null) return false;
+    if (interestRateBp == null || interestRateError != null) return false;
+    if (!subForm.isUntouched) return false;
+    return true;
+  }
+
+  AddEditRecordState copyWith({
+    bool? isLoading,
+    String? loadError,
+    bool clearLoadError = false,
+    bool? isSaving,
+    String? submitError,
+    bool clearSubmitError = false,
+    RecordType? type,
+    LedgerRecord? loadedRecord,
+    bool? partyLocked,
+    String? lockedPartyName,
+    String? lockedPartyDisplayId,
+    int? paymentCount,
+    String? selectedPartyId,
+    bool clearSelectedPartyId = false,
+    String? partySearchQuery,
+    String? linkedRecordId,
+    bool clearLinkedRecord = false,
+    DateOnly? linkedRecordStartDate,
+    String? linkedRecordDisplayLabel,
+    bool? linkedRecordIsReadOnlySettled,
+    List<LedgerItem>? linkedRecordItems,
+    Set<String>? linkedPledgedOutItemIds,
+    Set<String>? linkedCheckedSourceItemIds,
+    Set<String>? borrowerPledgedOutItemIds,
+    DateOnly? earliestLinkedLenderStart,
+    DateOnly? today,
+    DateOnly? startDate,
+    String? startDateInputError,
+    bool clearStartDateInputError = false,
+    bool? dateLocked,
+    bool? noEndDate,
+    DateOnly? endDate,
+    bool clearEndDate = false,
+    String? endDateInputError,
+    bool clearEndDateInputError = false,
+    String? principalText,
+    Money? principalMoney,
+    bool clearPrincipalMoney = false,
+    String? principalError,
+    bool clearPrincipalError = false,
+    String? interestRateText,
+    int? interestRateBp,
+    bool clearInterestRateBp = false,
+    String? interestRateError,
+    bool clearInterestRateError = false,
+    bool? userEditedInterestRate,
+    List<EditableItemRow>? items,
+    ItemSubFormState? subForm,
+    int? nextDraftSeq,
+    List<String>? unsavedTempPhotoPaths,
+  }) {
+    return AddEditRecordState(
+      isLoading: isLoading ?? this.isLoading,
+      loadError: clearLoadError ? null : (loadError ?? this.loadError),
+      isSaving: isSaving ?? this.isSaving,
+      submitError: clearSubmitError ? null : (submitError ?? this.submitError),
+      recordId: recordId,
+      type: type ?? this.type,
+      loadedRecord: loadedRecord ?? this.loadedRecord,
+      partyLocked: partyLocked ?? this.partyLocked,
+      lockedPartyName: lockedPartyName ?? this.lockedPartyName,
+      lockedPartyDisplayId: lockedPartyDisplayId ?? this.lockedPartyDisplayId,
+      paymentCount: paymentCount ?? this.paymentCount,
+      selectedPartyId: clearSelectedPartyId
+          ? null
+          : (selectedPartyId ?? this.selectedPartyId),
+      partySearchQuery: partySearchQuery ?? this.partySearchQuery,
+      linkedRecordId:
+          clearLinkedRecord ? null : (linkedRecordId ?? this.linkedRecordId),
+      linkedRecordStartDate: clearLinkedRecord
+          ? null
+          : (linkedRecordStartDate ?? this.linkedRecordStartDate),
+      linkedRecordDisplayLabel: clearLinkedRecord
+          ? null
+          : (linkedRecordDisplayLabel ?? this.linkedRecordDisplayLabel),
+      linkedRecordIsReadOnlySettled: clearLinkedRecord
+          ? false
+          : (linkedRecordIsReadOnlySettled ??
+              this.linkedRecordIsReadOnlySettled),
+      linkedRecordItems: clearLinkedRecord
+          ? const []
+          : (linkedRecordItems ?? this.linkedRecordItems),
+      linkedPledgedOutItemIds: clearLinkedRecord
+          ? const {}
+          : (linkedPledgedOutItemIds ?? this.linkedPledgedOutItemIds),
+      linkedCheckedSourceItemIds: clearLinkedRecord
+          ? const {}
+          : (linkedCheckedSourceItemIds ?? this.linkedCheckedSourceItemIds),
+      borrowerPledgedOutItemIds:
+          borrowerPledgedOutItemIds ?? this.borrowerPledgedOutItemIds,
+      earliestLinkedLenderStart:
+          earliestLinkedLenderStart ?? this.earliestLinkedLenderStart,
+      today: today ?? this.today,
+      startDate: startDate ?? this.startDate,
+      startDateInputError: clearStartDateInputError
+          ? null
+          : (startDateInputError ?? this.startDateInputError),
+      dateLocked: dateLocked ?? this.dateLocked,
+      noEndDate: noEndDate ?? this.noEndDate,
+      endDate: clearEndDate ? null : (endDate ?? this.endDate),
+      endDateInputError: clearEndDateInputError
+          ? null
+          : (endDateInputError ?? this.endDateInputError),
+      principalText: principalText ?? this.principalText,
+      principalMoney:
+          clearPrincipalMoney ? null : (principalMoney ?? this.principalMoney),
+      principalError:
+          clearPrincipalError ? null : (principalError ?? this.principalError),
+      interestRateText: interestRateText ?? this.interestRateText,
+      interestRateBp:
+          clearInterestRateBp ? null : (interestRateBp ?? this.interestRateBp),
+      interestRateError: clearInterestRateError
+          ? null
+          : (interestRateError ?? this.interestRateError),
+      userEditedInterestRate:
+          userEditedInterestRate ?? this.userEditedInterestRate,
+      items: items ?? this.items,
+      subForm: subForm ?? this.subForm,
+      nextDraftSeq: nextDraftSeq ?? this.nextDraftSeq,
+      unsavedTempPhotoPaths:
+          unsavedTempPhotoPaths ?? this.unsavedTempPhotoPaths,
+    );
+  }
+}
+
+/// State & business logic controller for [AddEditRecordBottomSheet] (§Step 6).
+///
+/// Notice: [recordType] is stored once at initialization and has NO public setter.
+class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
+  final AddEditRecordArgs arg;
+  int _loadGeneration = 0;
+
+  AddEditRecordNotifier(this.arg);
+
+  /// Read-only access to the immutable record type.
+  RecordType get recordType => state.type;
+
+  @override
+  AddEditRecordState build() {
+    final today = ref.watch(todayProvider);
+    final initialType = arg.initialType ?? RecordType.borrower;
+
+    Future.microtask(_initialize);
+
+    return AddEditRecordState(
+      isLoading: true,
+      recordId: arg.recordId,
+      type: initialType,
+      today: today,
+      startDate: today,
+      noEndDate: true,
+    );
+  }
+
+  Future<void> _initialize() async {
+    final gen = ++_loadGeneration;
+    try {
+      final today = ref.read(todayProvider);
+      final recordRepo = ref.read(recordRepositoryProvider);
+      final borrowerRepo = ref.read(borrowerRepositoryProvider);
+      final lenderRepo = ref.read(lenderRepositoryProvider);
+      final settingsRepo = ref.read(settingsRepositoryProvider);
+
+      if (arg.recordId == null) {
+        // NEW mode: pre-fill interestRate from settings.defaultInterestRate when > 0 (R6-4)
+        final settings = await settingsRepo.getSettingsOnce();
+        if (!ref.mounted || gen != _loadGeneration) return;
+
+        var rateText = state.interestRateText;
+        var rateBp = state.interestRateBp;
+        if (!state.userEditedInterestRate &&
+            settings.defaultInterestRate > 0) {
+          rateText = formatRate(settings.defaultInterestRate);
+          rateBp = settings.defaultInterestRate;
+        }
+
+        state = state.copyWith(
+          isLoading: false,
+          today: today,
+          startDate: state.startDate ?? today,
+          interestRateText: rateText,
+          interestRateBp: rateBp,
+        );
+        return;
+      }
+
+      // EDIT mode: load record via getRecordById BEFORE rendering form
+      final loaded = await recordRepo.getRecordById(arg.recordId!);
+      if (!ref.mounted || gen != _loadGeneration) return;
+
+      if (loaded == null) {
+        state = state.copyWith(
+          isLoading: false,
+          loadError: 'Record not found',
+        );
+        return;
+      }
+
+      final hasPayments = loaded.payments.isNotEmpty;
+      String? lockedName;
+      String? lockedDisplayId;
+      if (loaded.type.isBorrower && loaded.borrowerId != null) {
+        final b = await borrowerRepo.getBorrowerById(loaded.borrowerId!);
+        lockedName = b?.name;
+        lockedDisplayId = b?.displayId;
+      } else if (loaded.type.isLender && loaded.lenderId != null) {
+        final l = await lenderRepo.getLenderById(loaded.lenderId!);
+        lockedName = l?.name;
+        lockedDisplayId = l?.displayId;
+      }
+      if (!ref.mounted || gen != _loadGeneration) return;
+
+      // Linked record details (for Lender records)
+      DateOnly? linkedStart;
+      String? linkedLabel;
+      bool linkedReadOnlySettled = false;
+      List<LedgerItem> linkedItems = const [];
+      Set<String> linkedPledgedIds = const {};
+      final checkedSourceIds = <String>{
+        for (final item in loaded.items)
+          if (item.sourceItemId != null && item.sourceItemId!.isNotEmpty)
+            item.sourceItemId!,
+      };
+
+      if (loaded.type.isLender &&
+          loaded.linkedRecordId != null &&
+          loaded.linkedRecordId!.isNotEmpty) {
+        final linkedRec = await recordRepo.getRecordById(loaded.linkedRecordId!);
+        if (!ref.mounted || gen != _loadGeneration) return;
+        if (linkedRec != null) {
+          linkedStart = linkedRec.startDate;
+          final linkedBorrower = linkedRec.borrowerId != null
+              ? await borrowerRepo.getBorrowerById(linkedRec.borrowerId!)
+              : null;
+          if (!ref.mounted || gen != _loadGeneration) return;
+          final bName = linkedBorrower?.name ?? AppText.emptyValueDash;
+          linkedLabel = '$bName · ${linkedRec.transactionId}';
+          linkedReadOnlySettled = !linkedRec.status.isActive;
+          if (linkedRec.status.isActive) {
+            linkedItems = linkedRec.items;
+            linkedPledgedIds = await recordRepo.getActivePledgedSourceItemIds(
+              excludingLenderRecordId: loaded.id,
+            );
+            if (!ref.mounted || gen != _loadGeneration) return;
+          }
+        }
+      }
+
+      // Borrower constraints: pledged items + earliest linked Lender start date
+      Set<String> borrowerPledgedIds = const {};
+      DateOnly? earliestLenderStart;
+      if (loaded.type.isBorrower) {
+        final allPledged = await recordRepo.getActivePledgedSourceItemIds();
+        if (!ref.mounted || gen != _loadGeneration) return;
+        borrowerPledgedIds = {
+          for (final item in loaded.items)
+            if (allPledged.contains(item.id)) item.id,
+        };
+        final linkedLenders =
+            await recordRepo.getLinkedLenderRecords(loaded.id);
+        for (final lr in linkedLenders) {
+          if (earliestLenderStart == null ||
+              lr.startDate < earliestLenderStart) {
+            earliestLenderStart = lr.startDate;
+          }
+        }
+        if (!ref.mounted || gen != _loadGeneration) return;
+      }
+
+      int seq = 1;
+      final editableItems = [
+        for (final item in loaded.items)
+          EditableItemRow.fromDomain(
+            item,
+            draftKey: 'edit_${seq++}',
+            isPledgedOut: borrowerPledgedIds.contains(item.id),
+          ),
+      ];
+
+      state = state.copyWith(
+        isLoading: false,
+        type: loaded.type,
+        loadedRecord: loaded,
+        today: today,
+        partyLocked: hasPayments,
+        lockedPartyName: lockedName,
+        lockedPartyDisplayId: lockedDisplayId,
+        paymentCount: loaded.payments.length,
+        selectedPartyId:
+            loaded.type.isBorrower ? loaded.borrowerId : loaded.lenderId,
+        linkedRecordId: loaded.linkedRecordId,
+        linkedRecordStartDate: linkedStart,
+        linkedRecordDisplayLabel: linkedLabel,
+        linkedRecordIsReadOnlySettled: linkedReadOnlySettled,
+        linkedRecordItems: linkedItems,
+        linkedPledgedOutItemIds: linkedPledgedIds,
+        linkedCheckedSourceItemIds: checkedSourceIds,
+        borrowerPledgedOutItemIds: borrowerPledgedIds,
+        earliestLinkedLenderStart: earliestLenderStart,
+        startDate: loaded.startDate,
+        dateLocked: hasPayments,
+        noEndDate: loaded.endDate == null,
+        endDate: loaded.endDate,
+        principalText: paiseToExportNum(loaded.principalAmount.paise).toString(),
+        principalMoney: loaded.principalAmount,
+        interestRateText: formatRate(loaded.interestRate),
+        interestRateBp: loaded.interestRate,
+        userEditedInterestRate: true,
+        items: editableItems,
+        nextDraftSeq: seq,
+      );
+    } catch (e) {
+      if (!ref.mounted || gen != _loadGeneration) return;
+      state = state.copyWith(
+        isLoading: false,
+        loadError: e.toString(),
+      );
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Party & Link Selection
+  // --------------------------------------------------------------------------
+
+  void setPartySearchQuery(String query) {
+    state = state.copyWith(partySearchQuery: query);
+  }
+
+  void selectParty(String? partyId) {
+    if (state.partyLocked) return;
+    state = state.copyWith(
+      selectedPartyId: partyId,
+      clearSelectedPartyId: partyId == null,
+      clearSubmitError: true,
+    );
+  }
+
+  Future<void> selectLinkedBorrowerRecord(
+    LedgerRecord? borrowerRecord, {
+    required Map<String, Borrower> borrowersById,
+  }) async {
+    if (state.type.isBorrower || state.linkedRecordIsReadOnlySettled) return;
+
+    if (borrowerRecord == null) {
+      // Remove any copies previously added via linked selection
+      final remaining = state.items
+          .where((row) =>
+              row.draft.sourceItemId == null ||
+              !state.linkedCheckedSourceItemIds
+                  .contains(row.draft.sourceItemId))
+          .toList();
+      state = state.copyWith(
+        clearLinkedRecord: true,
+        items: remaining,
+        clearSubmitError: true,
+      );
+      return;
+    }
+
+    final recordRepo = ref.read(recordRepositoryProvider);
+    final pledgedIds = await recordRepo.getActivePledgedSourceItemIds(
+      excludingLenderRecordId: state.recordId,
+    );
+    if (!ref.mounted) return;
+
+    final bName =
+        borrowersById[borrowerRecord.borrowerId]?.name ?? AppText.emptyValueDash;
+    final label = '$bName · ${borrowerRecord.transactionId}';
+
+    // Remove previously auto-copied items from prior linked selection (if link changed)
+    final nonLinkedItems = state.items
+        .where((row) =>
+            row.draft.sourceItemId == null ||
+            row.draft.id != null)
+        .toList();
+
+    final alreadyLinkedSourceIds = {
+      for (final row in nonLinkedItems)
+        if (row.draft.sourceItemId != null) row.draft.sourceItemId!,
+    };
+
+    int seq = state.nextDraftSeq;
+    final copiedRows = <EditableItemRow>[];
+    final checkedIds = <String>{...alreadyLinkedSourceIds};
+
+    for (final srcItem in borrowerRecord.items) {
+      if (pledgedIds.contains(srcItem.id)) continue; // pledged-out shown disabled
+      if (alreadyLinkedSourceIds.contains(srcItem.id)) continue;
+      checkedIds.add(srcItem.id);
+      copiedRows.add(
+        EditableItemRow.copyFromSourceItem(
+          srcItem,
+          draftKey: 'copy_${seq++}',
+        ),
+      );
+    }
+
+    state = state.copyWith(
+      linkedRecordId: borrowerRecord.id,
+      linkedRecordStartDate: borrowerRecord.startDate,
+      linkedRecordDisplayLabel: label,
+      linkedRecordIsReadOnlySettled: false,
+      linkedRecordItems: borrowerRecord.items,
+      linkedPledgedOutItemIds: pledgedIds,
+      linkedCheckedSourceItemIds: checkedIds,
+      items: [...nonLinkedItems, ...copiedRows],
+      nextDraftSeq: seq,
+      clearSubmitError: true,
+    );
+  }
+
+  void toggleLinkedItemCopy(LedgerItem sourceItem, bool checked) {
+    if (state.linkedPledgedOutItemIds.contains(sourceItem.id)) return;
+    final updatedChecked = Set<String>.from(state.linkedCheckedSourceItemIds);
+    final updatedItems = List<EditableItemRow>.from(state.items);
+    int seq = state.nextDraftSeq;
+
+    if (checked) {
+      updatedChecked.add(sourceItem.id);
+      final alreadyPresent =
+          updatedItems.any((r) => r.draft.sourceItemId == sourceItem.id);
+      if (!alreadyPresent) {
+        updatedItems.add(
+          EditableItemRow.copyFromSourceItem(
+            sourceItem,
+            draftKey: 'copy_${seq++}',
+          ),
+        );
+      }
+    } else {
+      updatedChecked.remove(sourceItem.id);
+      updatedItems.removeWhere((r) => r.draft.sourceItemId == sourceItem.id);
+    }
+
+    state = state.copyWith(
+      linkedCheckedSourceItemIds: updatedChecked,
+      items: updatedItems,
+      nextDraftSeq: seq,
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // Dates, Principal & Interest Rate
+  // --------------------------------------------------------------------------
+
+  Future<void> setStartDate(DateOnly? date) async {
+    if (state.dateLocked) return;
+    state = state.copyWith(
+      startDate: date,
+      clearStartDateInputError: true,
+      clearSubmitError: true,
+    );
+    // FIX-RATE-ASOF-1: re-fill active item sub-form rate when date changes if user didn't override
+    if (date != null &&
+        state.subForm.category != null &&
+        state.subForm.category!.isNotEmpty &&
+        !state.subForm.userEditedRate) {
+      await _autoFillSubFormRate(state.subForm.category!, date);
+    }
+  }
+
+  void setStartDateValidationError(String? error) {
+    state = state.copyWith(
+      startDateInputError: error,
+      clearStartDateInputError: error == null,
+    );
+  }
+
+  void setNoEndDate(bool noEndDate) {
+    if (noEndDate) {
+      state = state.copyWith(
+        noEndDate: true,
+        clearEndDate: true,
+        clearEndDateInputError: true,
+      );
+    } else {
+      state = state.copyWith(
+        noEndDate: false,
+        endDate: state.endDate ?? state.startDate ?? state.today,
+        clearEndDateInputError: true,
+      );
+    }
+  }
+
+  void setEndDate(DateOnly? date) {
+    state = state.copyWith(
+      endDate: date,
+      clearEndDate: date == null,
+      clearEndDateInputError: true,
+      clearSubmitError: true,
+    );
+  }
+
+  void setEndDateValidationError(String? error) {
+    state = state.copyWith(
+      endDateInputError: error,
+      clearEndDateInputError: error == null,
+    );
+  }
+
+  void onPrincipalRawChanged(String raw) {
+    final res = parseMoneyInputWithStatus(
+      raw,
+      maxPaise: LedgerCaps.maxPrincipalPaise,
+    );
+    String? err;
+    Money? parsed;
+    switch (res.status) {
+      case DecimalParseStatus.ok:
+        parsed = res.money;
+      case DecimalParseStatus.empty:
+        err = null;
+      case DecimalParseStatus.notPositive:
+      case DecimalParseStatus.invalid:
+        err = 'Amount must be greater than zero';
+      case DecimalParseStatus.tooManyDecimals:
+        err = AppText.errorUseAtMost2Decimals;
+      case DecimalParseStatus.exceedsMax:
+        err = AppText.errorPrincipalExceedsCap;
+    }
+
+    state = state.copyWith(
+      principalText: raw,
+      principalMoney: parsed,
+      clearPrincipalMoney: parsed == null,
+      principalError: err,
+      clearPrincipalError: err == null,
+      clearSubmitError: true,
+    );
+  }
+
+  void onInterestRateChanged(String raw) {
+    final res = parseBasisPointsInput(
+      raw,
+      allowZero: true,
+      maxBp: LedgerCaps.maxInterestRateBp,
+    );
+    String? err;
+    int? parsedBp;
+    switch (res.status) {
+      case DecimalParseStatus.ok:
+        parsedBp = res.bp;
+      case DecimalParseStatus.empty:
+        err = null;
+      case DecimalParseStatus.tooManyDecimals:
+        err = AppText.errorUseAtMost2Decimals;
+      case DecimalParseStatus.notPositive:
+      case DecimalParseStatus.invalid:
+      case DecimalParseStatus.exceedsMax:
+        err = AppText.errorInterestRateRange;
+    }
+
+    state = state.copyWith(
+      interestRateText: raw,
+      interestRateBp: parsedBp,
+      clearInterestRateBp: parsedBp == null,
+      interestRateError: err,
+      clearInterestRateError: err == null,
+      userEditedInterestRate: true,
+      clearSubmitError: true,
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // Item Entry Sub-Form (FIX-ITEM-FORM-1) & Photos (Step 6.2)
+  // --------------------------------------------------------------------------
+
+  void updateSubFormName(String value) {
+    state = state.copyWith(subForm: state.subForm.copyWith(name: value));
+  }
+
+  Future<void> updateSubFormCategory(String? category) async {
+    state = state.copyWith(
+      subForm: state.subForm.copyWith(
+        category: category,
+        clearCategory: category == null,
+        userEditedRate: false,
+      ),
+    );
+    final refDate = state.startDate ?? state.today;
+    if (category != null && category.trim().isNotEmpty) {
+      await _autoFillSubFormRate(category, refDate);
+    }
+  }
+
+  Future<void> _autoFillSubFormRate(String category, DateOnly date) async {
+    final rateRepo = ref.read(itemRateRepositoryProvider);
+    final asOf = await rateRepo.getRateAsOf(category, date);
+    if (!ref.mounted) return;
+    final currentRates = await rateRepo.getCurrentRatesOnce();
+    if (!ref.mounted) return;
+    if (state.subForm.userEditedRate) return;
+    if (state.subForm.category?.trim().toLowerCase() !=
+        category.trim().toLowerCase()) {
+      return;
+    }
+
+    final resolved = resolveRateAutoFill(
+      asOfRate: asOf,
+      currentRates: currentRates,
+      category: category,
+    );
+    if (resolved.rate == null) return;
+
+    state = state.copyWith(
+      subForm: state.subForm.copyWith(
+        rateText: paiseToExportNum(resolved.rate!.paise).toString(),
+        userEditedRate: false,
+        usedTodayRateFallback: resolved.usedTodayFallback,
+        fallbackAsOfDate: resolved.usedTodayFallback ? date : null,
+        clearFallbackDate: !resolved.usedTodayFallback,
+      ),
+    );
+  }
+
+  void updateSubFormDescription(String value) {
+    state = state.copyWith(subForm: state.subForm.copyWith(description: value));
+  }
+
+  void updateSubFormWeight(String value) {
+    state = state.copyWith(subForm: state.subForm.copyWith(weightText: value));
+  }
+
+  void updateSubFormPurity(String value) {
+    state = state.copyWith(subForm: state.subForm.copyWith(purityText: value));
+  }
+
+  void updateSubFormRate(String value) {
+    state = state.copyWith(
+      subForm: state.subForm.copyWith(
+        rateText: value,
+        userEditedRate: true,
+        usedTodayRateFallback: false,
+        clearFallbackDate: true,
+      ),
+    );
+  }
+
+  void updateSubFormLendPercent(String value) {
+    state =
+        state.copyWith(subForm: state.subForm.copyWith(lendPercentText: value));
+  }
+
+  void addSubFormTempPhoto(SavedPhoto saved) {
+    if (state.subForm.photos.length >= PhotoCaps.maxPhotosPerCollateralItem) {
+      state = state.copyWith(
+        subForm: state.subForm.copyWith(
+          photoError: AppText.errorMaxItemPhotos,
+        ),
+      );
+      return;
+    }
+    state = state.copyWith(
+      subForm: state.subForm.copyWith(
+        photos: [...state.subForm.photos, ItemPhotoInput.saved(saved)],
+        clearPhotoError: true,
+      ),
+      unsavedTempPhotoPaths: [
+        ...state.unsavedTempPhotoPaths,
+        saved.relativePath,
+      ],
+    );
+  }
+
+  void reportPhotoLimitReached() {
+    setSubFormPhotoError(AppText.errorMaxItemPhotos);
+  }
+
+  void setSubFormPhotoError(String? message) {
+    state = state.copyWith(
+      subForm: state.subForm.copyWith(
+        photoError: message,
+        clearPhotoError: message == null,
+      ),
+    );
+  }
+
+  void removeSubFormPhotoAt(int index) {
+    if (index < 0 || index >= state.subForm.photos.length) return;
+    final list = List<ItemPhotoInput>.from(state.subForm.photos);
+    list.removeAt(index);
+    state = state.copyWith(
+      subForm: state.subForm.copyWith(photos: list, clearPhotoError: true),
+    );
+  }
+
+  void beginEditItem(int index) {
+    if (index < 0 || index >= state.items.length) return;
+    final row = state.items[index];
+    state = state.copyWith(
+      subForm: ItemEntryLogic.fromEditableRow(row),
+    );
+  }
+
+  void clearOrCancelSubForm() {
+    state = state.copyWith(subForm: const ItemSubFormState());
+  }
+
+  void removeItemAt(int index) {
+    if (index < 0 || index >= state.items.length) return;
+    final row = state.items[index];
+    if (row.isPledgedOut) return;
+
+    final updated = List<EditableItemRow>.from(state.items)..removeAt(index);
+    final updatedChecked = Set<String>.from(state.linkedCheckedSourceItemIds);
+    if (row.draft.sourceItemId != null) {
+      updatedChecked.remove(row.draft.sourceItemId);
+    }
+
+    var nextSubForm = state.subForm;
+    if (nextSubForm.editingDraftKey == row.draftKey) {
+      nextSubForm = const ItemSubFormState();
+    }
+
+    state = state.copyWith(
+      items: updated,
+      linkedCheckedSourceItemIds: updatedChecked,
+      subForm: nextSubForm,
+    );
+  }
+
+  /// Validates and commits the active [subForm] into [state.items]. Returns `true` if added.
+  bool commitSubFormItem() {
+    final evaluated = ItemEntryLogic.evaluate(
+      state.subForm.copyWith(showRequiredErrors: true),
+    );
+    if (!evaluated.isValid) {
+      state = state.copyWith(subForm: evaluated);
+      return false;
+    }
+
+    final draft = ItemEntryLogic.toItemDraft(evaluated);
+    final updatedItems = List<EditableItemRow>.from(state.items);
+    int seq = state.nextDraftSeq;
+
+    if (evaluated.editingDraftKey != null) {
+      final idx = updatedItems
+          .indexWhere((r) => r.draftKey == evaluated.editingDraftKey);
+      if (idx != -1) {
+        final existingRow = updatedItems[idx];
+        updatedItems[idx] = existingRow.copyWith(
+          draft: draft,
+          userEditedRate: evaluated.userEditedRate,
+          usedTodayRateFallback: evaluated.usedTodayRateFallback,
+          fallbackAsOfDate: evaluated.fallbackAsOfDate,
+          clearFallbackDate: !evaluated.usedTodayRateFallback,
+        );
+      }
+    } else {
+      updatedItems.add(
+        EditableItemRow(
+          draftKey: 'item_${seq++}',
+          draft: draft,
+          isPledgedOut: false,
+          userEditedRate: evaluated.userEditedRate,
+          usedTodayRateFallback: evaluated.usedTodayRateFallback,
+          fallbackAsOfDate: evaluated.fallbackAsOfDate,
+        ),
+      );
+    }
+
+    state = state.copyWith(
+      items: updatedItems,
+      subForm: const ItemSubFormState(),
+      nextDraftSeq: seq,
+      clearSubmitError: true,
+    );
+    return true;
+  }
+
+  // --------------------------------------------------------------------------
+  // Save & Edit Confirmation
+  // --------------------------------------------------------------------------
+
+  RecordDraft? _buildRecordDraft() {
+    final partyId = state.selectedPartyId;
+    final start = state.startDate;
+    final principal = state.principalMoney;
+    final rateBp = state.interestRateBp;
+    if (partyId == null ||
+        partyId.isEmpty ||
+        start == null ||
+        principal == null ||
+        rateBp == null) {
+      return null;
+    }
+
+    return RecordDraft(
+      type: state.type,
+      borrowerId: state.type.isBorrower ? partyId : null,
+      lenderId: state.type.isLender ? partyId : null,
+      startDate: start,
+      principalAmount: principal,
+      interestRate: rateBp,
+      endDate: state.noEndDate ? null : state.endDate,
+      linkedRecordId: state.type.isLender ? state.linkedRecordId : null,
+    );
+  }
+
+  EditSplitConfirmationPreview? buildConfirmationPreview() {
+    if (!state.isEditMode) return null;
+    final oldRec = state.loadedRecord;
+    final draft = _buildRecordDraft();
+    if (oldRec == null || draft == null || oldRec.payments.isEmpty) {
+      return null;
+    }
+
+    final changesFinancials = draft.principalAmount != oldRec.principalAmount ||
+        draft.interestRate != oldRec.interestRate ||
+        draft.endDate != oldRec.endDate;
+    if (!changesFinancials) return null;
+
+    final oldTotalDue = calculateRecordFinancials(oldRec, state.today).totalDue;
+    final simulated = oldRec.copyWith(
+      startDate: draft.startDate,
+      principalAmount: draft.principalAmount,
+      interestRate: draft.interestRate,
+      endDate: draft.endDate,
+      clearEndDate: draft.endDate == null,
+    );
+    final reallocated = reallocatePayments(simulated);
+    final newTotalDue = calculateRecordFinancials(
+      simulated.copyWith(payments: reallocated),
+      state.today,
+    ).totalDue;
+
+    return EditSplitConfirmationPreview(
+      paymentCount: oldRec.payments.length,
+      oldTotalDue: oldTotalDue,
+      newTotalDue: newTotalDue,
+    );
+  }
+
+  Future<LedgerRecord?> save() async {
+    if (!state.canSave) return null;
+    final draft = _buildRecordDraft();
+    if (draft == null) return null;
+
+    final itemDrafts = [for (final row in state.items) row.draft];
+    state = state.copyWith(isSaving: true, clearSubmitError: true);
+
+    try {
+      final repo = ref.read(recordRepositoryProvider);
+      final LedgerRecord saved;
+      if (state.isEditMode && state.loadedRecord != null) {
+        saved = await repo.updateRecord(
+          state.loadedRecord!.id,
+          draft,
+          itemDrafts,
+          loadedUpdatedAt: state.loadedRecord!.updatedAt,
+        );
+      } else {
+        saved = await repo.insertRecordWithSequence(draft, itemDrafts);
+      }
+
+      // Clean up any temp photos that were added earlier in the session and later removed before saving
+      final keptPaths = <String>{
+        for (final row in state.items)
+          for (final p in row.draft.photos) p.relativePath,
+      };
+      final abandonedTemp = state.unsavedTempPhotoPaths
+          .where((path) => !keptPaths.contains(path))
+          .toList();
+      if (abandonedTemp.isNotEmpty) {
+        await ref.read(photoStoreProvider).deleteMany(abandonedTemp);
+      }
+
+      if (!ref.mounted) return saved;
+      state = state.copyWith(
+        isSaving: false,
+        unsavedTempPhotoPaths: const [],
+      );
+      return saved;
+    } on PartyLockedException catch (e) {
+      if (!ref.mounted) return null;
+      final oldPartyId = state.type.isBorrower
+          ? state.loadedRecord?.borrowerId
+          : state.loadedRecord?.lenderId;
+      state = state.copyWith(
+        isSaving: false,
+        partyLocked: true,
+        dateLocked: true,
+        paymentCount: e.paymentCount,
+        selectedPartyId: oldPartyId,
+        clearSubmitError: true,
+      );
+      return null;
+    } on StaleRecordException {
+      if (state.recordId != null) {
+        ref.invalidate(recordByIdProvider(state.recordId!));
+      }
+      if (!ref.mounted) return null;
+      state = state.copyWith(
+        isSaving: false,
+        submitError: AppText.errorRecordChangedConcurrently,
+      );
+      return null;
+    } on RecordStatusException catch (e) {
+      if (state.recordId != null) {
+        ref.invalidate(recordByIdProvider(state.recordId!));
+      }
+      if (!ref.mounted) return null;
+      state = state.copyWith(
+        isSaving: false,
+        submitError:
+            'Linked record ${e.recordId} is ${e.actualStatus} and cannot be linked.',
+      );
+      return null;
+    } on ItemPledgedException catch (e) {
+      if (!ref.mounted) return null;
+      state = state.copyWith(
+        isSaving: false,
+        submitError: e.toString(),
+      );
+      return null;
+    } on DomainValidationException catch (e) {
+      if (!ref.mounted) return null;
+      state = state.copyWith(
+        isSaving: false,
+        submitError: e.message,
+      );
+      return null;
+    } catch (e) {
+      if (!ref.mounted) return null;
+      state = state.copyWith(
+        isSaving: false,
+        submitError: e.toString(),
+      );
+      return null;
+    }
+  }
+
+  Future<void> discardTempPhotos() async {
+    if (state.unsavedTempPhotoPaths.isEmpty) return;
+    final toDelete = List<String>.from(state.unsavedTempPhotoPaths);
+    state = state.copyWith(unsavedTempPhotoPaths: const []);
+    await ref.read(photoStoreProvider).deleteMany(toDelete);
+  }
+}
+
+final addEditRecordNotifierProvider = NotifierProvider.autoDispose
+    .family<AddEditRecordNotifier, AddEditRecordState, AddEditRecordArgs>(
+  AddEditRecordNotifier.new,
+);

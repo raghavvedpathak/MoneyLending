@@ -1,0 +1,842 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
+import 'package:flutter/foundation.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image/image.dart' as img;
+import 'package:money_lending/app/router.dart';
+import 'package:money_lending/core/clock/clock.dart';
+import 'package:money_lending/core/clock/today_provider.dart';
+import 'package:money_lending/core/data/database/database.dart'
+    show AppDatabase, ItemRatesCompanion;
+import 'package:money_lending/core/data/providers/repository_providers.dart';
+import 'package:money_lending/core/domain/date_only.dart';
+import 'package:money_lending/core/domain/enums.dart';
+import 'package:money_lending/core/domain/record_draft.dart';
+import 'package:money_lending/core/domain/record_type.dart';
+import 'package:money_lending/core/domain/risk.dart';
+import 'package:money_lending/core/engine/ledger_engine.dart';
+import 'package:money_lending/core/platform/platform_interfaces.dart';
+import 'package:money_lending/core/platform/platform_providers.dart';
+import 'package:money_lending/core/ui/app_text.dart';
+import 'package:money_lending/core/ui/app_ui.dart';
+import 'package:money_lending/core/ui/item_category_picker.dart';
+import 'package:path/path.dart' as p;
+
+Uint8List _testPng({int r = 20, int g = 140, int b = 220}) {
+  final image = img.Image(width: 240, height: 240);
+  img.fill(image, color: img.ColorRgb8(r, g, b));
+  return Uint8List.fromList(img.encodePng(image));
+}
+
+class _MutablePhotoPicker implements PhotoPickerService {
+  bool allowCamera = false;
+  Uint8List? nextPickBytes;
+  Uint8List? nextCameraBytes;
+
+  _MutablePhotoPicker();
+
+  @override
+  bool get canTakePhoto => allowCamera;
+
+  @override
+  Future<Uint8List?> pickPhoto() async => nextPickBytes;
+
+  @override
+  Future<Uint8List?> takePhoto() async => nextCameraBytes;
+
+  @override
+  Future<Uint8List?> retrieveLostPhoto() async => null;
+}
+
+Future<void> _pumpUntilSettled(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+  late AppDatabase db;
+  late Directory tempDir;
+  late _MutablePhotoPicker fakePicker;
+
+  setUp(() async {
+    Clock.reset();
+    Clock.setTestDateTime(DateTime(2026, 9, 20, 10, 0, 0));
+    tempDir = await Directory.systemTemp.createTemp('ml_s5_screens_');
+    db = AppDatabase.inMemory();
+    fakePicker = _MutablePhotoPicker();
+  });
+
+  tearDown(() async {
+    await db.close();
+    Clock.reset();
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  Future<(ProviderContainer, GoRouter)> pumpApp(
+    WidgetTester tester, {
+    String initialLocation = '/dashboard',
+    Size size = const Size(1280, 800),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWith((ref) => db),
+        imagesRootPathProvider
+            .overrideWithValue(p.join(tempDir.path, 'images')),
+        photoPickerServiceProvider.overrideWithValue(fakePicker),
+      ],
+    );
+
+    final router = createAppRouter(initialLocation: initialLocation);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: ShadcnApp.router(
+          theme: AppTheme.lightTheme,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await _pumpUntilSettled(tester);
+    return (container, router);
+  }
+
+  Future<void> cleanupApp(
+    WidgetTester tester,
+    ProviderContainer container,
+    GoRouter router,
+  ) async {
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 400));
+    container.dispose();
+    router.dispose();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<void> pumpUntilThumbsCount(
+    WidgetTester tester,
+    int expectedCount, {
+    Key? previousAvatarKey,
+  }) async {
+    final thumbsDir = Directory(p.join(tempDir.path, 'images', 'thumbs'));
+    for (int i = 0; i < 160; i++) {
+      await tester
+          .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 20));
+      final filesReady = thumbsDir.existsSync() &&
+          thumbsDir.listSync().whereType<File>().length >= expectedCount;
+      final uiUpdated =
+          find.byKey(const Key('borrower_photo_remove_btn')).evaluate().isNotEmpty &&
+              (previousAvatarKey == null ||
+                  find.byKey(previousAvatarKey).evaluate().isEmpty);
+      if (filesReady && uiUpdated) {
+        break;
+      }
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pumpUntilDialogCloses(WidgetTester tester) async {
+    for (int i = 0; i < 80; i++) {
+      await tester
+          .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.byKey(const Key('borrower_save_btn')).evaluate().isEmpty) {
+        break;
+      }
+    }
+    expect(find.byKey(const Key('borrower_save_btn')), findsNothing);
+    await _pumpUntilSettled(tester);
+  }
+
+  group('§Step 5 Dashboard, Ledger, Borrowers & ItemRates Gates', () {
+    testWidgets(
+      'Dashboard figures match getDashboard(), empty side visible, settled drops out, net interest colors, FAB fixed-type sheet & midnight refresh',
+      (tester) async {
+        final (container, router) = await pumpApp(tester);
+        try {
+          // Initially empty -> both sides show Active records: 0 & ₹0.00; All records safe today
+        expect(find.text('Active records: 0'), findsNWidgets(2));
+        expect(find.text(AppText.allRecordsSafeToday), findsOneWidget);
+
+        // Seed 1 borrower record + 1 lender record such that netInterest > 0
+        final b = await container
+            .read(borrowerRepositoryProvider)
+            .insertBorrowerWithSequence(name: 'Dash B');
+        final l = await container
+            .read(lenderRepositoryProvider)
+            .insertLenderWithSequence(
+              lenderType: LenderType.individual,
+              name: 'Dash L',
+            );
+        final bRec = await container
+            .read(recordRepositoryProvider)
+            .insertRecordWithSequence(
+              RecordDraft(
+                type: RecordType.borrower,
+                borrowerId: b.id,
+                startDate: const DateOnly(2026, 7, 20),
+                principalAmount: const Money(100000), // ₹1,000 @ 3% = ₹60 over 2 mo
+                interestRate: 300,
+              ),
+              const [],
+            );
+        await container.read(recordRepositoryProvider).insertRecordWithSequence(
+              RecordDraft(
+                type: RecordType.lender,
+                lenderId: l.id,
+                startDate: const DateOnly(2026, 7, 20),
+                principalAmount: const Money(100000), // ₹1,000 @ 1% = ₹20 over 2 mo
+                interestRate: 100,
+              ),
+              const [],
+            );
+        await _pumpUntilSettled(tester);
+
+        // Net interest = ₹60 - ₹20 = ₹40.00 (green)
+        final netText = tester
+            .widget<Text>(find.byKey(const Key('dashboard_net_interest_value')));
+        expect(netText.data, equals('₹40.00'));
+        expect(netText.style?.color, equals(AppTokens.semanticGreen));
+
+        // Settling borrower record removes it at once -> net interest becomes negative (-₹20.00, red)
+        await container.read(recordRepositoryProvider).settleRecord(
+              bRec.id,
+              settledDate: const DateOnly(2026, 9, 20),
+              writeOffAmount: const Money(106000),
+              loadedUpdatedAt: bRec.updatedAt,
+            );
+        await _pumpUntilSettled(tester);
+
+        expect(find.text('Active records: 0'), findsOneWidget);
+        expect(find.text('Active records: 1'), findsOneWidget);
+        final netNegText = tester
+            .widget<Text>(find.byKey(const Key('dashboard_net_interest_value')));
+        expect(netNegText.data, equals('-₹20.00'));
+        expect(netNegText.style?.color, equals(AppTokens.semanticRed));
+
+        // Midnight rollover with fake Clock refreshes figures without restart
+        Clock.setTestDateTime(DateTime(2026, 9, 21, 0, 1, 0)); // 2 mo + 1 day -> 2.5 mo => ₹25.00!
+        container.read(todayProvider.notifier).refresh();
+        await _pumpUntilSettled(tester);
+        expect(
+          tester
+              .widget<Text>(
+                  find.byKey(const Key('dashboard_net_interest_value')))
+              .data,
+          equals('-₹25.00'),
+        );
+
+        // FAB opens menu -> "Lend to a Borrower" / "Borrow from a Lender" -> sheet with fixed type
+        await tester.tap(find.byKey(const Key('new_record_fab')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.lendToBorrower), findsOneWidget);
+        expect(find.text(AppText.borrowFromLender), findsOneWidget);
+
+        await tester.tap(find.text(AppText.lendToBorrower));
+        await _pumpUntilSettled(tester);
+        expect(find.text('New Record — Lent to Borrower'), findsOneWidget);
+        await tester.tap(find.text(AppText.actionCancel));
+        await _pumpUntilSettled(tester);
+
+        // Ctrl+N desktop shortcut opens New Record type chooser
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.lendToBorrower), findsOneWidget);
+        expect(find.text(AppText.borrowFromLender), findsOneWidget);
+        await tester.tapAt(const Offset(10, 10));
+        await _pumpUntilSettled(tester);
+
+        // Card taps navigate to Borrowers vs Lenders segments
+        await tester.tap(find.byKey(const Key('dashboard_lenders_card')));
+        await _pumpUntilSettled(tester);
+        expect(
+          router.routerDelegate.currentConfiguration.uri.toString(),
+          equals('/borrowers?segment=lenders'),
+        );
+
+        router.go('/dashboard');
+        await _pumpUntilSettled(tester);
+        await tester.tap(find.byKey(const Key('dashboard_borrowers_card')));
+        await _pumpUntilSettled(tester);
+        expect(
+          router.routerDelegate.currentConfiguration.uri.toString(),
+          equals('/borrowers'),
+        );
+        } finally {
+          await cleanupApp(tester, container, router);
+        }
+      },
+    );
+
+    testWidgets(
+      'Dashboard Stale-rate banner, 300ms rate update debounce, R67-5 alert styling, Add Category validations & Overdue banner',
+      (tester) async {
+        final (container, router) = await pumpApp(tester);
+        try {
+
+        final b = await container
+            .read(borrowerRepositoryProvider)
+            .insertBorrowerWithSequence(name: 'Risky Customer');
+        // Older rate from 10 Sep 2026 (high enough initially so NO drop, and snapshot > projected so safe!)
+        await container.read(itemRateRepositoryProvider).upsertRate(
+              const ItemRate(
+                id: '',
+                itemCategory: 'Gold',
+                ratePerUnit: Money(1000000), // ₹10,000/g -> safe!
+                effectiveDate: DateOnly(2026, 9, 10),
+                updatedAt: 0,
+              ),
+            );
+        final rec = await container
+            .read(recordRepositoryProvider)
+            .insertRecordWithSequence(
+              RecordDraft(
+                type: RecordType.borrower,
+                borrowerId: b.id,
+                startDate: const DateOnly(2026, 9, 1), // < 30 days ago -> not activity-overdue yet
+                principalAmount: const Money(500000), // ₹5,000 -> totalDue ~ ₹5,100
+                interestRate: 200,
+              ),
+              const [
+                ItemDraft(
+                  name: 'Chain',
+                  itemCategory: 'Gold',
+                  weightMg: 1000, // 1g * 100% * 10,000 = ₹10,000 live & snapshot -> safe initially
+                  purityBp: 10000,
+                  rate: Money(1000000),
+                  itemValue: Money(1000000),
+                  lendPercentageBp: 7500,
+                  lendableAmount: Money(750000),
+                ),
+              ],
+            );
+        await tester.pump(const Duration(milliseconds: 350));
+        await _pumpUntilSettled(tester);
+
+        // Safe record gets NO alert card; Risk Summary green; Stale-rate banner visible with 10 September 2026; NO Overdue banner!
+        expect(find.byKey(ValueKey('alert_card_${rec.id}')), findsNothing);
+        expect(find.text(AppText.allRecordsSafeToday), findsOneWidget);
+        expect(
+          find.text(
+              AppText.formatStaleRatesBanner(const DateOnly(2026, 9, 10))),
+          findsOneWidget,
+        );
+        expect(find.textContaining('overdue'), findsNothing);
+
+        // Tap Stale-rate banner -> scrolls cleanly to Rate Management Card
+        await tester.tap(
+          find.text(
+              AppText.formatStaleRatesBanner(const DateOnly(2026, 9, 10))),
+        );
+        await _pumpUntilSettled(tester);
+
+        // Add Category validation checks on Dashboard: blank, case-insensitive duplicate, 0 rate
+        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorCategoryNameBlank), findsOneWidget);
+
+        await tester.enterText(
+            find.byKey(const Key('dash_add_category_name')), 'gOlD');
+        await tester.enterText(
+            find.byKey(const Key('dash_add_category_rate')), '100');
+        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorCategoryAlreadyExists), findsOneWidget);
+
+        await tester.enterText(
+            find.byKey(const Key('dash_add_category_name')), 'Platinum');
+        await tester.enterText(
+            find.byKey(const Key('dash_add_category_rate')), '0');
+        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorRateMustBePositive), findsOneWidget);
+        expect(
+          await container.read(itemRateRepositoryProvider).getCurrentRatesOnce(),
+          hasLength(1),
+        );
+
+        // Valid add category writes and appears
+        await tester.enterText(
+            find.byKey(const Key('dash_add_category_rate')), '3500');
+        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
+        await tester.pump(const Duration(milliseconds: 350));
+        await _pumpUntilSettled(tester);
+        expect(find.byKey(const ValueKey('dash_rate_Platinum')), findsOneWidget);
+
+        // Update Gold rate to ₹4,000/g (< ₹5,100 totalDue -> triggers collateralDrop!)
+        // Must debounce alert refresh by 300ms: NOT updated at 100ms, updated after 350ms!
+        await tester.enterText(
+            find.byKey(const Key('dash_rate_input_Gold')), '4000');
+        await tester.ensureVisible(find.byKey(const Key('dash_rate_update_Gold')));
+        await tester.tap(find.byKey(const Key('dash_rate_update_Gold')));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byKey(ValueKey('alert_card_${rec.id}')), findsNothing);
+
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+        expect(find.byKey(ValueKey('alert_card_${rec.id}')), findsOneWidget);
+
+        // Verify R67-5 bold red action line + red-tinted card + 1 overdue banner
+        final contactText = tester.widget<Text>(find.text(AppText.contactBorrowerNow));
+        expect(contactText.style?.fontWeight, equals(FontWeight.bold));
+        expect(contactText.style?.color, equals(AppTokens.semanticRed));
+        final alertCard = tester.widget<Card>(
+          find.descendant(
+            of: find.byKey(ValueKey('alert_card_${rec.id}')),
+            matching: find.byType(Card),
+          ),
+        );
+        expect(alertCard.fillColor, equals(AppTokens.semanticRedContainer));
+
+        // Overdue banner shows "1 overdue record · View Overdue report" and opens Overdue sub-tab + Back returns to Dashboard
+        final overdueFinder =
+            find.text('1 overdue record · View Overdue report');
+        expect(overdueFinder, findsOneWidget);
+        await tester.ensureVisible(overdueFinder);
+        await _pumpUntilSettled(tester);
+        await tester.tap(overdueFinder);
+        await _pumpUntilSettled(tester);
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          equals('/reports/overdue'),
+        );
+        await tester.tap(find.byType(AppBackButton));
+        await _pumpUntilSettled(tester);
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          equals('/dashboard'),
+        );
+
+        // Add 2 more records that are activity-overdue (plus rec with BOTH activity & collateral later) -> total 3 overdue!
+        await container.read(recordRepositoryProvider).insertRecordWithSequence(
+              RecordDraft(
+                type: RecordType.borrower,
+                borrowerId: b.id,
+                startDate: const DateOnly(2026, 1, 1), // old -> overdue
+                principalAmount: const Money(100000),
+                interestRate: 200,
+              ),
+              const [
+                ItemDraft(
+                  name: 'Silver Bar',
+                  itemCategory: 'Platinum', // ₹3,500 * 100g -> safe collateral, only activity overdue
+                  weightMg: 100000,
+                  purityBp: 10000,
+                  rate: Money(350000),
+                  itemValue: Money(35000000),
+                  lendPercentageBp: 7500,
+                  lendableAmount: Money(26250000),
+                ),
+              ],
+            );
+        // Add missing-rate overshooting record on 2026-02-01 (Diamond unrated + snapshot < projected -> Rate missing yellow chip + 3 total overdue)
+        await container.read(recordRepositoryProvider).insertRecordWithSequence(
+              RecordDraft(
+                type: RecordType.borrower,
+                borrowerId: b.id,
+                startDate: const DateOnly(2026, 2, 1), // old -> both activity + overshoot w/ missing rate
+                principalAmount: const Money(100000),
+                interestRate: 200,
+              ),
+              const [
+                ItemDraft(
+                  name: 'Ring',
+                  itemCategory: 'Diamond',
+                  weightMg: 1000,
+                  purityBp: 10000,
+                  rate: Money(10000),
+                  itemValue: Money(10000),
+                  lendPercentageBp: 7500,
+                  lendableAmount: Money(7500),
+                ),
+              ],
+            );
+        await _pumpUntilSettled(tester);
+        expect(find.text('3 overdue records · View Overdue report'), findsOneWidget);
+        final diamondBadgeFinder = find.ancestor(
+          of: find.text(AppText.formatRateMissingChip('Diamond')),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Container &&
+                w.decoration is BoxDecoration &&
+                (w.decoration! as BoxDecoration).color ==
+                    AppTokens.semanticYellowContainer,
+          ),
+        );
+        expect(diamondBadgeFinder, findsOneWidget);
+        } finally {
+          await cleanupApp(tester, container, router);
+        }
+
+        // Overdue banner survives relaunch (fresh container + router on same seeded DB)
+        final (relaunchContainer, relaunchRouter) = await pumpApp(tester);
+        try {
+          expect(find.text('3 overdue records · View Overdue report'), findsOneWidget);
+        } finally {
+          await cleanupApp(tester, relaunchContainer, relaunchRouter);
+        }
+      },
+    );
+
+    testWidgets(
+      'Ledger filters, search, date formatting ("20 September 2026") & chronological-sequence sort',
+      (tester) async {
+        final (container, router) =
+            await pumpApp(tester, initialLocation: '/ledger');
+        try {
+
+        final b = await container
+            .read(borrowerRepositoryProvider)
+            .insertBorrowerWithSequence(name: 'Ananya');
+        final l = await container
+            .read(lenderRepositoryProvider)
+            .insertLenderWithSequence(
+              lenderType: LenderType.institution,
+              name: 'Bank Corp',
+              institutionDetails: 'Main',
+            );
+
+        final r1 = await container.read(recordRepositoryProvider).insertRecordWithSequence(
+              RecordDraft(
+                type: RecordType.borrower,
+                borrowerId: b.id,
+                startDate: const DateOnly(2026, 9, 20),
+                principalAmount: const Money(100000),
+                interestRate: 200,
+              ),
+              const [],
+            );
+        final r2 = await container.read(recordRepositoryProvider).insertRecordWithSequence(
+              RecordDraft(
+                type: RecordType.borrower,
+                borrowerId: b.id,
+                startDate: const DateOnly(2026, 9, 20), // same date, higher sequence!
+                principalAmount: const Money(200000),
+                interestRate: 200,
+              ),
+              const [],
+            );
+        final r3 = await container.read(recordRepositoryProvider).insertRecordWithSequence(
+              RecordDraft(
+                type: RecordType.lender,
+                lenderId: l.id,
+                startDate: const DateOnly(2026, 8, 15),
+                principalAmount: const Money(300000),
+                interestRate: 150,
+              ),
+              const [],
+            );
+        await container.read(recordRepositoryProvider).settleRecord(
+              r1.id,
+              settledDate: const DateOnly(2026, 9, 20),
+              loadedUpdatedAt: r1.updatedAt,
+            );
+        await _pumpUntilSettled(tester);
+
+        // Date format check
+        expect(find.text('20 September 2026'), findsWidgets);
+
+        // Sort newest first: r2 (20 Sep, seq 2) before r1 (20 Sep, seq 1) before r3 (15 Aug)
+        final r2Top = tester.getTopLeft(find.byKey(ValueKey('ledger_row_${r2.id}'))).dy;
+        final r1Top = tester.getTopLeft(find.byKey(ValueKey('ledger_row_${r1.id}'))).dy;
+        final r3Top = tester.getTopLeft(find.byKey(ValueKey('ledger_row_${r3.id}'))).dy;
+        expect(r2Top, lessThan(r1Top));
+        expect(r1Top, lessThan(r3Top));
+
+        // Filter Lenders
+        await tester.tap(find.text(AppText.tabLenders));
+        await _pumpUntilSettled(tester);
+        expect(find.byKey(ValueKey('ledger_row_${r3.id}')), findsOneWidget);
+        expect(find.byKey(ValueKey('ledger_row_${r2.id}')), findsNothing);
+
+        // Filter All types + Settled
+        await tester.tap(find.text('All types'));
+        await tester.tap(find.text('Settled'));
+        await _pumpUntilSettled(tester);
+        expect(find.byKey(ValueKey('ledger_row_${r1.id}')), findsOneWidget);
+        expect(find.byKey(ValueKey('ledger_row_${r2.id}')), findsNothing);
+
+        // Search by party name
+        await tester.tap(find.text('All statuses'));
+        await tester.enterText(
+            find.byKey(const Key('ledger_search_field')), 'Bank Corp');
+        await _pumpUntilSettled(tester);
+        expect(find.byKey(ValueKey('ledger_row_${r3.id}')), findsOneWidget);
+        expect(find.byKey(ValueKey('ledger_row_${r2.id}')), findsNothing);
+        } finally {
+          await cleanupApp(tester, container, router);
+        }
+      },
+    );
+
+    testWidgets(
+      'Borrowers CUST ID + blank rejection + Photo create/thumb/detail/replace/remove + Android vs Windows actions',
+      (tester) async {
+        final (container, router) =
+            await pumpApp(tester, initialLocation: '/borrowers');
+        final photoStore = container.read(photoStoreProvider);
+        try {
+
+        // 1. Open "+ New", verify Windows shows ONLY Choose from storage (no Take photo)
+        await tester.tap(find.byKey(const Key('borrowers_new_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.byKey(const Key('borrower_photo_take_btn')), findsNothing);
+        expect(
+            find.byKey(const Key('borrower_photo_choose_btn')), findsOneWidget);
+
+        // Empty name rejected & nothing saved
+        await tester.tap(find.byKey(const Key('borrower_save_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text('Name cannot be blank'), findsOneWidget);
+        expect(
+          await container.read(borrowerRepositoryProvider).getAllBorrowersOnce(),
+          isEmpty,
+        );
+
+        // Pick photo on create and save
+        fakePicker.nextPickBytes = _testPng(r: 255, g: 0, b: 0);
+        await tester.tap(find.byKey(const Key('borrower_photo_choose_btn')));
+        await pumpUntilThumbsCount(tester, 1);
+        await tester.enterText(
+            find.byKey(const Key('borrower_name_field')), 'Kiran Rao');
+        await tester.tap(find.byKey(const Key('borrower_save_btn')));
+        await pumpUntilDialogCloses(tester);
+
+        final created = (await container
+                .read(borrowerRepositoryProvider)
+                .getAllBorrowersOnce())
+            .single;
+        expect(created.displayId, equals('CUST26-27-01'));
+        expect(created.photoFile, isNotNull);
+
+        // List row shows 256px thumbnail; tap row shows full photo in detail header!
+        expect(
+          find.byKey(ValueKey('borrower_thumb_${created.id}')),
+          findsOneWidget,
+        );
+        final firstPhotoPath = created.photoFile!;
+        expect(File(photoStore.resolveThumbPath(firstPhotoPath)).existsSync(), isTrue);
+        expect(File(photoStore.resolveFullPath(firstPhotoPath)).existsSync(), isTrue);
+
+        await tester.tap(find.byKey(ValueKey('borrower_row_${created.id}')));
+        await _pumpUntilSettled(tester);
+        expect(
+          find.byKey(ValueKey('borrower_detail_photo_${created.id}')),
+          findsOneWidget,
+        );
+
+        // 2. Edit -> Replace photo (simulate Android so Take photo also appears!)
+        fakePicker.allowCamera = true;
+        fakePicker.nextCameraBytes = _testPng(r: 0, g: 200, b: 0);
+        await tester.tap(find.byKey(ValueKey('borrower_detail_edit_${created.id}')));
+        await _pumpUntilSettled(tester);
+        expect(
+            find.byKey(const Key('borrower_photo_take_btn')), findsOneWidget);
+        expect(
+            find.byKey(const Key('borrower_photo_remove_btn')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('borrower_photo_take_btn')));
+        await pumpUntilThumbsCount(
+          tester,
+          2,
+          previousAvatarKey: ValueKey('dialog_avatar_$firstPhotoPath'),
+        );
+        await tester.tap(find.byKey(const Key('borrower_save_btn')));
+        await pumpUntilDialogCloses(tester);
+
+        final replaced = (await container
+                .read(borrowerRepositoryProvider)
+                .getBorrowerById(created.id))!;
+        expect(replaced.photoFile, isNot(equals(firstPhotoPath)));
+        // Old files deleted after commit!
+        expect(File(photoStore.resolveFullPath(firstPhotoPath)).existsSync(),
+            isFalse);
+        expect(File(photoStore.resolveThumbPath(firstPhotoPath)).existsSync(),
+            isFalse);
+
+        // 3. Edit -> Remove photo -> old files deleted after commit, initials shown
+        final secondPhotoPath = replaced.photoFile!;
+        await tester.tap(find.byKey(ValueKey('borrower_detail_edit_${created.id}')));
+        await _pumpUntilSettled(tester);
+        await tester.tap(find.byKey(const Key('borrower_photo_remove_btn')));
+        await _pumpUntilSettled(tester);
+        await tester.tap(find.byKey(const Key('borrower_save_btn')));
+        await pumpUntilDialogCloses(tester);
+
+        final removed = (await container
+                .read(borrowerRepositoryProvider)
+                .getBorrowerById(created.id))!;
+        expect(removed.photoFile, isNull);
+        expect(File(photoStore.resolveFullPath(secondPhotoPath)).existsSync(),
+            isFalse);
+        expect(
+          find.byKey(ValueKey('borrower_initials_${created.id}')),
+          findsWidgets,
+        );
+        } finally {
+          await cleanupApp(tester, container, router);
+        }
+      },
+    );
+
+    testWidgets(
+      'ItemRatesScreen rejects 0 rate & blank/duplicate categories; valid rate appears in ItemCategoryPicker',
+      (tester) async {
+        final (container, router) = await pumpApp(
+          tester,
+          initialLocation: '/settings/item-rates',
+        );
+        try {
+
+        // No pre-seeded categories
+        expect(find.text(AppText.emptyItemCategories), findsOneWidget);
+
+        // Blank name rejected
+        await tester.tap(find.byKey(const Key('item_rates_add_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorCategoryNameBlank), findsOneWidget);
+
+        // 0 rate rejected
+        await tester.enterText(
+            find.byKey(const Key('item_rates_add_name')), 'Silver');
+        await tester.enterText(find.byKey(const Key('item_rates_add_rate')), '0');
+        await tester.tap(find.byKey(const Key('item_rates_add_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorRateMustBePositive), findsOneWidget);
+
+        // Valid add
+        await tester.enterText(
+            find.byKey(const Key('item_rates_add_rate')), '95');
+        await tester.tap(find.byKey(const Key('item_rates_add_btn')));
+        await _pumpUntilSettled(tester);
+        expect(
+          find.byKey(const ValueKey('item_rates_row_Silver')),
+          findsOneWidget,
+        );
+
+        // Duplicate (case-insensitive) rejected
+        await tester.enterText(
+            find.byKey(const Key('item_rates_add_name')), 'sIlVeR');
+        await tester.enterText(
+            find.byKey(const Key('item_rates_add_rate')), '100');
+        await tester.tap(find.byKey(const Key('item_rates_add_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorCategoryAlreadyExists), findsOneWidget);
+
+        // Existing row Update button opens modal dialog and saves updated rate
+        await tester.tap(find.byKey(const ValueKey('item_rates_update_Silver')));
+        await _pumpUntilSettled(tester);
+        await tester.enterText(
+            find.byKey(const Key('item_rates_dialog_rate')), '110');
+        await tester.tap(find.byKey(const Key('item_rates_dialog_save')));
+        await _pumpUntilSettled(tester);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('item_rates_row_Silver')),
+            matching: find.text('₹110.00/g'),
+          ),
+          findsOneWidget,
+        );
+
+        // Zero rate (imported backup row) must NOT appear as usable in ItemCategoryPicker
+        await db.into(db.itemRates).insert(
+              ItemRatesCompanion(
+                id: Value(AppDatabase.newId()),
+                itemCategory: const Value('ZeroLegacy'),
+                ratePerUnit: const Value(Money.zero),
+                effectiveDate: const Value(DateOnly(2026, 9, 20)),
+                updatedAt: Value(Clock.nowUtcEpoch()),
+              ),
+            );
+
+        // Verify newly added updated rate appears in ItemCategoryPicker and ZeroLegacy is excluded!
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: ShadcnApp(
+              theme: AppTheme.lightTheme,
+              home: const Scaffold(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: ItemCategoryPicker(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpUntilSettled(tester);
+        await tester.tap(find.byType(AppSelect<String>));
+        await _pumpUntilSettled(tester);
+        expect(find.textContaining('Silver (₹110.00/g)'), findsWidgets);
+        expect(find.textContaining('ZeroLegacy'), findsNothing);
+        } finally {
+          await cleanupApp(tester, container, router);
+        }
+
+        // Empty ItemCategoryPicker (no usable rates on fresh DB) links to ItemRatesRoute
+        final emptyDb = AppDatabase.inMemory();
+        final emptyContainer = ProviderContainer(
+          overrides: [appDatabaseProvider.overrideWith((ref) => emptyDb)],
+        );
+        final emptyRouter = GoRouter(
+          initialLocation: '/picker',
+          routes: [
+            GoRoute(
+              path: '/picker',
+              builder: (_, _) => const Scaffold(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: ItemCategoryPicker(),
+                ),
+              ),
+            ),
+            GoRoute(
+              path: '/settings/item-rates',
+              builder: (_, _) => const Scaffold(
+                child: Center(child: Text('Item Rates Target')),
+              ),
+            ),
+          ],
+        );
+        try {
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: emptyContainer,
+              child: ShadcnApp.router(
+                theme: AppTheme.lightTheme,
+                routerConfig: emptyRouter,
+              ),
+            ),
+          );
+          await _pumpUntilSettled(tester);
+          await tester.tap(find.text(AppText.addFirstRatePrompt));
+          await _pumpUntilSettled(tester);
+          expect(find.text('Item Rates Target'), findsOneWidget);
+        } finally {
+          await cleanupApp(tester, emptyContainer, emptyRouter);
+          await emptyDb.close();
+        }
+      },
+    );
+  });
+}

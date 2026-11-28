@@ -1,0 +1,617 @@
+import '../domain/app_settings.dart';
+import '../domain/date_only.dart';
+import '../domain/enums.dart';
+import '../domain/ledger_record.dart';
+import '../domain/party.dart';
+import '../domain/record_type.dart';
+import '../domain/reports.dart';
+import '../engine/ledger_engine.dart';
+import '../format/format.dart';
+import '../ui/app_text.dart';
+
+/// Shared business header displayed at the top of every PDF (R66-5, FIX-TIMESTAMP-PDF-1).
+class PdfBusinessHeaderViewModel {
+  final String shopName;
+  final String phone;
+  final String address;
+  final String generatedDate;
+
+  const PdfBusinessHeaderViewModel({
+    required this.shopName,
+    required this.phone,
+    required this.address,
+    required this.generatedDate,
+  });
+}
+
+class PdfLabelValueLine {
+  final String label;
+  final String value;
+
+  const PdfLabelValueLine(this.label, this.value);
+}
+
+class PdfPartyInfoBlockViewModel {
+  final String title;
+  final List<PdfLabelValueLine> lines;
+
+  const PdfPartyInfoBlockViewModel({
+    required this.title,
+    required this.lines,
+  });
+}
+
+class PdfItemRowViewModel {
+  final String name;
+  final String category;
+  final String details;
+  final String? description;
+
+  const PdfItemRowViewModel({
+    required this.name,
+    required this.category,
+    required this.details,
+    this.description,
+  });
+}
+
+class PdfPaymentRowViewModel {
+  final String date;
+  final String paymentId;
+  final String amount;
+  final String interestPortion;
+  final String principalPortion;
+
+  const PdfPaymentRowViewModel({
+    required this.date,
+    required this.paymentId,
+    required this.amount,
+    required this.interestPortion,
+    required this.principalPortion,
+  });
+}
+
+class PdfStatementRecordViewModel {
+  final String transactionId;
+  final String dateLabel;
+  final String startDate;
+  final String? endDate;
+  final String? settledDate;
+  final String principalLabel;
+  final String principal;
+  final String interestRate;
+  final String interestLabel;
+  final String interestAccrued;
+  final String receivedLabel;
+  final String amountReceived;
+  final String totalDueLabel;
+  final String totalDue;
+  final String? writtenOffAmount;
+  final List<PdfItemRowViewModel> items;
+  final List<PdfPaymentRowViewModel> payments;
+
+  const PdfStatementRecordViewModel({
+    required this.transactionId,
+    required this.dateLabel,
+    required this.startDate,
+    this.endDate,
+    this.settledDate,
+    required this.principalLabel,
+    required this.principal,
+    required this.interestRate,
+    required this.interestLabel,
+    required this.interestAccrued,
+    required this.receivedLabel,
+    required this.amountReceived,
+    required this.totalDueLabel,
+    required this.totalDue,
+    this.writtenOffAmount,
+    required this.items,
+    required this.payments,
+  });
+}
+
+class PdfStatementFooterViewModel {
+  final int activeRecordCount;
+  final String amountLabel;
+  final String totalPrincipal;
+  final String interestLabel;
+  final String totalInterest;
+  final String totalDueLabel;
+  final String totalDue;
+
+  const PdfStatementFooterViewModel({
+    required this.activeRecordCount,
+    required this.amountLabel,
+    required this.totalPrincipal,
+    required this.interestLabel,
+    required this.totalInterest,
+    required this.totalDueLabel,
+    required this.totalDue,
+  });
+}
+
+class PartyStatementViewModel {
+  final String documentTitle;
+  final PdfBusinessHeaderViewModel businessHeader;
+  final PdfPartyInfoBlockViewModel partyInfo;
+  final List<PdfStatementRecordViewModel> activeRecords;
+  final List<PdfStatementRecordViewModel> settledRecords;
+  final PdfStatementFooterViewModel summaryFooter;
+
+  const PartyStatementViewModel({
+    required this.documentTitle,
+    required this.businessHeader,
+    required this.partyInfo,
+    required this.activeRecords,
+    required this.settledRecords,
+    required this.summaryFooter,
+  });
+}
+
+class AllBorrowersRowViewModel {
+  final String borrowerName;
+  final String borrowerId;
+  final int activeRecords;
+  final String totalPrincipalLent;
+  final String totalInterestAccrued;
+  final String totalDueToYou;
+  final String overdueFlag;
+
+  const AllBorrowersRowViewModel({
+    required this.borrowerName,
+    required this.borrowerId,
+    required this.activeRecords,
+    required this.totalPrincipalLent,
+    required this.totalInterestAccrued,
+    required this.totalDueToYou,
+    required this.overdueFlag,
+  });
+}
+
+class AllBorrowersReportViewModel {
+  final String documentTitle;
+  final PdfBusinessHeaderViewModel businessHeader;
+  final List<AllBorrowersRowViewModel> rows;
+  final AllBorrowersRowViewModel grandTotalRow;
+  final int partyCount;
+  final int totalActiveRecords;
+
+  const AllBorrowersReportViewModel({
+    required this.documentTitle,
+    required this.businessHeader,
+    required this.rows,
+    required this.grandTotalRow,
+    required this.partyCount,
+    required this.totalActiveRecords,
+  });
+}
+
+class AllLendersRowViewModel {
+  final String lenderName;
+  final String lenderId;
+  final String lenderType;
+  final int activeRecords;
+  final String totalPrincipalBorrowed;
+  final String totalInterestPayable;
+  final String totalDueToLender;
+  final String overdueFlag;
+
+  const AllLendersRowViewModel({
+    required this.lenderName,
+    required this.lenderId,
+    required this.lenderType,
+    required this.activeRecords,
+    required this.totalPrincipalBorrowed,
+    required this.totalInterestPayable,
+    required this.totalDueToLender,
+    required this.overdueFlag,
+  });
+}
+
+class AllLendersReportViewModel {
+  final String documentTitle;
+  final PdfBusinessHeaderViewModel businessHeader;
+  final List<AllLendersRowViewModel> rows;
+  final AllLendersRowViewModel grandTotalRow;
+  final int partyCount;
+  final int totalActiveRecords;
+
+  const AllLendersReportViewModel({
+    required this.documentTitle,
+    required this.businessHeader,
+    required this.rows,
+    required this.grandTotalRow,
+    required this.partyCount,
+    required this.totalActiveRecords,
+  });
+}
+
+PdfBusinessHeaderViewModel _buildBusinessHeader(
+  AppSettings businessInfo,
+  DateOnly today,
+) {
+  return PdfBusinessHeaderViewModel(
+    shopName: AppText.displayOptionalValue(businessInfo.name),
+    phone: AppText.displayOptionalValue(businessInfo.phone),
+    address: AppText.displayOptionalValue(businessInfo.address),
+    generatedDate: formatDate(today),
+  );
+}
+
+List<PdfStatementRecordViewModel> _buildStatementRecords(
+  List<LedgerRecord> records,
+  RecordType type,
+  DateOnly today,
+) {
+  final labels = RecordLabels.forType(type);
+  final sorted = List<LedgerRecord>.from(records)
+    ..sort((a, b) {
+      final dateCmp = a.startDate.compareTo(b.startDate);
+      if (dateCmp != 0) return dateCmp;
+      return parseNumericSequenceFromId(a.transactionId)
+          .compareTo(parseNumericSequenceFromId(b.transactionId));
+    });
+
+  return [
+    for (final rec in sorted)
+      _buildSingleStatementRecord(rec, labels, today),
+  ];
+}
+
+PdfStatementRecordViewModel _buildSingleStatementRecord(
+  LedgerRecord rec,
+  RecordLabels labels,
+  DateOnly today,
+) {
+  final fin = calculateRecordFinancials(rec, today);
+  final sortedPayments = List.of(rec.payments)
+    ..sort((a, b) {
+      final dateCmp = a.date.compareTo(b.date);
+      if (dateCmp != 0) return dateCmp;
+      return parseNumericSequenceFromId(a.paymentId)
+          .compareTo(parseNumericSequenceFromId(b.paymentId));
+    });
+
+  return PdfStatementRecordViewModel(
+    transactionId: rec.transactionId,
+    dateLabel: labels.dateLabel,
+    startDate: formatDate(rec.startDate),
+    endDate: rec.endDate != null ? formatDate(rec.endDate!) : null,
+    settledDate: rec.settledDate != null ? formatDate(rec.settledDate!) : null,
+    principalLabel: labels.amountLabel,
+    principal: formatCurrency(rec.principalAmount),
+    interestRate:
+        '${formatRate(rec.interestRate)}${AppText.pdfRatePerMonthSuffix}',
+    interestLabel: labels.interestLabel,
+    interestAccrued: formatCurrency(fin.totalInterest),
+    receivedLabel: labels.receivedLabel,
+    amountReceived: formatCurrency(fin.totalPaid),
+    totalDueLabel: labels.totalDueLabel,
+    totalDue: formatCurrency(fin.totalDue),
+    writtenOffAmount:
+        rec.status == RecordStatus.settled ? formatCurrency(fin.totalDue) : null,
+    items: [
+      for (final item in rec.items)
+        PdfItemRowViewModel(
+          name: item.name,
+          category: item.itemCategory,
+          details:
+              '${formatWeight(item.weightMg)} g · ${formatRate(item.purityBp)}% · ${formatCurrency(item.itemValue)}',
+          description:
+              (item.description != null && item.description!.trim().isNotEmpty)
+                  ? item.description!.trim()
+                  : null,
+        ),
+    ],
+    payments: [
+      for (final p in sortedPayments)
+        PdfPaymentRowViewModel(
+          date: formatDate(p.date),
+          paymentId: p.paymentId,
+          amount: formatCurrency(p.amount),
+          interestPortion: formatCurrency(p.interestPaid),
+          principalPortion: formatCurrency(p.principalPaid),
+        ),
+    ],
+  );
+}
+
+/// Builds a pure, fully formatted ViewModel for a single Borrower statement (R63-10, R66-5).
+PartyStatementViewModel buildBorrowerStatementViewModel(
+  Borrower borrower,
+  List<LedgerRecord> records,
+  AppSettings businessInfo,
+  DateOnly today,
+) {
+  final partyRecords = records
+      .where((r) => r.type == RecordType.borrower && r.borrowerId == borrower.id)
+      .toList();
+
+  final activeRaw =
+      partyRecords.where((r) => r.status == RecordStatus.active).toList();
+  final settledRaw =
+      partyRecords.where((r) => r.status == RecordStatus.settled).toList();
+
+  final labels = RecordLabels.forType(RecordType.borrower);
+  final reports = getBorrowerReports(partyRecords, today);
+  final BorrowerReport summaryRow = reports.isNotEmpty
+      ? reports.first
+      : BorrowerReport(
+          borrowerId: borrower.id,
+          displayId: borrower.displayId,
+          name: borrower.name,
+          phone: borrower.phone,
+          activeRecordCount: 0,
+          totalPrincipalLent: Money.zero,
+          totalInterestAccrued: Money.zero,
+          totalPaid: Money.zero,
+          totalDue: Money.zero,
+        );
+
+  return PartyStatementViewModel(
+    documentTitle: AppText.pdfBorrowerStatementTitle,
+    businessHeader: _buildBusinessHeader(businessInfo, today),
+    partyInfo: PdfPartyInfoBlockViewModel(
+      title: AppText.pdfBorrowerInfoTitle,
+      lines: [
+        PdfLabelValueLine(AppText.pdfNameLabel, borrower.name),
+        PdfLabelValueLine(
+          AppText.pdfPhoneLabel,
+          AppText.displayOptionalValue(borrower.phone),
+        ),
+        PdfLabelValueLine(
+          AppText.pdfAddressLabel,
+          AppText.displayOptionalValue(borrower.address),
+        ),
+        PdfLabelValueLine(AppText.pdfBorrowerIdLabel, borrower.displayId),
+      ],
+    ),
+    activeRecords:
+        _buildStatementRecords(activeRaw, RecordType.borrower, today),
+    settledRecords:
+        _buildStatementRecords(settledRaw, RecordType.borrower, today),
+    summaryFooter: PdfStatementFooterViewModel(
+      activeRecordCount: summaryRow.activeRecordCount,
+      amountLabel: labels.amountLabel,
+      totalPrincipal: formatCurrency(summaryRow.totalPrincipalLent),
+      interestLabel: labels.interestLabel,
+      totalInterest: formatCurrency(summaryRow.totalInterestAccrued),
+      totalDueLabel: labels.totalDueLabel,
+      totalDue: formatCurrency(summaryRow.totalDue),
+    ),
+  );
+}
+
+/// Builds a pure, fully formatted ViewModel for a single Lender statement (R63-10, R66-5).
+PartyStatementViewModel buildLenderStatementViewModel(
+  Lender lender,
+  List<LedgerRecord> records,
+  AppSettings businessInfo,
+  DateOnly today,
+) {
+  final partyRecords = records
+      .where((r) => r.type == RecordType.lender && r.lenderId == lender.id)
+      .toList();
+
+  final activeRaw =
+      partyRecords.where((r) => r.status == RecordStatus.active).toList();
+  final settledRaw =
+      partyRecords.where((r) => r.status == RecordStatus.settled).toList();
+
+  final labels = RecordLabels.forType(RecordType.lender);
+  final reports = getLenderReports(partyRecords, today);
+  final LenderReport summaryRow = reports.isNotEmpty
+      ? reports.first
+      : LenderReport(
+          lenderId: lender.id,
+          displayId: lender.displayId,
+          name: lender.name,
+          phone: lender.phone,
+          activeRecordCount: 0,
+          totalPrincipalBorrowed: Money.zero,
+          totalInterestPayable: Money.zero,
+          totalPaid: Money.zero,
+          totalDueToLender: Money.zero,
+        );
+
+  final typeText = lender.lenderType == LenderType.institution
+      ? AppText.lenderTypeInstitution
+      : AppText.lenderTypeIndividual;
+
+  final contactLine = lender.lenderType == LenderType.institution
+      ? PdfLabelValueLine(
+          AppText.pdfInstitutionDetailsLabel,
+          AppText.displayOptionalValue(lender.institutionDetails),
+        )
+      : PdfLabelValueLine(
+          AppText.pdfPhoneLabel,
+          AppText.displayOptionalValue(lender.phone),
+        );
+
+  return PartyStatementViewModel(
+    documentTitle: AppText.pdfLenderStatementTitle,
+    businessHeader: _buildBusinessHeader(businessInfo, today),
+    partyInfo: PdfPartyInfoBlockViewModel(
+      title: AppText.pdfLenderInfoTitle,
+      lines: [
+        PdfLabelValueLine(AppText.pdfNameLabel, lender.name),
+        PdfLabelValueLine(AppText.pdfLenderTypeLabel, typeText),
+        contactLine,
+        PdfLabelValueLine(AppText.pdfLenderIdLabel, lender.displayId),
+      ],
+    ),
+    activeRecords: _buildStatementRecords(activeRaw, RecordType.lender, today),
+    settledRecords:
+        _buildStatementRecords(settledRaw, RecordType.lender, today),
+    summaryFooter: PdfStatementFooterViewModel(
+      activeRecordCount: summaryRow.activeRecordCount,
+      amountLabel: labels.amountLabel,
+      totalPrincipal: formatCurrency(summaryRow.totalPrincipalBorrowed),
+      interestLabel: labels.interestLabel,
+      totalInterest: formatCurrency(summaryRow.totalInterestPayable),
+      totalDueLabel: labels.totalDueLabel,
+      totalDue: formatCurrency(summaryRow.totalDueToLender),
+    ),
+  );
+}
+
+/// Builds a pure, fully formatted ViewModel for All Borrowers PDF report (R66-5).
+AllBorrowersReportViewModel buildAllBorrowersReportViewModel(
+  List<Borrower> borrowers,
+  List<LedgerRecord> records,
+  Set<String> overdueRecordIds,
+  AppSettings businessInfo,
+  DateOnly today,
+) {
+  final byId = <String, Borrower>{
+    for (final b in borrowers) b.id: b,
+  };
+  final rawReports = getBorrowerReports(
+    records,
+    today,
+    overdueRecordIds: overdueRecordIds,
+  );
+  final enriched = [
+    for (final r in rawReports)
+      BorrowerReport(
+        borrowerId: r.borrowerId,
+        displayId: byId[r.borrowerId]?.displayId ?? r.displayId,
+        name: byId[r.borrowerId]?.name ?? r.name,
+        phone: byId[r.borrowerId]?.phone ?? r.phone,
+        activeRecordCount: r.activeRecordCount,
+        totalPrincipalLent: r.totalPrincipalLent,
+        totalInterestAccrued: r.totalInterestAccrued,
+        totalPaid: r.totalPaid,
+        totalDue: r.totalDue,
+        isOverdue: r.isOverdue,
+      ),
+  ]..sort((a, b) {
+      final cmpDue = b.totalDue.paise.compareTo(a.totalDue.paise);
+      if (cmpDue != 0) return cmpDue;
+      final cmpName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      if (cmpName != 0) return cmpName;
+      return a.displayId.compareTo(b.displayId);
+    });
+
+  final dash = getDashboard(records, today);
+
+  final rows = [
+    for (final r in enriched)
+      AllBorrowersRowViewModel(
+        borrowerName: r.name,
+        borrowerId: r.displayId,
+        activeRecords: r.activeRecordCount,
+        totalPrincipalLent: formatCurrency(r.totalPrincipalLent),
+        totalInterestAccrued: formatCurrency(r.totalInterestAccrued),
+        totalDueToYou: formatCurrency(r.totalDue),
+        overdueFlag:
+            r.isOverdue ? AppText.pdfOverdueYes : AppText.emptyValueDash,
+      ),
+  ];
+
+  final grandTotalRow = AllBorrowersRowViewModel(
+    borrowerName: AppText.pdfGrandTotalLabel,
+    borrowerId: AppText.emptyValueDash,
+    activeRecords: dash.activeBorrowerCount,
+    totalPrincipalLent: formatCurrency(dash.totalPrincipalLent),
+    totalInterestAccrued: formatCurrency(dash.totalInterestAccruedBorrowers),
+    totalDueToYou: formatCurrency(dash.totalDueBorrowers),
+    overdueFlag: AppText.emptyValueDash,
+  );
+
+  return AllBorrowersReportViewModel(
+    documentTitle: AppText.pdfAllBorrowersReportTitle,
+    businessHeader: _buildBusinessHeader(businessInfo, today),
+    rows: rows,
+    grandTotalRow: grandTotalRow,
+    partyCount: rows.length,
+    totalActiveRecords: dash.activeBorrowerCount,
+  );
+}
+
+/// Builds a pure, fully formatted ViewModel for All Lenders PDF report (R66-5, R66-13).
+AllLendersReportViewModel buildAllLendersReportViewModel(
+  List<Lender> lenders,
+  List<LedgerRecord> records,
+  Set<String> overdueRecordIds,
+  AppSettings businessInfo,
+  DateOnly today,
+) {
+  final byId = <String, Lender>{
+    for (final l in lenders) l.id: l,
+  };
+  final rawReports = getLenderReports(
+    records,
+    today,
+    overdueRecordIds: overdueRecordIds,
+  );
+
+  final enriched = [
+    for (final r in rawReports)
+      (
+        report: LenderReport(
+          lenderId: r.lenderId,
+          displayId: byId[r.lenderId]?.displayId ?? r.displayId,
+          name: byId[r.lenderId]?.name ?? r.name,
+          phone: byId[r.lenderId]?.phone ?? r.phone,
+          activeRecordCount: r.activeRecordCount,
+          totalPrincipalBorrowed: r.totalPrincipalBorrowed,
+          totalInterestPayable: r.totalInterestPayable,
+          totalPaid: r.totalPaid,
+          totalDueToLender: r.totalDueToLender,
+          isOverdue: r.isOverdue,
+        ),
+        lenderType: byId[r.lenderId]?.lenderType ?? LenderType.individual,
+      ),
+  ]..sort((a, b) {
+      final cmpDue = b.report.totalDueToLender.paise
+          .compareTo(a.report.totalDueToLender.paise);
+      if (cmpDue != 0) return cmpDue;
+      final cmpName =
+          a.report.name.toLowerCase().compareTo(b.report.name.toLowerCase());
+      if (cmpName != 0) return cmpName;
+      return a.report.displayId.compareTo(b.report.displayId);
+    });
+
+  final dash = getDashboard(records, today);
+
+  final rows = [
+    for (final entry in enriched)
+      AllLendersRowViewModel(
+        lenderName: entry.report.name,
+        lenderId: entry.report.displayId,
+        lenderType: entry.lenderType == LenderType.institution
+            ? AppText.lenderTypeInstitution
+            : AppText.lenderTypeIndividual,
+        activeRecords: entry.report.activeRecordCount,
+        totalPrincipalBorrowed:
+            formatCurrency(entry.report.totalPrincipalBorrowed),
+        totalInterestPayable: formatCurrency(entry.report.totalInterestPayable),
+        totalDueToLender: formatCurrency(entry.report.totalDueToLender),
+        overdueFlag: entry.report.isOverdue
+            ? AppText.pdfOverdueYes
+            : AppText.emptyValueDash,
+      ),
+  ];
+
+  final grandTotalRow = AllLendersRowViewModel(
+    lenderName: AppText.pdfGrandTotalLabel,
+    lenderId: AppText.emptyValueDash,
+    lenderType: AppText.emptyValueDash,
+    activeRecords: dash.activeLenderCount,
+    totalPrincipalBorrowed: formatCurrency(dash.totalPrincipalBorrowed),
+    totalInterestPayable: formatCurrency(dash.totalInterestPayableLenders),
+    totalDueToLender: formatCurrency(dash.totalDueLenders),
+    overdueFlag: AppText.emptyValueDash,
+  );
+
+  return AllLendersReportViewModel(
+    documentTitle: AppText.pdfAllLendersReportTitle,
+    businessHeader: _buildBusinessHeader(businessInfo, today),
+    rows: rows,
+    grandTotalRow: grandTotalRow,
+    partyCount: rows.length,
+    totalActiveRecords: dash.activeLenderCount,
+  );
+}

@@ -1,0 +1,1690 @@
+import 'dart:convert';
+
+import 'package:uuid/uuid.dart';
+
+import '../../clock/clock.dart';
+import '../../domain/app_settings.dart';
+import '../../domain/audit_entry.dart';
+import '../../domain/caps.dart';
+import '../../domain/date_only.dart';
+import '../../domain/enums.dart';
+import '../../domain/exceptions.dart';
+import '../../domain/id_scheme.dart';
+import '../../domain/ledger_item.dart';
+import '../../domain/ledger_record.dart';
+import '../../domain/party.dart';
+import '../../domain/payment.dart';
+import '../../domain/photo_store.dart';
+import '../../domain/record_type.dart';
+import '../../domain/retired_id.dart';
+import '../../domain/risk.dart';
+import '../../engine/ledger_engine.dart';
+import 'backup_decode.dart';
+import 'backup_dtos.dart';
+
+/// Parsed major.minor backup version pair (R6-9).
+class BackupSemVer implements Comparable<BackupSemVer> {
+  final int major;
+  final int minor;
+
+  const BackupSemVer(this.major, this.minor);
+
+  static BackupSemVer? tryParse(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final parts = trimmed.split('.');
+    if (parts.length != 2) {
+      throw BackupValidationException(
+        'Invalid backupVersion format: "$raw"',
+        field: 'backupVersion',
+      );
+    }
+    final maj = int.tryParse(parts[0]);
+    final min = int.tryParse(parts[1]);
+    if (maj == null || min == null || maj < 0 || min < 0) {
+      throw BackupValidationException(
+        'Invalid backupVersion numbers: "$raw"',
+        field: 'backupVersion',
+      );
+    }
+    return BackupSemVer(maj, min);
+  }
+
+  @override
+  int compareTo(BackupSemVer other) {
+    final c = major.compareTo(other.major);
+    return c != 0 ? c : minor.compareTo(other.minor);
+  }
+
+  bool operator >(BackupSemVer other) => compareTo(other) > 0;
+  bool operator >=(BackupSemVer other) => compareTo(other) >= 0;
+  bool operator <(BackupSemVer other) => compareTo(other) < 0;
+  bool operator <=(BackupSemVer other) => compareTo(other) <= 0;
+
+  @override
+  bool operator ==(Object other) =>
+      other is BackupSemVer && other.major == major && other.minor == minor;
+
+  @override
+  int get hashCode => Object.hash(major, minor);
+
+  @override
+  String toString() => '$major.$minor';
+}
+
+/// Builds `yyyyMMdd-HHmmss` strictly from integer date/time components (R69-4).
+///
+/// Never uses `DateFormat` (avoids locale digits) or `toIso8601String()` (avoids colons).
+String backupStamp(DateTime dt) {
+  final y = dt.year.toString().padLeft(4, '0');
+  final m = dt.month.toString().padLeft(2, '0');
+  final d = dt.day.toString().padLeft(2, '0');
+  final hh = dt.hour.toString().padLeft(2, '0');
+  final mm = dt.minute.toString().padLeft(2, '0');
+  final ss = dt.second.toString().padLeft(2, '0');
+  return '$y$m$d-$hh$mm$ss';
+}
+
+/// In-memory database snapshot ready for JSON encoding or photo counting.
+class DatabaseBackupSnapshot {
+  final int dataRevision;
+  final AppSettings? settings;
+  final List<ItemRate> itemRates;
+  final List<Borrower> borrowers;
+  final List<Lender> lenders;
+  final List<LedgerRecord> records;
+  final List<RetiredId> retiredIds;
+  final List<AuditEntry> auditEntries;
+
+  const DatabaseBackupSnapshot({
+    required this.dataRevision,
+    required this.settings,
+    required this.itemRates,
+    required this.borrowers,
+    required this.lenders,
+    required this.records,
+    required this.retiredIds,
+    required this.auditEntries,
+  });
+
+  /// All relative photo paths referenced in this snapshot (for backup photo copy).
+  List<({String relativePath, PhotoFolder folder})> referencedPhotos() {
+    final result = <({String relativePath, PhotoFolder folder})>[];
+    final seen = <String>{};
+    for (final b in borrowers) {
+      final path = b.photoFile;
+      if (path != null && path.trim().isNotEmpty && seen.add(path)) {
+        result.add((relativePath: path, folder: PhotoFolder.borrowers));
+      }
+    }
+    for (final rec in records) {
+      for (final item in rec.items) {
+        for (final img in item.images) {
+          if (img.file.trim().isNotEmpty && seen.add(img.file)) {
+            result.add((relativePath: img.file, folder: PhotoFolder.ornaments));
+          }
+        }
+      }
+    }
+    return result;
+  }
+}
+
+/// Fully validated, converted domain payload produced by [BackupSerializer.prepareImport].
+class ValidatedBackupImport {
+  final BackupSemVer? sourceVersion;
+  final bool hasInternalIds;
+  final String? exportedAt;
+  final BackupSettings? settingsDto;
+  final int? settingsDefaultRateBp;
+  final List<ItemRate>? itemRates;
+  final List<Borrower> borrowers;
+  final List<Lender> lenders;
+  final List<LedgerRecord> records;
+  final List<RetiredId> retiredIds;
+  final List<AuditEntry>? auditEntries;
+  final int roundedValueCount;
+  final int resplitActiveRecordCount;
+  final Money beforeTotalDue;
+  final Money afterTotalDue;
+  final Money deltaTotalDue;
+  final int settledSplitMismatchCount;
+  final Set<String> expectedPhotoRelativePaths;
+
+  const ValidatedBackupImport({
+    required this.sourceVersion,
+    required this.hasInternalIds,
+    required this.exportedAt,
+    required this.settingsDto,
+    required this.settingsDefaultRateBp,
+    required this.itemRates,
+    required this.borrowers,
+    required this.lenders,
+    required this.records,
+    required this.retiredIds,
+    required this.auditEntries,
+    required this.roundedValueCount,
+    required this.resplitActiveRecordCount,
+    required this.beforeTotalDue,
+    required this.afterTotalDue,
+    required this.deltaTotalDue,
+    required this.settledSplitMismatchCount,
+    required this.expectedPhotoRelativePaths,
+  });
+
+  int get totalPaymentCount {
+    int count = 0;
+    for (final r in records) {
+      count += r.payments.length;
+    }
+    return count;
+  }
+
+  int get totalPhotoEntryCount => expectedPhotoRelativePaths.length;
+}
+
+/// Pure JSON Backup Serializer & Legacy/1.6 Importer (§Step 10, D5, D17, D18, D31).
+abstract final class BackupSerializer {
+  static const String currentVersion = '1.6';
+  static const BackupSemVer maxSupportedVersion = BackupSemVer(1, 6);
+  static const BackupSemVer strictPrecisionMinVersion = BackupSemVer(1, 5);
+  static const Uuid _uuid = Uuid();
+
+  /// Encodes [snapshot] into Formatted JSON Backup 1.6 text (pure, safe in `compute()`).
+  static String encodeSnapshot(
+    DatabaseBackupSnapshot snapshot, {
+    required DateTime exportedAtUtc,
+  }) {
+    final wrapper = snapshotToWrapper(snapshot, exportedAtUtc: exportedAtUtc);
+    final rawMap = wrapperToWireMap(wrapper);
+    return const JsonEncoder.withIndent('  ').convert(rawMap);
+  }
+
+  /// Converts a [DatabaseBackupSnapshot] to Freezed [BackupWrapper] (1.6).
+  static BackupWrapper snapshotToWrapper(
+    DatabaseBackupSnapshot snapshot, {
+    required DateTime exportedAtUtc,
+  }) {
+    final s = snapshot.settings;
+    return BackupWrapper(
+      backupVersion: currentVersion,
+      exportedAt: exportedAtUtc.toUtc().toIso8601String(),
+      settings: s == null
+          ? null
+          : BackupSettings(
+              name: s.name,
+              phone: s.phone,
+              address: s.address,
+              defaultInterestRate: bpToExportPercent(s.defaultInterestRate),
+            ),
+      itemRates: [
+        for (final r in snapshot.itemRates)
+          BackupItemRate(
+            id: r.id,
+            itemCategory: r.itemCategory,
+            ratePerUnit: r.ratePerUnit.toExportNum(),
+            effectiveDate: r.effectiveDate.toIsoDateString(),
+            updatedAt: r.updatedAt,
+          ),
+      ],
+      borrowers: [
+        for (final b in snapshot.borrowers)
+          BackupBorrower(
+            id: b.id,
+            displayId: b.displayId,
+            name: b.name,
+            phone: b.phone,
+            address: b.address ?? '',
+            photoFile: b.photoFile != null && b.photoFile!.trim().isNotEmpty
+                ? b.photoFile
+                : null,
+            createdAt: b.createdAt,
+            updatedAt: b.updatedAt,
+          ),
+      ],
+      lenders: [
+        for (final l in snapshot.lenders)
+          BackupLender(
+            id: l.id,
+            displayId: l.displayId,
+            lenderType: l.lenderType == LenderType.institution
+                ? 'institution'
+                : 'individual',
+            name: l.name,
+            phone: l.phone,
+            institutionDetails: l.institutionDetails,
+            notes: l.notes,
+            createdAt: l.createdAt,
+            updatedAt: l.updatedAt,
+          ),
+      ],
+      records: [
+        for (final r in snapshot.records)
+          BackupRecord(
+            id: r.id,
+            transactionId: r.transactionId,
+            type: r.type.toWireString(),
+            borrowerId: r.borrowerId,
+            lenderId: r.lenderId,
+            startDate: r.startDate.toIsoDateString(),
+            principalAmount: r.principalAmount.toExportNum(),
+            interestRate: bpToExportPercent(r.interestRate),
+            endDate: r.endDate != null ? r.endDate!.toIsoDateString() : '',
+            status: r.status.name,
+            settledDate: r.settledDate?.toIsoDateString(),
+            calculatedInterest: r.calculatedInterest?.toExportNum(),
+            linkedRecordId: r.linkedRecordId,
+            createdAt: r.createdAt,
+            updatedAt: r.updatedAt,
+            items: [
+              for (final item in r.items)
+                BackupItem(
+                  id: item.id,
+                  recordId: item.recordId,
+                  name: item.name,
+                  itemCategory: item.itemCategory,
+                  description: item.description,
+                  weight: mgToExportGrams(item.weightMg),
+                  purity: bpToExportPercent(item.purityBp),
+                  rate: item.rate.toExportNum(),
+                  itemValue: item.itemValue.toExportNum(),
+                  lendPercentage: bpToExportPercent(item.lendPercentageBp),
+                  lendableAmount: item.lendableAmount.toExportNum(),
+                  sourceItemId: item.sourceItemId,
+                  images: [
+                    for (final img in item.images)
+                      BackupItemImage(
+                        id: img.id,
+                        itemId: img.itemId,
+                        file: img.file,
+                        createdAt: img.createdAt,
+                        sortOrder: img.sortOrder,
+                      ),
+                  ],
+                ),
+            ],
+            payments: [
+              for (final p in r.payments)
+                BackupPayment(
+                  id: p.id,
+                  recordId: p.recordId,
+                  amount: p.amount.toExportNum(),
+                  date: p.date.toIsoDateString(),
+                  notes: p.notes,
+                  interestPaid: p.interestPaid.toExportNum(),
+                  principalPaid: p.principalPaid.toExportNum(),
+                  paymentId: p.paymentId,
+                ),
+            ],
+          ),
+      ],
+      retiredIds: [
+        for (final ret in snapshot.retiredIds)
+          BackupRetiredId(
+            kind: ret.kind.value,
+            displayId: ret.id,
+            retiredAt: ret.retiredAt.toUtc().millisecondsSinceEpoch,
+          ),
+      ],
+      auditLog: [
+        for (final a in snapshot.auditEntries)
+          BackupAuditEntry(
+            id: a.id,
+            entityKind: a.entityKind.name,
+            entityId: a.entityId,
+            recordDisplayId: a.recordDisplayId,
+            action: a.action.name,
+            changedAt: a.changedAt,
+            oldValue: a.oldValue,
+            newValue: a.newValue,
+          ),
+      ],
+    );
+  }
+
+  /// Emits exact 1.6 wire map (`endDate: ''` when open-ended R67-7, relative photos, no device-local settings).
+  static Map<String, Object?> wrapperToWireMap(BackupWrapper wrapper) {
+    final json = wrapper.toJson();
+    json['retiredIds'] = [
+      for (final r in wrapper.retiredIds) r.toJson(),
+    ];
+    return json;
+  }
+
+  /// Coerces date-only strings (`YYYY-MM-DD`) to `YYYY-MM-DDT00:00:00` (migrate1_1To1_2).
+  static Map<String, Object?> migrate1_1To1_2(Map<String, Object?> raw) {
+    String coerceDateTimeStr(String s) {
+      final t = s.trim();
+      if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(t)) {
+        return '${t}T00:00:00';
+      }
+      return t;
+    }
+
+    final copy = Map<String, Object?>.from(raw);
+    for (final listKey in const [
+      'borrowers',
+      'customers',
+      'lenders',
+      'records',
+      'retiredIds',
+      'retired_ids',
+    ]) {
+      final rawList = copy[listKey];
+      if (rawList is! List) continue;
+      final outList = <Object?>[];
+      for (final elem in rawList) {
+        if (elem is! Map) {
+          outList.add(elem);
+          continue;
+        }
+        final m = Map<String, Object?>.from(elem);
+        for (final dtKey in const ['createdAt', 'updatedAt', 'retiredAt']) {
+          final v = m[dtKey];
+          if (v is String && v.trim().isNotEmpty) {
+            m[dtKey] = coerceDateTimeStr(v);
+          }
+        }
+        outList.add(m);
+      }
+      copy[listKey] = outList;
+    }
+    return copy;
+  }
+
+  /// Maps legacy keys/enum strings (`customers`, `customerId`, `GIVEN`/`TAKEN`,
+  /// `kind: customer`, flat `ledgerItems`/`payments`/`itemImages`, `endDate: ''`).
+  static ({
+    BackupWrapper wrapper,
+    bool lendersKeyPresent,
+    bool hadInternalIds,
+  }) decodeToWrapper(String jsonText) {
+    final Object? decodedRaw;
+    try {
+      decodedRaw = jsonDecode(jsonText);
+    } catch (e) {
+      throw BackupValidationException('Invalid JSON backup file: $e');
+    }
+
+    late Map<String, Object?> rootMap;
+    if (decodedRaw is List<Object?>) {
+      // Legacy bare-array Kotlin format: synthesize borrowers & records without lenders key
+      rootMap = _wrapBareArrayRecords(decodedRaw);
+    } else if (decodedRaw is Map<String, Object?>) {
+      rootMap = Map<String, Object?>.from(decodedRaw);
+    } else if (decodedRaw is Map) {
+      rootMap = decodedRaw.map((k, v) => MapEntry(k.toString(), v));
+    } else {
+      throw const BackupValidationException(
+        'Backup JSON root must be an object or legacy array',
+      );
+    }
+
+    // Check backupVersion first before doing strict field work (R6-9, R67-9)
+    final verRaw = rootMap['backupVersion'] as String?;
+    final semVer = BackupSemVer.tryParse(verRaw);
+    if (semVer != null && semVer > maxSupportedVersion) {
+      throw BackupVersionUnsupportedException(semVer.toString());
+    }
+
+    rootMap = migrate1_1To1_2(rootMap);
+
+    final bool lendersKeyPresent =
+        rootMap.containsKey('lenders') && rootMap['lenders'] != null;
+
+    // Normalize borrowers (customers -> borrowers; customerId -> displayId)
+    final rawBorrowers = (rootMap['borrowers'] ?? rootMap['customers']) as List?;
+    final borrowersList = <Map<String, Object?>>[];
+    if (rawBorrowers != null) {
+      for (final b in rawBorrowers) {
+        if (b is! Map) continue;
+        final bm = Map<String, Object?>.from(b);
+        if ((bm['displayId'] == null ||
+                bm['displayId'].toString().trim().isEmpty) &&
+            bm['customerId'] is String) {
+          bm['displayId'] = bm['customerId'];
+        }
+        borrowersList.add(bm);
+      }
+    }
+
+    // Normalize retired_ids (kind customer -> borrower)
+    final rawRetired = (rootMap['retiredIds'] ?? rootMap['retired_ids']) as List?;
+    final retiredList = <Map<String, Object?>>[
+      if (rawRetired != null)
+        for (final r in rawRetired)
+          if (r is Map) _normalizeRetiredMap(Map<String, Object?>.from(r)),
+    ];
+
+    // Collect flat ledgerItems / itemImages / payments if any (Step 6.1 format compatibility)
+    final flatItemsByRecord = <String, List<Map<String, Object?>>>{};
+    final flatImagesByItem = <String, List<Map<String, Object?>>>{};
+    final flatPaymentsByRecord = <String, List<Map<String, Object?>>>{};
+
+    final rawFlatImages =
+        (rootMap['itemImages'] ?? rootMap['item_images']) as List?;
+    if (rawFlatImages != null) {
+      for (final img in rawFlatImages) {
+        if (img is! Map) continue;
+        final m = Map<String, Object?>.from(img);
+        final itemId = (m['itemId'] as String?) ?? '';
+        flatImagesByItem.putIfAbsent(itemId, () => []).add(m);
+      }
+    }
+
+    final rawFlatItems =
+        (rootMap['ledgerItems'] ?? rootMap['ledger_items']) as List?;
+    if (rawFlatItems != null) {
+      for (final item in rawFlatItems) {
+        if (item is! Map) continue;
+        final m = Map<String, Object?>.from(item);
+        final itemId = (m['id'] as String?) ?? '';
+        if (!m.containsKey('images') && flatImagesByItem.containsKey(itemId)) {
+          m['images'] = flatImagesByItem[itemId];
+        }
+        final recId = (m['recordId'] as String?) ?? '';
+        flatItemsByRecord.putIfAbsent(recId, () => []).add(m);
+      }
+    }
+
+    final rawFlatPayments = rootMap['payments'] as List?;
+    if (rawFlatPayments != null) {
+      for (final p in rawFlatPayments) {
+        if (p is! Map) continue;
+        final m = Map<String, Object?>.from(p);
+        final recId = (m['recordId'] as String?) ?? '';
+        flatPaymentsByRecord.putIfAbsent(recId, () => []).add(m);
+      }
+    }
+
+    // Normalize records
+    final rawRecords = rootMap['records'] as List?;
+    final recordsList = <Map<String, Object?>>[];
+    if (rawRecords != null) {
+      for (final r in rawRecords) {
+        if (r is! Map) continue;
+        final m = Map<String, Object?>.from(r);
+        final recId = (m['id'] as String?) ?? '';
+        final rawType = (m['type'] as String?) ?? 'borrower';
+        final normalizedType = BackupDecode.decodeRecordType(rawType).value;
+        m['type'] = normalizedType;
+        m['transactionId'] ??= '';
+        m['startDate'] ??= m['date'];
+        m['principalAmount'] ??= m['amount'];
+
+        // Synthesize single collateral item when flat record fields exist (1.3 / 1.4 legacy)
+        if (m['items'] == null &&
+            !flatItemsByRecord.containsKey(recId) &&
+            (m.containsKey('itemDescription') ||
+                m.containsKey('itemWeight') ||
+                m.containsKey('itemCategory'))) {
+          m['items'] = <Map<String, Object?>>[
+            <String, Object?>{
+              'name': (m['itemDescription'] as String?) ??
+                  (m['itemCategory'] as String?) ??
+                  'Item',
+              'itemCategory': (m['itemCategory'] as String?) ?? 'Gold',
+              'description': m['itemDescription'],
+              'weight': m['itemWeight'] ?? 0,
+              'purity': m['purity'] ?? 0,
+              'rate': m['rate'] ?? 0,
+              'itemValue': m['itemValue'] ?? 0,
+              'lendPercentage': m['lendPercentage'] ?? 0,
+              'lendableAmount': m['lendableAmount'] ?? 0,
+            },
+          ];
+        }
+
+        // endDate: '' -> null (R67-7)
+        final rawEnd = m['endDate'];
+        if (rawEnd is String && rawEnd.trim().isEmpty) {
+          m['endDate'] = null;
+        }
+
+        // customerId -> borrowerId ONLY when lenders absent OR type is borrower!
+        // If lenders is present AND a TAKEN/lender record still carries customerId without lenderId,
+        // keep customerId / reject explicitly per Rule: "A lenders array that is present triggers no split,
+        // and a TAKEN record still on a customer key is rejected."
+        final custId = m['customerId'] as String?;
+        if (custId != null && custId.isNotEmpty && m['borrowerId'] == null) {
+          if (normalizedType == RecordType.lender.value && lendersKeyPresent) {
+            throw BackupValidationException(
+              'Lender/TAKEN record still references customerId while lenders key is present',
+              transactionId: (m['transactionId'] as String?) ?? recId,
+              field: 'customerId',
+            );
+          }
+          m['borrowerId'] = custId;
+        }
+
+        // Fold flat items / payments when nested arrays absent
+        if (m['items'] == null && flatItemsByRecord.containsKey(recId)) {
+          m['items'] = flatItemsByRecord[recId];
+        } else if (m['items'] is List) {
+          final itemsOut = <Map<String, Object?>>[];
+          for (final item in m['items'] as List) {
+            if (item is! Map) continue;
+            final im = Map<String, Object?>.from(item);
+            final iid = (im['id'] as String?) ?? '';
+            if (im['images'] == null && flatImagesByItem.containsKey(iid)) {
+              im['images'] = flatImagesByItem[iid];
+            }
+            im['itemCategory'] ??= 'Unknown';
+            itemsOut.add(im);
+          }
+          m['items'] = itemsOut;
+        }
+        if (m['payments'] == null && flatPaymentsByRecord.containsKey(recId)) {
+          m['payments'] = flatPaymentsByRecord[recId];
+        }
+        recordsList.add(m);
+      }
+    }
+
+    final hasIds = borrowersList.every(
+          (b) => b['id'] is String && (b['id'] as String).trim().isNotEmpty,
+        ) &&
+        recordsList.every(
+          (r) => r['id'] is String && (r['id'] as String).trim().isNotEmpty,
+        );
+
+    final wrapperMap = <String, Object?>{
+      'backupVersion': rootMap['backupVersion'],
+      'exportedAt': rootMap['exportedAt'],
+      'settings': rootMap['settings'],
+      'itemRates': rootMap['itemRates'] ?? rootMap['item_rates'],
+      'borrowers': borrowersList,
+      if (lendersKeyPresent) 'lenders': rootMap['lenders'],
+      'records': recordsList,
+      'retiredIds': retiredList,
+      'auditLog': rootMap['auditLog'] ??
+          rootMap['recordAudit'] ??
+          rootMap['record_audit'],
+    };
+
+    final wrapper = BackupWrapper.fromJson(wrapperMap);
+    return (
+      wrapper: wrapper,
+      lendersKeyPresent: lendersKeyPresent,
+      hadInternalIds: hasIds && (semVer == null || semVer >= const BackupSemVer(1, 6)),
+    );
+  }
+
+  static Map<String, Object?> _wrapBareArrayRecords(List<Object?> rawArray) {
+    final synthesizedBorrowers = <String, Map<String, Object?>>{};
+    final normalizedRecords = <Map<String, Object?>>[];
+
+    for (final elem in rawArray) {
+      if (elem is! Map) continue;
+      final rec = Map<String, Object?>.from(elem);
+      final custId = rec['customerId'] as String? ?? rec['borrowerId'] as String?;
+      final custName = (rec['customerName'] as String?)?.trim();
+      if ((custId == null || custId.isEmpty) &&
+          custName != null &&
+          custName.isNotEmpty) {
+        final key = custName.toLowerCase();
+        final existing = synthesizedBorrowers.putIfAbsent(key, () {
+          final syntheticId = 'legacy-b-${synthesizedBorrowers.length + 1}';
+          return <String, Object?>{
+            'id': syntheticId,
+            'displayId': '',
+            'name': custName,
+            'phone': '',
+            'address': '',
+            'createdAt': rec['createdAt'] ?? rec['startDate'],
+          };
+        });
+        rec['borrowerId'] = existing['id'];
+      } else if (custId != null && custId.isNotEmpty) {
+        synthesizedBorrowers.putIfAbsent(custId, () {
+          return <String, Object?>{
+            'id': custId,
+            'displayId': IdScheme.isValidId(custId, IdKind.borrower) ? custId : '',
+            'name': (custName != null && custName.isNotEmpty) ? custName : custId,
+            'phone': '',
+            'address': '',
+            'createdAt': rec['createdAt'] ?? rec['startDate'],
+          };
+        });
+      }
+      // Bare-array legacy item fields may live directly on record when items absent
+      if (rec['items'] == null &&
+          (rec['itemName'] != null || rec['weight'] != null)) {
+        rec['items'] = [
+          <String, Object?>{
+            'name': (rec['itemName'] as String?) ?? 'Item',
+            'itemCategory': (rec['itemCategory'] as String?) ?? 'Unknown',
+            'weight': rec['weight'] ?? 0,
+            'purity': rec['purity'] ?? 0,
+            'rate': rec['rate'] ?? 0,
+            'itemValue': rec['itemValue'] ?? 0,
+            'lendPercentage': rec['lendPercentage'] ?? 0,
+            'lendableAmount': rec['lendableAmount'] ?? 0,
+          },
+        ];
+      }
+      normalizedRecords.add(rec);
+    }
+
+    return <String, Object?>{
+      'borrowers': synthesizedBorrowers.values.toList(),
+      'records': normalizedRecords,
+    };
+  }
+
+  static Map<String, Object?> _normalizeRetiredMap(Map<String, Object?> raw) {
+    final m = Map<String, Object?>.from(raw);
+    final kind = (m['kind'] as String?)?.trim().toLowerCase();
+    if (kind == 'customer') {
+      m['kind'] = 'borrower';
+    }
+    return m;
+  }
+
+  /// Splits customers with TAKEN (`lender`) records when `lenders` key was absent
+  /// (v1-37 G.6 test 12 rule). Never runs when `wrapper.lenders != null`.
+  static BackupWrapper splitLegacyParties(BackupWrapper wrapper) {
+    if (wrapper.lenders != null) {
+      return wrapper;
+    }
+
+    final recordsByBorrowerKey = <String, List<BackupRecord>>{};
+    for (final rec in wrapper.records) {
+      final bKey = rec.borrowerId ?? rec.customerId ?? '';
+      if (bKey.isNotEmpty) {
+        recordsByBorrowerKey.putIfAbsent(bKey, () => []).add(rec);
+      }
+    }
+
+    final keptBorrowers = <BackupBorrower>[];
+    final createdLenders = <BackupLender>[];
+    final lenderIdByOldBorrowerKey = <String, String>{};
+
+    for (final b in wrapper.borrowers) {
+      final keysToMatch = <String>{
+        if (b.id != null && b.id!.isNotEmpty) b.id!,
+        if (b.displayId.isNotEmpty) b.displayId,
+      };
+      final matchingRecords = <BackupRecord>[];
+      for (final k in keysToMatch) {
+        matchingRecords.addAll(recordsByBorrowerKey[k] ?? const []);
+      }
+
+      bool hasGiven = false;
+      bool hasTaken = false;
+      for (final r in matchingRecords) {
+        final t = BackupDecode.decodeRecordType(r.type);
+        if (t == RecordType.borrower) {
+          hasGiven = true;
+        } else {
+          hasTaken = true;
+        }
+      }
+
+      if (!hasTaken) {
+        // Only GIVEN or no records -> unchanged Borrower
+        keptBorrowers.add(b);
+      } else {
+        // Has TAKEN records: create 1 Lender (individual, same name, phone, createdAt)
+        final lenderUuid = _uuid.v4();
+        final lender = BackupLender(
+          id: lenderUuid,
+          displayId: '',
+          lenderType: 'individual',
+          name: b.name,
+          phone: b.phone,
+          createdAt: b.createdAt,
+          updatedAt: b.createdAt,
+        );
+        createdLenders.add(lender);
+        for (final k in keysToMatch) {
+          lenderIdByOldBorrowerKey[k] = lenderUuid;
+        }
+        if (hasGiven) {
+          // Both GIVEN and TAKEN: keep Borrower as well (address stays on Borrower)
+          keptBorrowers.add(b);
+        }
+      }
+    }
+
+    final updatedRecords = <BackupRecord>[
+      for (final r in wrapper.records)
+        () {
+          final t = BackupDecode.decodeRecordType(r.type);
+          if (t == RecordType.lender) {
+            final bKey = r.borrowerId ?? r.customerId ?? '';
+            final newLenderId = lenderIdByOldBorrowerKey[bKey];
+            return r.copyWith(
+              lenderId: newLenderId ?? r.lenderId,
+              borrowerId: null,
+              customerId: null,
+            );
+          }
+          return r.copyWith(customerId: null);
+        }(),
+    ];
+
+    return wrapper.copyWith(
+      borrowers: keptBorrowers,
+      lenders: createdLenders,
+      records: updatedRecords,
+    );
+  }
+
+  /// Pure function assigning missing Borrower, Lender, Transaction, and Payment
+  /// display IDs in ascending order of own timestamp, continuing after the highest
+  /// sequence under each prefix across file IDs and `retiredIds` (R610-2, v1-37 G.5).
+  static BackupWrapper assignMissingDisplayIds(BackupWrapper wrapper) {
+    final allBorrowers = List<BackupBorrower>.from(wrapper.borrowers);
+    final allLenders = List<BackupLender>.from(wrapper.lenders ?? const []);
+    final allRecords = List<BackupRecord>.from(wrapper.records);
+
+    // 1. Seed per-prefix max sequence from valid existing IDs & retiredIds
+    // (malformed/blank IDs are ignored here and regenerated cleanly below, v1-37 G.5)
+    final maxSeqByPrefix = <String, int>{};
+
+    void recordExisting(String id, IdKind kind) {
+      if (id.isEmpty) return;
+      if (IdScheme.isValidId(id, kind)) {
+        _trackIdSequence(id, maxSeqByPrefix);
+      }
+    }
+
+    bool needsId(String id, IdKind kind) {
+      final t = id.trim();
+      return t.isEmpty || !IdScheme.isValidId(t, kind);
+    }
+
+    for (final ret in wrapper.retiredIds) {
+      final kind = IdKind.fromValue(ret.kind);
+      if (ret.displayId.isNotEmpty) {
+        if (IdScheme.isValidId(ret.displayId, kind)) {
+          _trackIdSequence(ret.displayId, maxSeqByPrefix);
+        }
+      }
+    }
+    for (final b in allBorrowers) {
+      recordExisting(b.displayId.trim(), IdKind.borrower);
+    }
+    for (final l in allLenders) {
+      recordExisting(l.displayId.trim(), IdKind.lender);
+    }
+    for (final r in allRecords) {
+      recordExisting(r.transactionId.trim(), IdKind.transaction);
+      for (final p in r.payments) {
+        recordExisting(p.paymentId.trim(), IdKind.payment);
+      }
+    }
+
+    String nextForPrefix(String prefix) {
+      final next = (maxSeqByPrefix[prefix] ?? 0) + 1;
+      maxSeqByPrefix[prefix] = next;
+      return '$prefix${IdScheme.formatSequence(next)}';
+    }
+
+    // 2. Borrowers with blank/malformed displayId (ordered by createdAt, then original index)
+    final borrowerDisplayRemap = <String, String>{};
+    final missingBorrowerIdx = [
+      for (int i = 0; i < allBorrowers.length; i++)
+        if (needsId(allBorrowers[i].displayId, IdKind.borrower)) i,
+    ]..sort((a, b) {
+        final cmp = _timestampForSort(allBorrowers[a].createdAt)
+            .compareTo(_timestampForSort(allBorrowers[b].createdAt));
+        return cmp != 0 ? cmp : a.compareTo(b);
+      });
+    for (final idx in missingBorrowerIdx) {
+      final b = allBorrowers[idx];
+      final oldDisp = b.displayId.trim();
+      final dt = _dateTimeForPrefix(b.createdAt);
+      final assigned = nextForPrefix(IdScheme.borrowerPrefix(dt));
+      if (oldDisp.isNotEmpty) {
+        borrowerDisplayRemap[oldDisp] = assigned;
+      }
+      allBorrowers[idx] = b.copyWith(displayId: assigned);
+    }
+
+    // 3. Lenders with blank/malformed displayId (ordered by createdAt, then original index)
+    final lenderDisplayRemap = <String, String>{};
+    final missingLenderIdx = [
+      for (int i = 0; i < allLenders.length; i++)
+        if (needsId(allLenders[i].displayId, IdKind.lender)) i,
+    ]..sort((a, b) {
+        final cmp = _timestampForSort(allLenders[a].createdAt)
+            .compareTo(_timestampForSort(allLenders[b].createdAt));
+        return cmp != 0 ? cmp : a.compareTo(b);
+      });
+    for (final idx in missingLenderIdx) {
+      final l = allLenders[idx];
+      final oldDisp = l.displayId.trim();
+      final dt = _dateTimeForPrefix(l.createdAt);
+      final assigned = nextForPrefix(IdScheme.lenderPrefix(dt));
+      if (oldDisp.isNotEmpty) {
+        lenderDisplayRemap[oldDisp] = assigned;
+      }
+      allLenders[idx] = l.copyWith(displayId: assigned);
+    }
+
+    // Remap records referencing replaced malformed party display IDs
+    if (borrowerDisplayRemap.isNotEmpty || lenderDisplayRemap.isNotEmpty) {
+      for (int i = 0; i < allRecords.length; i++) {
+        final r = allRecords[i];
+        final newB = r.borrowerId != null
+            ? (borrowerDisplayRemap[r.borrowerId!] ?? r.borrowerId!)
+            : null;
+        final newL = r.lenderId != null
+            ? (lenderDisplayRemap[r.lenderId!] ?? r.lenderId!)
+            : null;
+        if (newB != r.borrowerId || newL != r.lenderId) {
+          allRecords[i] = r.copyWith(borrowerId: newB, lenderId: newL);
+        }
+      }
+    }
+
+    // 4. Records with blank/malformed transactionId (ordered by startDate, then original index)
+    final missingRecIdx = [
+      for (int i = 0; i < allRecords.length; i++)
+        if (needsId(allRecords[i].transactionId, IdKind.transaction)) i,
+    ]..sort((a, b) {
+        final da = _dateTimeForPrefix(allRecords[a].startDate);
+        final db = _dateTimeForPrefix(allRecords[b].startDate);
+        final cmp = da.compareTo(db);
+        return cmp != 0 ? cmp : a.compareTo(b);
+      });
+    for (final idx in missingRecIdx) {
+      final r = allRecords[idx];
+      final dt = _dateTimeForPrefix(r.startDate);
+      allRecords[idx] = r.copyWith(
+        transactionId: nextForPrefix(IdScheme.transactionPrefix(dt)),
+      );
+    }
+
+    // 5. Payments with blank/malformed paymentId across all records (ordered by payment date, then file order)
+    final missingPayments = <({int recIdx, int payIdx, DateTime date, int seq})>[];
+    int seqOrder = 0;
+    for (int rIdx = 0; rIdx < allRecords.length; rIdx++) {
+      final pays = allRecords[rIdx].payments;
+      for (int pIdx = 0; pIdx < pays.length; pIdx++) {
+        if (needsId(pays[pIdx].paymentId, IdKind.payment)) {
+          missingPayments.add((
+            recIdx: rIdx,
+            payIdx: pIdx,
+            date: _dateTimeForPrefix(pays[pIdx].date),
+            seq: seqOrder,
+          ));
+        }
+        seqOrder++;
+      }
+    }
+    missingPayments.sort((a, b) {
+      final cmp = a.date.compareTo(b.date);
+      return cmp != 0 ? cmp : a.seq.compareTo(b.seq);
+    });
+    for (final mp in missingPayments) {
+      final rec = allRecords[mp.recIdx];
+      final updatedPays = List<BackupPayment>.from(rec.payments);
+      updatedPays[mp.payIdx] = updatedPays[mp.payIdx].copyWith(
+        paymentId: nextForPrefix(IdScheme.paymentPrefix(mp.date)),
+      );
+      allRecords[mp.recIdx] = rec.copyWith(payments: updatedPays);
+    }
+
+    return wrapper.copyWith(
+      borrowers: allBorrowers,
+      lenders: allLenders,
+      records: allRecords,
+    );
+  }
+
+  static void _trackIdSequence(String id, Map<String, int> maxSeqByPrefix) {
+    final match = RegExp(
+      r'^((?:CUST|LEND)\d{2}-\d{2}-|(?:TRAN|PAY)\d{4}|(?:CUST-|TXN-))(\d+)$',
+    ).firstMatch(id);
+    if (match == null) return;
+    final prefix = match.group(1)!;
+    final numVal = int.tryParse(match.group(2)!);
+    if (numVal == null) return;
+    final cur = maxSeqByPrefix[prefix] ?? 0;
+    if (numVal > cur) {
+      maxSeqByPrefix[prefix] = numVal;
+    }
+  }
+
+  /// Pure function filling missing UUID `id` fields and legacy timestamps (R63-1, R63-11, R613-8).
+  static BackupWrapper assignMissingIds(
+    BackupWrapper wrapper, {
+    required int importEpochMs,
+  }) {
+    final borrowerIdRemap = <String, String>{};
+    final updatedBorrowers = <BackupBorrower>[];
+    for (final b in wrapper.borrowers) {
+      final oldKey = (b.id != null && b.id!.trim().isNotEmpty)
+          ? b.id!.trim()
+          : b.displayId;
+      final newId = (b.id != null && b.id!.trim().isNotEmpty)
+          ? b.id!.trim()
+          : _uuid.v4();
+      if (oldKey.isNotEmpty) borrowerIdRemap[oldKey] = newId;
+      if (b.displayId.isNotEmpty) borrowerIdRemap[b.displayId] = newId;
+      final created = _parseEpochOrNull(b.createdAt) ?? importEpochMs;
+      final updated = _parseEpochOrNull(b.updatedAt) ?? created;
+      updatedBorrowers.add(
+        b.copyWith(id: newId, createdAt: created, updatedAt: updated),
+      );
+    }
+
+    final lenderIdRemap = <String, String>{};
+    final updatedLenders = <BackupLender>[];
+    for (final l in (wrapper.lenders ?? const <BackupLender>[])) {
+      final oldKey = (l.id != null && l.id!.trim().isNotEmpty)
+          ? l.id!.trim()
+          : l.displayId;
+      final newId = (l.id != null && l.id!.trim().isNotEmpty)
+          ? l.id!.trim()
+          : _uuid.v4();
+      if (oldKey.isNotEmpty) lenderIdRemap[oldKey] = newId;
+      if (l.displayId.isNotEmpty) lenderIdRemap[l.displayId] = newId;
+      final created = _parseEpochOrNull(l.createdAt) ?? importEpochMs;
+      final updated = _parseEpochOrNull(l.updatedAt) ?? created;
+      updatedLenders.add(
+        l.copyWith(id: newId, createdAt: created, updatedAt: updated),
+      );
+    }
+
+    final updatedRecords = <BackupRecord>[];
+    for (final r in wrapper.records) {
+      final recId = (r.id != null && r.id!.trim().isNotEmpty)
+          ? r.id!.trim()
+          : _uuid.v4();
+      final created = _parseEpochOrNull(r.createdAt) ?? importEpochMs;
+      final updated = _parseEpochOrNull(r.updatedAt) ?? created;
+
+      final bId = r.borrowerId != null && r.borrowerId!.isNotEmpty
+          ? (borrowerIdRemap[r.borrowerId!] ?? r.borrowerId!)
+          : null;
+      final lId = r.lenderId != null && r.lenderId!.isNotEmpty
+          ? (lenderIdRemap[r.lenderId!] ?? r.lenderId!)
+          : null;
+
+      final updatedItems = <BackupItem>[];
+      for (final item in r.items) {
+        final itemId = (item.id != null && item.id!.trim().isNotEmpty)
+            ? item.id!.trim()
+            : _uuid.v4();
+        final updatedImgs = <BackupItemImage>[
+          for (final img in item.images)
+            img.copyWith(
+              id: (img.id != null && img.id!.trim().isNotEmpty)
+                  ? img.id!.trim()
+                  : _uuid.v4(),
+              itemId: itemId,
+              createdAt: _parseEpochOrNull(img.createdAt) ?? importEpochMs,
+            ),
+        ];
+        updatedItems.add(
+          item.copyWith(id: itemId, recordId: recId, images: updatedImgs),
+        );
+      }
+
+      final updatedPays = <BackupPayment>[
+        for (final p in r.payments)
+          p.copyWith(
+            id: (p.id != null && p.id!.trim().isNotEmpty)
+                ? p.id!.trim()
+                : _uuid.v4(),
+            recordId: recId,
+          ),
+      ];
+
+      updatedRecords.add(
+        r.copyWith(
+          id: recId,
+          borrowerId: bId,
+          lenderId: lId,
+          createdAt: created,
+          updatedAt: updated,
+          items: updatedItems,
+          payments: updatedPays,
+        ),
+      );
+    }
+
+    final updatedRates = wrapper.itemRates?.map((rate) {
+      return rate.copyWith(
+        id: (rate.id != null && rate.id!.trim().isNotEmpty)
+            ? rate.id!.trim()
+            : _uuid.v4(),
+        updatedAt: _parseEpochOrNull(rate.updatedAt) ?? importEpochMs,
+      );
+    }).toList();
+
+    final updatedAudit = wrapper.auditLog?.map((a) {
+      return a.copyWith(
+        id: (a.id != null && a.id!.trim().isNotEmpty)
+            ? a.id!.trim()
+            : _uuid.v4(),
+        changedAt: _parseEpochOrNull(a.changedAt) ?? importEpochMs,
+      );
+    }).toList();
+
+    return wrapper.copyWith(
+      borrowers: updatedBorrowers,
+      lenders: updatedLenders,
+      records: updatedRecords,
+      itemRates: updatedRates,
+      auditLog: updatedAudit,
+    );
+  }
+
+  /// Full Step 10 import pipeline: decode -> legacy map -> split -> IDs ->
+  /// pattern/duplicate/cap checks -> strict/legacy D52 parse -> payment split checks.
+  static ValidatedBackupImport prepareImport(
+    String jsonText, {
+    DateOnly? today,
+    int? importEpochMs,
+  }) {
+    final nowEpoch = importEpochMs ?? Clock.nowUtcEpoch();
+    final effectiveToday = today ?? Clock.today();
+
+    final decoded = decodeToWrapper(jsonText);
+    final semVer = BackupSemVer.tryParse(decoded.wrapper.backupVersion);
+    final bool strict = semVer != null && semVer >= strictPrecisionMinVersion;
+
+    var w = decoded.wrapper;
+    if (!decoded.lendersKeyPresent || w.lenders == null) {
+      w = splitLegacyParties(w);
+    }
+    w = assignMissingDisplayIds(w);
+    w = assignMissingIds(w, importEpochMs: nowEpoch);
+
+    // Track rounded values (< 1.5)
+    int roundedCount = 0;
+    void countRounded() {
+      if (!strict) roundedCount++;
+    }
+
+    // Settings
+    int? settingsDefaultRateBp;
+    if (w.settings != null) {
+      settingsDefaultRateBp = BackupDecode.decodePercentage(
+        w.settings!.defaultInterestRate,
+        strict: strict,
+        field: 'settings.defaultInterestRate',
+        onRounded: countRounded,
+      );
+      if (settingsDefaultRateBp < 0 ||
+          settingsDefaultRateBp > LedgerCaps.maxInterestRateBp) {
+        throw const BackupValidationException(
+          'Default interest rate must be 0% to 100%',
+          field: 'settings.defaultInterestRate',
+        );
+      }
+    }
+
+    // Item rates
+    List<ItemRate>? itemRates;
+    if (w.itemRates != null) {
+      itemRates = [];
+      for (final rateDto in w.itemRates!) {
+        final rateMoney = BackupDecode.decodeRupees(
+          rateDto.ratePerUnit,
+          strict: strict,
+          field: 'itemRates.ratePerUnit',
+          onRounded: countRounded,
+        );
+        if (rateMoney.isNegative) {
+          throw const BackupValidationException(
+            'Item rate cannot be negative',
+            field: 'itemRates.ratePerUnit',
+          );
+        }
+        itemRates.add(
+          ItemRate(
+            id: rateDto.id!,
+            itemCategory: rateDto.itemCategory.trim(),
+            ratePerUnit: rateMoney,
+            effectiveDate: _parseDateOnly(rateDto.effectiveDate),
+            updatedAt: _parseEpochOrNull(rateDto.updatedAt) ?? nowEpoch,
+          ),
+        );
+      }
+    }
+
+    // Duplicate checks & entity conversion: Borrowers
+    final seenBorrowerIds = <String>{};
+    final seenBorrowerDisplayIds = <String>{};
+    final expectedPhotos = <String>{};
+    final borrowers = <Borrower>[];
+
+    for (final bDto in w.borrowers) {
+      if (!seenBorrowerIds.add(bDto.id!)) {
+        throw BackupValidationException(
+          'Duplicate borrower id: ${bDto.id}',
+          field: 'borrowers.id',
+        );
+      }
+      if (!seenBorrowerDisplayIds.add(bDto.displayId)) {
+        throw BackupValidationException(
+          'Duplicate borrower displayId: ${bDto.displayId}',
+          field: 'borrowers.displayId',
+        );
+      }
+      String? photoRel = bDto.photoFile?.trim();
+      if (photoRel != null && photoRel.isEmpty) photoRel = null;
+      if (photoRel != null) {
+        expectedPhotos.add(photoRel);
+      }
+      final created = _parseEpochOrNull(bDto.createdAt) ?? nowEpoch;
+      final updated = _parseEpochOrNull(bDto.updatedAt) ?? created;
+      borrowers.add(
+        Borrower(
+          id: bDto.id!,
+          displayId: bDto.displayId,
+          name: bDto.name,
+          phone: bDto.phone,
+          address: bDto.address.trim().isEmpty ? null : bDto.address,
+          photoFile: photoRel,
+          createdAt: created,
+          updatedAt: updated,
+        ),
+      );
+    }
+
+    // Lenders
+    final seenLenderIds = <String>{};
+    final seenLenderDisplayIds = <String>{};
+    final lenders = <Lender>[];
+    for (final lDto in (w.lenders ?? const <BackupLender>[])) {
+      if (!seenLenderIds.add(lDto.id!)) {
+        throw BackupValidationException(
+          'Duplicate lender id: ${lDto.id}',
+          field: 'lenders.id',
+        );
+      }
+      if (!seenLenderDisplayIds.add(lDto.displayId)) {
+        throw BackupValidationException(
+          'Duplicate lender displayId: ${lDto.displayId}',
+          field: 'lenders.displayId',
+        );
+      }
+      final created = _parseEpochOrNull(lDto.createdAt) ?? nowEpoch;
+      final updated = _parseEpochOrNull(lDto.updatedAt) ?? created;
+      lenders.add(
+        Lender(
+          id: lDto.id!,
+          displayId: lDto.displayId,
+          lenderType: BackupDecode.decodeLenderType(lDto.lenderType),
+          name: lDto.name,
+          phone: lDto.phone,
+          institutionDetails: lDto.institutionDetails,
+          notes: lDto.notes,
+          createdAt: created,
+          updatedAt: updated,
+        ),
+      );
+    }
+
+    // Records, Items, Images, Payments + Caps + Splits
+    final seenRecordIds = <String>{};
+    final seenTransactionIds = <String>{};
+    final seenPaymentIds = <String>{};
+    final seenPaymentDisplayIds = <String>{};
+
+    int totalItemCount = 0;
+    int rawPhotoEntryCount = borrowers.where((b) => b.photoFile != null).length;
+    int resplitActiveCount = 0;
+    int beforeDuePaise = 0;
+    int afterDuePaise = 0;
+    int settledSplitMismatchCount = 0;
+
+    final records = <LedgerRecord>[];
+    for (final rDto in w.records) {
+      final txId = rDto.transactionId;
+      if (!seenRecordIds.add(rDto.id!)) {
+        throw BackupValidationException(
+          'Duplicate record id',
+          transactionId: txId,
+          field: 'id',
+        );
+      }
+      if (!seenTransactionIds.add(txId)) {
+        throw BackupValidationException(
+          'Duplicate transactionId',
+          transactionId: txId,
+          field: 'transactionId',
+        );
+      }
+
+      final type = BackupDecode.decodeRecordType(rDto.type);
+      final hasBorrower = rDto.borrowerId != null && rDto.borrowerId!.isNotEmpty;
+      final hasLender = rDto.lenderId != null && rDto.lenderId!.isNotEmpty;
+
+      if (type == RecordType.borrower) {
+        if (!hasBorrower || hasLender) {
+          throw BackupValidationException(
+            'Borrower record must have borrowerId and no lenderId',
+            transactionId: txId,
+            field: hasLender ? 'lenderId' : 'borrowerId',
+          );
+        }
+        if (!seenBorrowerIds.contains(rDto.borrowerId!)) {
+          throw BackupValidationException(
+            'Borrower record references missing borrowerId ${rDto.borrowerId}',
+            transactionId: txId,
+            field: 'borrowerId',
+          );
+        }
+      } else {
+        if (!hasLender || hasBorrower) {
+          throw BackupValidationException(
+            'Lender record must have lenderId and no borrowerId',
+            transactionId: txId,
+            field: hasBorrower ? 'borrowerId' : 'lenderId',
+          );
+        }
+        if (!seenLenderIds.contains(rDto.lenderId!)) {
+          throw BackupValidationException(
+            'Lender record references missing lenderId ${rDto.lenderId}',
+            transactionId: txId,
+            field: 'lenderId',
+          );
+        }
+      }
+
+      final principal = BackupDecode.decodeRupees(
+        rDto.principalAmount,
+        strict: strict,
+        transactionId: txId,
+        field: 'principalAmount',
+        onRounded: countRounded,
+      );
+      if (principal.isNegative ||
+          principal.paise > LedgerCaps.maxPrincipalPaise) {
+        throw BackupValidationException(
+          'Principal amount out of range (0..₹100 crore)',
+          transactionId: txId,
+          field: 'principalAmount',
+        );
+      }
+
+      final rateBp = BackupDecode.decodePercentage(
+        rDto.interestRate,
+        strict: strict,
+        transactionId: txId,
+        field: 'interestRate',
+        onRounded: countRounded,
+      );
+      if (rateBp < 0 || rateBp > LedgerCaps.maxInterestRateBp) {
+        throw BackupValidationException(
+          'Interest rate out of range (0..100%)',
+          transactionId: txId,
+          field: 'interestRate',
+        );
+      }
+
+      final startDate = _parseDateOnly(rDto.startDate);
+      final endDate = (rDto.endDate != null && rDto.endDate!.trim().isNotEmpty)
+          ? _parseDateOnly(rDto.endDate!)
+          : null;
+      final status = BackupDecode.decodeRecordStatus(rDto.status);
+      final settledDate =
+          (rDto.settledDate != null && rDto.settledDate!.trim().isNotEmpty)
+              ? _parseDateOnly(rDto.settledDate!)
+              : null;
+      final calcInt = rDto.calculatedInterest == null
+          ? null
+          : BackupDecode.decodeRupees(
+              rDto.calculatedInterest!,
+              strict: strict,
+              transactionId: txId,
+              field: 'calculatedInterest',
+              onRounded: countRounded,
+            );
+
+      final items = <LedgerItem>[];
+      for (final itemDto in rDto.items) {
+        totalItemCount++;
+        final weightMg = BackupDecode.decodeGrams(
+          itemDto.weight,
+          strict: strict,
+          transactionId: txId,
+          field: 'weight',
+          onRounded: countRounded,
+        );
+        if (weightMg < 0 || weightMg > LedgerCaps.maxItemWeightMg) {
+          throw BackupValidationException(
+            'Weight out of range (max 10 kg / 10,000 g)',
+            transactionId: txId,
+            field: 'weight',
+          );
+        }
+        final purityBp = BackupDecode.decodePercentage(
+          itemDto.purity,
+          strict: strict,
+          transactionId: txId,
+          field: 'purity',
+          onRounded: countRounded,
+        );
+        if (purityBp < 0 || purityBp > LedgerCaps.maxInterestRateBp) {
+          throw BackupValidationException(
+            'Purity out of range (0..100%)',
+            transactionId: txId,
+            field: 'purity',
+          );
+        }
+        final rateMoney = BackupDecode.decodeRupees(
+          itemDto.rate,
+          strict: strict,
+          transactionId: txId,
+          field: 'rate',
+          onRounded: countRounded,
+        );
+        if (rateMoney.isNegative ||
+            rateMoney.paise > LedgerCaps.maxItemRatePerGramPaise) {
+          throw BackupValidationException(
+            'Item rate out of range',
+            transactionId: txId,
+            field: 'rate',
+          );
+        }
+        final itemVal = BackupDecode.decodeRupees(
+          itemDto.itemValue,
+          strict: strict,
+          transactionId: txId,
+          field: 'itemValue',
+          onRounded: countRounded,
+        );
+        final lendBp = BackupDecode.decodePercentage(
+          itemDto.lendPercentage,
+          strict: strict,
+          transactionId: txId,
+          field: 'lendPercentage',
+          onRounded: countRounded,
+        );
+        if (lendBp < 0 || lendBp > LedgerCaps.maxInterestRateBp) {
+          throw BackupValidationException(
+            'Lend percentage out of range (0..100%)',
+            transactionId: txId,
+            field: 'lendPercentage',
+          );
+        }
+        final lendable = BackupDecode.decodeRupees(
+          itemDto.lendableAmount,
+          strict: strict,
+          transactionId: txId,
+          field: 'lendableAmount',
+          onRounded: countRounded,
+        );
+
+        final imgs = <ItemImage>[];
+        for (final imgDto in itemDto.images) {
+          rawPhotoEntryCount++;
+          final fileRel = imgDto.file.trim();
+          if (fileRel.isNotEmpty) {
+            expectedPhotos.add(fileRel);
+          }
+          imgs.add(
+            ItemImage(
+              id: imgDto.id!,
+              itemId: itemDto.id!,
+              file: fileRel,
+              createdAt: _parseEpochOrNull(imgDto.createdAt) ?? nowEpoch,
+              sortOrder: imgDto.sortOrder,
+            ),
+          );
+        }
+
+        items.add(
+          LedgerItem(
+            id: itemDto.id!,
+            recordId: rDto.id!,
+            name: itemDto.name,
+            itemCategory: itemDto.itemCategory.trim().isEmpty
+                ? 'Unknown'
+                : itemDto.itemCategory.trim(),
+            description: itemDto.description,
+            weightMg: weightMg,
+            purityBp: purityBp,
+            rate: rateMoney,
+            itemValue: itemVal,
+            lendPercentageBp: lendBp,
+            lendableAmount: lendable,
+            sourceItemId: itemDto.sourceItemId,
+            images: imgs,
+          ),
+        );
+      }
+
+      // Parse payments
+      final storedPayments = <Payment>[];
+      bool anySplitMismatch = false;
+      for (final pDto in rDto.payments) {
+        if (!seenPaymentIds.add(pDto.id!)) {
+          throw BackupValidationException(
+            'Duplicate payment id: ${pDto.id}',
+            transactionId: txId,
+            field: 'payments.id',
+          );
+        }
+        if (!seenPaymentDisplayIds.add(pDto.paymentId)) {
+          throw BackupValidationException(
+            'Duplicate paymentId: ${pDto.paymentId}',
+            transactionId: txId,
+            field: 'payments.paymentId',
+          );
+        }
+        final amount = BackupDecode.decodeRupees(
+          pDto.amount,
+          strict: strict,
+          transactionId: txId,
+          field: 'payments.amount',
+          onRounded: countRounded,
+        );
+        final intPaid = BackupDecode.decodeRupees(
+          pDto.interestPaid,
+          strict: strict,
+          transactionId: txId,
+          field: 'payments.interestPaid',
+          onRounded: countRounded,
+        );
+        final prinPaid = BackupDecode.decodeRupees(
+          pDto.principalPaid,
+          strict: strict,
+          transactionId: txId,
+          field: 'payments.principalPaid',
+          onRounded: countRounded,
+        );
+        if (intPaid.paise + prinPaid.paise != amount.paise) {
+          anySplitMismatch = true;
+        }
+        storedPayments.add(
+          Payment(
+            id: pDto.id!,
+            recordId: rDto.id!,
+            amount: amount,
+            date: _parseDateOnly(pDto.date),
+            notes: pDto.notes,
+            interestPaid: intPaid,
+            principalPaid: prinPaid,
+            paymentId: pDto.paymentId,
+          ),
+        );
+      }
+
+      final created = _parseEpochOrNull(rDto.createdAt) ?? nowEpoch;
+      final updated = _parseEpochOrNull(rDto.updatedAt) ?? created;
+      final baseRec = LedgerRecord(
+        id: rDto.id!,
+        transactionId: txId,
+        type: type,
+        borrowerId: rDto.borrowerId,
+        lenderId: rDto.lenderId,
+        startDate: startDate,
+        principalAmount: principal,
+        interestRate: rateBp,
+        endDate: endDate,
+        status: status,
+        settledDate: settledDate,
+        calculatedInterest: calcInt,
+        linkedRecordId: rDto.linkedRecordId,
+        createdAt: created,
+        updatedAt: updated,
+        items: items,
+        payments: storedPayments,
+      );
+
+      final reallocated = storedPayments.isEmpty
+          ? const <Payment>[]
+          : reallocatePayments(baseRec);
+      bool splitsDiffer = anySplitMismatch ||
+          storedPayments.length != reallocated.length;
+      if (!splitsDiffer) {
+        for (int i = 0; i < storedPayments.length; i++) {
+          if (storedPayments[i].interestPaid.paise !=
+                  reallocated[i].interestPaid.paise ||
+              storedPayments[i].principalPaid.paise !=
+                  reallocated[i].principalPaid.paise) {
+            splitsDiffer = true;
+            break;
+          }
+        }
+      }
+
+      if (status.isSettled) {
+        if (splitsDiffer && strict) {
+          settledSplitMismatchCount++;
+        }
+        records.add(baseRec);
+      } else {
+        final bool shouldResplit = splitsDiffer;
+        if (shouldResplit) {
+          final beforeFin = calculateRecordFinancials(baseRec, effectiveToday);
+          final beforeDue = legacyRuleTotalDue(beforeFin, baseRec.principalAmount);
+
+          final afterRec = baseRec.copyWith(payments: reallocated);
+          final afterFin = calculateRecordFinancials(afterRec, effectiveToday);
+
+          resplitActiveCount++;
+          beforeDuePaise = safeAdd(beforeDuePaise, beforeDue.paise);
+          afterDuePaise = safeAdd(afterDuePaise, afterFin.totalDue.paise);
+          records.add(afterRec);
+        } else {
+          records.add(baseRec);
+        }
+      }
+    }
+
+    // Photo entry cap check (R61-1: <= borrowers + 5 * items)
+    final maxPhotoEntries = borrowers.length + (5 * totalItemCount);
+    if (rawPhotoEntryCount > maxPhotoEntries) {
+      throw BackupValidationException(
+        'Backup exceeds maximum allowed photo entries ($rawPhotoEntryCount > $maxPhotoEntries)',
+        field: 'photos',
+      );
+    }
+
+    // Deduplicate retired_ids cleanly (R614-2)
+    final retiredMap = <(IdKind, String), RetiredId>{};
+    for (final ret in w.retiredIds) {
+      final kind = IdKind.fromValue(ret.kind);
+      final key = (kind, ret.displayId);
+      retiredMap.putIfAbsent(
+        key,
+        () => RetiredId(
+          id: ret.displayId,
+          kind: kind,
+          retiredAt: DateTime.fromMillisecondsSinceEpoch(
+            _parseEpochOrNull(ret.retiredAt) ?? nowEpoch,
+            isUtc: true,
+          ),
+        ),
+      );
+    }
+
+    List<AuditEntry>? auditEntries;
+    if (w.auditLog != null) {
+      auditEntries = [
+        for (final a in w.auditLog!)
+          AuditEntry(
+            id: a.id!,
+            entityKind: AuditEntityKind.values.byName(a.entityKind),
+            entityId: a.entityId,
+            recordDisplayId: a.recordDisplayId,
+            action: AuditAction.values.byName(a.action),
+            changedAt: _parseEpochOrNull(a.changedAt) ?? nowEpoch,
+            oldValue: a.oldValue,
+            newValue: a.newValue,
+          ),
+      ];
+    }
+
+    final beforeMoney = Money(beforeDuePaise);
+    final afterMoney = Money(afterDuePaise);
+
+    return ValidatedBackupImport(
+      sourceVersion: semVer,
+      hasInternalIds: decoded.hadInternalIds,
+      exportedAt: w.exportedAt,
+      settingsDto: w.settings,
+      settingsDefaultRateBp: settingsDefaultRateBp,
+      itemRates: itemRates,
+      borrowers: borrowers,
+      lenders: lenders,
+      records: records,
+      retiredIds: retiredMap.values.toList(),
+      auditEntries: auditEntries,
+      roundedValueCount: roundedCount,
+      resplitActiveRecordCount: resplitActiveCount,
+      beforeTotalDue: beforeMoney,
+      afterTotalDue: afterMoney,
+      deltaTotalDue: Money(afterMoney.paise - beforeMoney.paise),
+      settledSplitMismatchCount: settledSplitMismatchCount,
+      expectedPhotoRelativePaths: expectedPhotos,
+    );
+  }
+
+  static int? _parseEpochOrNull(Object? raw) {
+    if (raw == null) return null;
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    if (raw is String) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) return null;
+      final asInt = int.tryParse(trimmed);
+      if (asInt != null) return asInt;
+      if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(trimmed)) {
+        return DateTime.parse('${trimmed}T00:00:00Z').millisecondsSinceEpoch;
+      }
+      return DateTime.parse(trimmed).toUtc().millisecondsSinceEpoch;
+    }
+    throw FormatException('Invalid timestamp in backup JSON: $raw');
+  }
+
+  static DateOnly _parseDateOnly(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.length >= 10 && RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(trimmed)) {
+      return DateOnly.parse(trimmed.substring(0, 10));
+    }
+    return DateOnly.parse(trimmed);
+  }
+
+  static int _timestampForSort(Object? raw) {
+    return _parseEpochOrNull(raw) ?? 0;
+  }
+
+  static DateTime _dateTimeForPrefix(Object? raw) {
+    if (raw is String) {
+      final trimmed = raw.trim();
+      if (trimmed.length >= 10 &&
+          RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(trimmed)) {
+        final d = DateOnly.parse(trimmed.substring(0, 10));
+        return DateTime(d.year, d.month, d.day);
+      }
+    }
+    final epoch = _parseEpochOrNull(raw);
+    if (epoch != null) {
+      return DateTime.fromMillisecondsSinceEpoch(epoch, isUtc: true).toLocal();
+    }
+    return Clock.now();
+  }
+}

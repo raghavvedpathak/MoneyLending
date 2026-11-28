@@ -1,0 +1,61 @@
+{
+  "backupVersion": "1.3",
+  "exportedAt": "2026-09-15T10:30:00.000Z",
+  "customers": [
+    {
+      "customerId": "CUST-0001",
+      "name": "Sita Devi",
+      "phone": "9123456789",
+      "address": "45 Market Street"
+    },
+    {
+      "customerId": "CUST-0002",
+      "name": "Mohan Financiers",
+      "phone": "9000011111"
+    }
+  ],
+  "records": [
+    {
+      "transactionId": "TXN-000001",
+      "type": "GIVEN",
+      "customerId": "CUST-0001",
+      "date": "2026-07-01",
+      "endDate": "",
+      "amount": 154.325,
+      "interestRate": 2.0,
+      "itemCategory": "Gold",
+      "itemDescription": "22k gold bangle",
+      "itemWeight": 8.5,
+      "purity": 91.67,
+      "lendPercentage": 75,
+      "status": "ACTIVE",
+      "payments": [
+        {
+          "paymentId": "",
+          "date": "2026-09-03",
+          "amount": 20.0
+        },
+        {
+          "paymentId": "",
+          "date": "2026-08-05",
+          "amount": 15.435
+        }
+      ]
+    },
+    {
+      "transactionId": "TXN-000002",
+      "type": "TAKEN",
+      "customerId": "CUST-0002",
+      "date": "2026-08-01",
+      "amount": 5000.30,
+      "interestRate": 1.25,
+      "itemCategory": "Gold",
+      "itemDescription": "Re-pledged bangle",
+      "itemWeight": 8.5,
+      "purity": 91.67,
+      "lendPercentage": 80,
+      "status": "ACTIVE",
+      "payments": []
+    }
+  ]
+}

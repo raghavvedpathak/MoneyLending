@@ -1,0 +1,56 @@
+[
+  {
+    "type": "GIVEN",
+    "customerName": "Ramesh Kumar",
+    "customerPhone": "9876543210",
+    "customerAddress": "12 MG Road",
+    "date": "2026-01-10",
+    "endDate": "",
+    "amount": 10000,
+    "interestRate": 2.5,
+    "itemDescription": "Gold chain 22k",
+    "itemWeight": 12.5,
+    "purity": 91.67,
+    "lendPercentage": 75,
+    "custody": "heldByMe",
+    "status": "ACTIVE",
+    "payments": [
+      {
+        "date": "2026-03-10",
+        "amount": 500
+      }
+    ]
+  },
+  {
+    "type": "TAKEN",
+    "customerName": "Ramesh Kumar",
+    "customerPhone": "9876543210",
+    "customerAddress": "12 MG Road",
+    "date": "2026-02-05",
+    "amount": 5000,
+    "interestRate": 1.5,
+    "itemCategory": "Silver",
+    "itemDescription": "Silver anklets",
+    "itemWeight": 80.25,
+    "purity": 92.5,
+    "lendPercentage": 0,
+    "custody": "pledgedOut",
+    "status": "ACTIVE",
+    "payments": []
+  },
+  {
+    "type": "TAKEN",
+    "customerName": "Sri Lakshmi Finance",
+    "customerPhone": "9988776655",
+    "date": "2026-04-01",
+    "amount": 154.325,
+    "interestRate": 1.0,
+    "itemDescription": "Gold ring",
+    "itemWeight": 3.0,
+    "purity": 91.6,
+    "lendPercentage": 80,
+    "custody": "pledgedOut",
+    "status": "ACTIVE",
+    "payments": []
+  }
+]
