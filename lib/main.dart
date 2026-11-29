@@ -1,7 +1,8 @@
 import 'dart:io' show Platform;
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'app/app_launchers.dart';
 import 'app/platform_services.dart';
@@ -122,11 +123,12 @@ class _MoneyLendingAppState extends ConsumerState<MoneyLendingApp>
       onPointerDown: (_) =>
           ref.read(appLockControllerProvider.notifier).recordUserActivity(),
       child: AppShortcuts(
-        child: ShadcnApp.router(
+        child: ShadApp.router(
           title: 'Money Lending',
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           themeMode: ThemeMode.light,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           routerConfig: router,
           debugShowCheckedModeBanner: false,
           builder: (context, child) {

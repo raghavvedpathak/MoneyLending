@@ -1,5 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../data/providers/repository_providers.dart';
 import '../domain/risk.dart';
@@ -36,7 +37,7 @@ class ItemCategoryPicker extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ratesAsync = ref.watch(currentRatesProvider);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     return ratesAsync.when(
       loading: () => const LinearProgressIndicator(),
@@ -49,9 +50,8 @@ class ItemCategoryPicker extends ConsumerWidget {
           ..sort((a, b) => a.itemCategory.toLowerCase().compareTo(b.itemCategory.toLowerCase()));
 
         if (usable.isEmpty) {
-          return Card(
-            filled: true,
-            fillColor: theme.colorScheme.muted,
+          return ShadCard(
+            backgroundColor: theme.colorScheme.muted,
             padding: const EdgeInsets.all(AppTokens.space12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,11 +59,17 @@ class ItemCategoryPicker extends ConsumerWidget {
               children: [
                 const Text(AppText.emptyItemCategories),
                 const Gap(AppTokens.space8),
-                OutlineButton(
+                ShadButton.outline(
                   onPressed: onOpenItemRates ??
                       () => openPush(context, AppRoute.settingsItemRates),
                   leading: const Icon(AppIcons.category, size: AppTokens.iconSizeSmall),
-                  child: Text(emptyActionLabel ?? AppText.addFirstRatePrompt),
+                  child: Flexible(
+                    child: Text(
+                      emptyActionLabel ?? AppText.addFirstRatePrompt,
+                      softWrap: true,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
               ],
             ),

@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,8 +128,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadcnApp(
+        child: ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           home: child,
         ),
       ),
@@ -355,10 +357,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
 
-        // Progress indicator shown and OutlineButton disabled against double-tap
+        // Progress indicator shown and ShadButton disabled against double-tap
         expect(find.byKey(const Key('pdf_export_progress_dialog')), findsOneWidget);
-        final btnWidget = tester.widget<OutlineButton>(exportBtn);
-        expect(btnWidget.onPressed, isNull);
+        final btnWidget = tester.widget<ShadButton>(exportBtn);
+        expect(btnWidget.enabled && btnWidget.onPressed != null, isFalse);
 
         await waitForCondition(tester, () => fakeDelivery.deliveries.isNotEmpty);
 

@@ -1,8 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../clock/clock.dart';
 import '../data/providers/repository_providers.dart';
@@ -137,7 +138,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
     final remainingSec =
         lockState.remainingLockoutSeconds(Clock.nowUtcEpoch());
     final isLockedOut = remainingSec > 0;
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     return Stack(
       children: [
@@ -154,15 +155,15 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
                 MaterialPage<void>(
                   child: Scaffold(
                     key: const Key('app_lock_gate_screen'),
-                    child: SafeArea(
+                    backgroundColor: theme.colorScheme.background,
+                    body: SafeArea(
                       child: Center(
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.all(AppTokens.space24),
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 400),
-                            child: Card(
-                              filled: true,
-                              fillColor: theme.colorScheme.card,
+                            child: ShadCard(
+                              backgroundColor: theme.colorScheme.card,
                               padding: const EdgeInsets.all(AppTokens.space24),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -178,7 +179,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
                                   Text(
                                     AppText.appName,
                                     textAlign: TextAlign.center,
-                                    style: theme.typography.x2Large.copyWith(
+                                    style: theme.textTheme.h3.copyWith(
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
@@ -186,15 +187,13 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
                                   Text(
                                     'Enter your PIN to unlock',
                                     textAlign: TextAlign.center,
-                                    style: theme.typography.small.copyWith(
-                                      color: theme.colorScheme.mutedForeground,
-                                    ),
+                                    style: theme.textTheme.muted,
                                   ),
                                   const Gap(AppTokens.space24),
                                   AppFormField(
                                     label: 'PIN (4–8 digits)',
                                     errorText: !isLockedOut ? _errorText : null,
-                                    child: TextField(
+                                    child: ShadInput(
                                       key: const Key('lock_gate_pin_field'),
                                       controller: _pinController,
                                       enabled: !_busy && !isLockedOut,
@@ -204,25 +203,24 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
                                         FilteringTextInputFormatter.digitsOnly,
                                         LengthLimitingTextInputFormatter(8),
                                       ],
-                                      features: [
-                                        InputFeature.trailing(
-                                          IconButton.ghost(
-                                            density: ButtonDensity.iconDense,
-                                            onPressed: () {
-                                              setState(
-                                                () =>
-                                                    _obscurePin = !_obscurePin,
-                                              );
-                                            },
-                                            icon: Icon(
-                                              _obscurePin
-                                                  ? AppIcons.visibility
-                                                  : AppIcons.visibilityOff,
-                                              size: AppTokens.iconSizeSmall,
-                                            ),
+                                      trailing: ExcludeFocus(
+                                        child: ShadIconButton.ghost(
+                                          width: 32,
+                                          height: 32,
+                                          padding: EdgeInsets.zero,
+                                          onPressed: () {
+                                            setState(
+                                              () => _obscurePin = !_obscurePin,
+                                            );
+                                          },
+                                          icon: Icon(
+                                            _obscurePin
+                                                ? AppIcons.visibility
+                                                : AppIcons.visibilityOff,
+                                            size: AppTokens.iconSizeSmall,
                                           ),
                                         ),
-                                      ],
+                                      ),
                                       onSubmitted: (_) => _submitPin(),
                                     ),
                                   ),
@@ -246,7 +244,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
                                       ),
                                       child: Text(
                                         'Too many wrong attempts. Try again in $remainingSec s.',
-                                        style: theme.typography.small.copyWith(
+                                        style: theme.textTheme.small.copyWith(
                                           color: AppTokens.semanticRed,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -254,39 +252,47 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
                                     ),
                                   ],
                                   const Gap(AppTokens.space16),
-                                  PrimaryButton(
+                                  ShadButton(
                                     key: const Key('lock_gate_unlock_button'),
-                                    onPressed: (_busy || isLockedOut)
-                                        ? null
-                                        : _submitPin,
+                                    enabled: !(_busy || isLockedOut),
+                                    onPressed: _submitPin,
                                     child: const Text('Unlock'),
                                   ),
                                   if (lockState.biometricAvailable) ...[
                                     const Gap(AppTokens.space8),
-                                    OutlineButton(
+                                    ShadButton.outline(
                                       key: const Key(
                                         'lock_gate_biometric_button',
                                       ),
-                                      onPressed:
-                                          _busy ? null : _unlockBiometric,
+                                      enabled: !_busy,
+                                      onPressed: _unlockBiometric,
                                       leading: const Icon(
                                         AppIcons.fingerprint,
                                         size: AppTokens.iconSizeSmall,
                                       ),
-                                      child: const Text(
-                                        'Unlock with Biometrics / Hello',
+                                      child: const Flexible(
+                                        child: Text(
+                                          'Unlock with Biometrics / Hello',
+                                          softWrap: true,
+                                          textAlign: TextAlign.center,
+                                        ),
                                       ),
                                     ),
                                   ],
                                   const Gap(AppTokens.space12),
-                                  GhostButton(
+                                  ShadButton.ghost(
                                     key: const Key(
                                       'lock_gate_forgot_pin_reset',
                                     ),
-                                    onPressed: _busy
-                                        ? null
-                                        : _confirmForgotPinReset,
-                                    child: const Text('Forgot PIN? Reset app'),
+                                    enabled: !_busy,
+                                    onPressed: _confirmForgotPinReset,
+                                    child: const Flexible(
+                                      child: Text(
+                                        'Forgot PIN? Reset app',
+                                        softWrap: true,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -325,9 +331,21 @@ class _ForgotPinResetDialogState extends State<_ForgotPinResetDialog> {
   @override
   Widget build(BuildContext context) {
     final matches = _ctrl.text.trim() == 'RESET';
-    return AlertDialog(
+    return ShadDialog.alert(
       title: const Text(AppText.resetAppTitle),
-      content: SingleChildScrollView(
+      actions: [
+        ShadButton.ghost(
+          onPressed: () => closeAppModal<bool>(context, false),
+          child: const Text(AppText.actionCancel),
+        ),
+        ShadButton.destructive(
+          key: const Key('lock_gate_reset_confirm_button'),
+          enabled: matches,
+          onPressed: () => closeAppModal<bool>(context, true),
+          child: const Text(AppText.resetAppTitle),
+        ),
+      ],
+      child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -336,7 +354,7 @@ class _ForgotPinResetDialogState extends State<_ForgotPinResetDialog> {
             const Gap(AppTokens.space12),
             AppFormField(
               label: 'Type RESET to confirm',
-              child: TextField(
+              child: ShadInput(
                 key: const Key('lock_gate_reset_confirm_field'),
                 controller: _ctrl,
                 autofocus: true,
@@ -346,17 +364,6 @@ class _ForgotPinResetDialogState extends State<_ForgotPinResetDialog> {
           ],
         ),
       ),
-      actions: [
-        GhostButton(
-          onPressed: () => closeAppModal<bool>(context, false),
-          child: const Text(AppText.actionCancel),
-        ),
-        DestructiveButton(
-          key: const Key('lock_gate_reset_confirm_button'),
-          onPressed: matches ? () => closeAppModal<bool>(context, true) : null,
-          child: const Text(AppText.resetAppTitle),
-        ),
-      ],
     );
   }
 }

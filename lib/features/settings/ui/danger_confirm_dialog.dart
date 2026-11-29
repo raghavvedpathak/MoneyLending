@@ -1,4 +1,5 @@
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
@@ -61,9 +62,21 @@ class _TypedConfirmDialogState extends State<_TypedConfirmDialog> {
   @override
   Widget build(BuildContext context) {
     final matches = _controller.text.trim() == widget.requiredWord;
-    return AlertDialog(
+    return ShadDialog.alert(
       title: Text(widget.title),
-      content: SingleChildScrollView(
+      actions: [
+        ShadButton.ghost(
+          onPressed: () => closeAppModal<bool>(context, false),
+          child: const Text(AppText.actionCancel),
+        ),
+        ShadButton.destructive(
+          key: widget.confirmButtonKey ?? const Key('typed_confirm_button'),
+          enabled: matches,
+          onPressed: () => closeAppModal<bool>(context, true),
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+      child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,7 +85,7 @@ class _TypedConfirmDialogState extends State<_TypedConfirmDialog> {
             const Gap(AppTokens.space16),
             AppFormField(
               label: 'Type ${widget.requiredWord} to confirm',
-              child: TextField(
+              child: ShadInput(
                 key: widget.inputFieldKey ?? const Key('typed_confirm_input'),
                 controller: _controller,
                 autofocus: true,
@@ -82,17 +95,6 @@ class _TypedConfirmDialogState extends State<_TypedConfirmDialog> {
           ],
         ),
       ),
-      actions: [
-        GhostButton(
-          onPressed: () => closeAppModal<bool>(context, false),
-          child: const Text(AppText.actionCancel),
-        ),
-        DestructiveButton(
-          key: widget.confirmButtonKey ?? const Key('typed_confirm_button'),
-          onPressed: matches ? () => closeAppModal<bool>(context, true) : null,
-          child: Text(widget.confirmLabel),
-        ),
-      ],
     );
   }
 }

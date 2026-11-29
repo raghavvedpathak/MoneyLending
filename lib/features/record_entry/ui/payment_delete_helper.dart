@@ -1,5 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/exceptions.dart';
@@ -30,11 +31,11 @@ Future<bool> confirmAndDeletePayment({
     );
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => ShadDialog.alert(
         title: const Text('Cannot delete payment'),
-        content: Text(msg),
+        description: Text(msg),
         actions: [
-          PrimaryButton(
+          ShadButton(
             key: const Key('payment_delete_blocked_ok_btn'),
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text('OK'),
@@ -48,18 +49,18 @@ Future<bool> confirmAndDeletePayment({
   // 2. Ask user confirmation
   final confirmed = await showAppDialog<bool>(
     context: context,
-    builder: (dialogCtx) => AlertDialog(
+    builder: (dialogCtx) => ShadDialog.alert(
       title: Text('Delete ${payment.paymentId}?'),
-      content: Text(
+      description: Text(
         'Remove ${formatCurrency(payment.amount)} on ${formatDate(payment.date)}? Existing payment splits will be recalculated.',
       ),
       actions: [
-        GhostButton(
+        ShadButton.ghost(
           key: const Key('payment_delete_cancel_btn'),
           onPressed: () => closeAppModal<bool>(dialogCtx, false),
           child: const Text(AppText.actionCancel),
         ),
-        DestructiveButton(
+        ShadButton.destructive(
           key: const Key('payment_delete_confirm_btn'),
           onPressed: () => closeAppModal<bool>(dialogCtx, true),
           child: const Text(AppText.actionDelete),
@@ -86,11 +87,11 @@ Future<bool> confirmAndDeletePayment({
         : e.toString();
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => ShadDialog.alert(
         title: const Text('Cannot delete payment'),
-        content: Text(msg),
+        description: Text(msg),
         actions: [
-          PrimaryButton(
+          ShadButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text('OK'),
           ),
@@ -103,11 +104,11 @@ Future<bool> confirmAndDeletePayment({
     if (!context.mounted) return false;
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => ShadDialog.alert(
         title: const Text('Record changed'),
-        content: const Text(AppText.errorRecordChangedConcurrently),
+        description: const Text(AppText.errorRecordChangedConcurrently),
         actions: [
-          PrimaryButton(
+          ShadButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text('OK'),
           ),
@@ -120,11 +121,11 @@ Future<bool> confirmAndDeletePayment({
     if (!context.mounted) return false;
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => ShadDialog.alert(
         title: const Text('Action not allowed'),
-        content: Text(e.toString()),
+        description: Text(e.toString()),
         actions: [
-          PrimaryButton(
+          ShadButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text('OK'),
           ),
@@ -136,11 +137,11 @@ Future<bool> confirmAndDeletePayment({
     if (!context.mounted) return false;
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => ShadDialog.alert(
         title: const Text('Error'),
-        content: Text(e.toString()),
+        description: Text(e.toString()),
         actions: [
-          PrimaryButton(
+          ShadButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text('OK'),
           ),

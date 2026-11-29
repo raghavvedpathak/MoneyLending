@@ -2,7 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -100,8 +101,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadcnApp.router(
+        child: ShadApp.router(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           routerConfig: router,
         ),
       ),
@@ -511,11 +513,11 @@ void main() {
           // 1. Before-start date & future date show ONLY 1 message (checkPaymentInsert text) under Payment date field
           final dateTf = find.descendant(
             of: find.byKey(const Key('payment_date_field')),
-            matching: find.byType(TextField),
+            matching: find.byType(ShadInput),
           );
           final amountTf = find.descendant(
             of: find.byKey(const Key('payment_amount_field')),
-            matching: find.byType(TextField),
+            matching: find.byType(ShadInput),
           );
 
           await tester.enterText(amountTf, '100');
@@ -559,10 +561,12 @@ void main() {
             findsOneWidget,
           );
           expect(
-            tester
-                .widget<PrimaryButton>(find.byKey(const Key('payment_save_btn')))
-                .onPressed,
-            isNull,
+            tester.widget<ShadButton>(find.byKey(const Key('payment_save_btn'))),
+            isA<ShadButton>().having(
+              (b) => b.enabled && b.onPressed != null,
+              'enabled',
+              isFalse,
+            ),
           );
 
           await tester.enterText(amountTf, '12.345');
@@ -572,10 +576,12 @@ void main() {
             findsOneWidget,
           );
           expect(
-            tester
-                .widget<PrimaryButton>(find.byKey(const Key('payment_save_btn')))
-                .onPressed,
-            isNull,
+            tester.widget<ShadButton>(find.byKey(const Key('payment_save_btn'))),
+            isA<ShadButton>().having(
+              (b) => b.enabled && b.onPressed != null,
+              'enabled',
+              isFalse,
+            ),
           );
 
           await tester.enterText(amountTf, '1000000001');
@@ -585,10 +591,12 @@ void main() {
             findsOneWidget,
           );
           expect(
-            tester
-                .widget<PrimaryButton>(find.byKey(const Key('payment_save_btn')))
-                .onPressed,
-            isNull,
+            tester.widget<ShadButton>(find.byKey(const Key('payment_save_btn'))),
+            isA<ShadButton>().having(
+              (b) => b.enabled && b.onPressed != null,
+              'enabled',
+              isFalse,
+            ),
           );
 
           // Overpayment (> principal + accrued) rejected with verbatim J.3 overpays text under amount
@@ -601,10 +609,12 @@ void main() {
             findsOneWidget,
           );
           expect(
-            tester
-                .widget<PrimaryButton>(find.byKey(const Key('payment_save_btn')))
-                .onPressed,
-            isNull,
+            tester.widget<ShadButton>(find.byKey(const Key('payment_save_btn'))),
+            isA<ShadButton>().having(
+              (b) => b.enabled && b.onPressed != null,
+              'enabled',
+              isFalse,
+            ),
           );
 
           // Save September payment (₹3,500 -> allocated against interest on 01 Sep)
@@ -920,7 +930,7 @@ void main() {
           await _pumpUntilSettled(tester);
           final settleDateTf = find.descendant(
             of: find.byKey(const Key('settle_date_field')),
-            matching: find.byType(TextField),
+            matching: find.byType(ShadInput),
           );
           await tester.tap(settleDateTf);
           await tester.pump();
@@ -956,9 +966,9 @@ void main() {
           await tester.tap(find.byKey(const Key('reopen_confirm_btn')));
           await _pumpUntilSettled(tester);
           expect(
-            find.byType(AlertDialog),
+            find.byType(ShadDialog),
             findsNothing,
-            reason: 'Unexpected AlertDialog still open after reopen',
+            reason: 'Unexpected ShadDialog still open after reopen',
           );
 
           final reopened = (await rRepo.getRecordById(bRec.id))!;
@@ -1206,7 +1216,7 @@ void main() {
           await _pumpUntilSettled(tester);
           final payAmtTf = find.descendant(
             of: find.byKey(const Key('payment_amount_field')),
-            matching: find.byType(TextField),
+            matching: find.byType(ShadInput),
           );
           await tester.enterText(payAmtTf, '100');
           await _pumpUntilSettled(tester);

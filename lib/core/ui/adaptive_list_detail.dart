@@ -1,4 +1,5 @@
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'app_text.dart';
 import 'app_ui.dart';
@@ -59,7 +60,7 @@ class _AdaptiveListDetailState extends State<AdaptiveListDetail> {
       return widget.listBuilder(context);
     }
 
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final selectedId = widget.selectedId;
     return Row(
       children: [
@@ -73,7 +74,7 @@ class _AdaptiveListDetailState extends State<AdaptiveListDetail> {
               ? Center(
                   child: Text(
                     widget.emptyDetailMessage,
-                    style: theme.typography.base.copyWith(
+                    style: theme.textTheme.p.copyWith(
                       color: theme.colorScheme.mutedForeground,
                     ),
                   ),

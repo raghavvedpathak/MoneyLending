@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,8 +107,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadcnApp.router(
+        child: ShadApp.router(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           routerConfig: router,
         ),
       ),
@@ -400,13 +402,13 @@ void main() {
         final contactText = tester.widget<Text>(find.text(AppText.contactBorrowerNow));
         expect(contactText.style?.fontWeight, equals(FontWeight.bold));
         expect(contactText.style?.color, equals(AppTokens.semanticRed));
-        final alertCard = tester.widget<Card>(
+        final alertCard = tester.widget<ShadCard>(
           find.descendant(
             of: find.byKey(ValueKey('alert_card_${rec.id}')),
-            matching: find.byType(Card),
+            matching: find.byType(ShadCard),
           ),
         );
-        expect(alertCard.fillColor, equals(AppTokens.semanticRedContainer));
+        expect(alertCard.backgroundColor, equals(AppTokens.semanticRedContainer));
 
         // Overdue banner shows "1 overdue record · View Overdue report" and opens Overdue sub-tab + Back returns to Dashboard
         final overdueFinder =
@@ -773,10 +775,11 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: ShadcnApp(
+            child: ShadApp(
               theme: AppTheme.lightTheme,
+              materialThemeBuilder: AppTheme.buildMaterialTheme,
               home: const Scaffold(
-                child: Padding(
+                body: Padding(
                   padding: EdgeInsets.all(16),
                   child: ItemCategoryPicker(),
                 ),
@@ -804,7 +807,7 @@ void main() {
             GoRoute(
               path: '/picker',
               builder: (_, _) => const Scaffold(
-                child: Padding(
+                body: Padding(
                   padding: EdgeInsets.all(16),
                   child: ItemCategoryPicker(),
                 ),
@@ -813,7 +816,7 @@ void main() {
             GoRoute(
               path: '/settings/item-rates',
               builder: (_, _) => const Scaffold(
-                child: Center(child: Text('Item Rates Target')),
+                body: Center(child: Text('Item Rates Target')),
               ),
             ),
           ],
@@ -822,8 +825,9 @@ void main() {
           await tester.pumpWidget(
             UncontrolledProviderScope(
               container: emptyContainer,
-              child: ShadcnApp.router(
+              child: ShadApp.router(
                 theme: AppTheme.lightTheme,
+                materialThemeBuilder: AppTheme.buildMaterialTheme,
                 routerConfig: emptyRouter,
               ),
             ),

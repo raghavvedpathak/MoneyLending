@@ -1,5 +1,79 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+// ============================================================================
+// LAYOUT SPACER (Drop-in Gap matching Flex direction)
+// ============================================================================
+
+/// Fixed-size spacer along the parent [Flex] main axis (or square outside Flex).
+class Gap extends LeafRenderObjectWidget {
+  final double mainAxisExtent;
+
+  const Gap(this.mainAxisExtent, {super.key});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderGap(mainAxisExtent);
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderGap).mainAxisExtent = mainAxisExtent;
+  }
+}
+
+class _RenderGap extends RenderBox {
+  _RenderGap(this._mainAxisExtent);
+
+  double _mainAxisExtent;
+
+  set mainAxisExtent(double value) {
+    if (_mainAxisExtent == value) return;
+    _mainAxisExtent = value;
+    markNeedsLayout();
+  }
+
+  double _intrinsicExtent(Axis axis) {
+    final parentNode = parent;
+    if (parentNode is RenderFlex) {
+      return parentNode.direction == axis ? _mainAxisExtent : 0.0;
+    }
+    return _mainAxisExtent;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _intrinsicExtent(Axis.horizontal);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _intrinsicExtent(Axis.horizontal);
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _intrinsicExtent(Axis.vertical);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _intrinsicExtent(Axis.vertical);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    return constraints.constrain(
+      Size(
+        _intrinsicExtent(Axis.horizontal),
+        _intrinsicExtent(Axis.vertical),
+      ),
+    );
+  }
+
+  @override
+  void performLayout() {
+    size = computeDryLayout(constraints);
+  }
+}
 
 // ============================================================================
 // DESIGN TOKENS & TYPOGRAPHY
@@ -21,7 +95,7 @@ abstract final class AppTokens {
   static const double radius16 = 16.0;
   static const double radius24 = 24.0;
 
-  // Elevations (Clean bordered hierarchy)
+  // Elevations
   static const double elevation0 = 0.0;
   static const double elevation1 = 0.0;
   static const double elevation2 = 1.0;
@@ -133,25 +207,20 @@ WindowClass windowClassOf(BuildContext context) {
 
 abstract final class AppIcons {
   static const IconData dashboard = LucideIcons.layoutDashboard;
-  static const IconData dashboardFilled = LucideIcons.layoutDashboard;
-  static const IconData ledger = LucideIcons.receiptText;
-  static const IconData ledgerFilled = LucideIcons.receiptText;
+  static const IconData ledger = LucideIcons.bookOpen;
   static const IconData borrowers = LucideIcons.users;
-  static const IconData borrowersFilled = LucideIcons.users;
   static const IconData lenders = LucideIcons.landmark;
-  static const IconData lendersFilled = LucideIcons.landmark;
   static const IconData reports = LucideIcons.chartColumn;
-  static const IconData reportsFilled = LucideIcons.chartColumn;
   static const IconData settings = LucideIcons.settings;
-  static const IconData settingsFilled = LucideIcons.settings;
+
   static const IconData add = LucideIcons.plus;
-  static const IconData calendar = LucideIcons.calendar;
-  static const IconData search = LucideIcons.search;
-  static const IconData filter = LucideIcons.slidersHorizontal;
+  static const IconData edit = LucideIcons.pencil;
+  static const IconData delete = LucideIcons.trash2;
   static const IconData close = LucideIcons.x;
   static const IconData check = LucideIcons.check;
-  static const IconData delete = LucideIcons.trash2;
-  static const IconData edit = LucideIcons.squarePen;
+  static const IconData search = LucideIcons.search;
+  static const IconData calendar = LucideIcons.calendar;
+  static const IconData pdf = LucideIcons.fileText;
   static const IconData share = LucideIcons.share2;
   static const IconData download = LucideIcons.download;
   static const IconData warning = LucideIcons.triangleAlert;
@@ -173,7 +242,7 @@ abstract final class AppIcons {
   static const IconData restore = LucideIcons.rotateCcw;
   static const IconData fileUpload = LucideIcons.fileUp;
   static const IconData notifications = LucideIcons.bell;
-  static const IconData fingerprint = LucideIcons.fingerprint;
+  static const IconData fingerprint = LucideIcons.fingerprintPattern;
   static const IconData visibility = LucideIcons.eye;
   static const IconData visibilityOff = LucideIcons.eyeOff;
   static const IconData security = LucideIcons.shield;
@@ -182,18 +251,12 @@ abstract final class AppIcons {
 }
 
 // ============================================================================
-// THEME (Central shadcn_flutter ThemeData definitions)
+// THEME (Central shadcn_ui ThemeData + synced Material ThemeData definitions)
 // ============================================================================
 
 abstract final class AppTheme {
-  static const TextStyle _sansBase = TextStyle(
-    fontFamily: AppTokens.fontSans,
-    fontFamilyFallback: AppTokens.fontFallbacks,
-    fontFeatures: AppTokens.tabularFigures,
-  );
-
-  static const ColorScheme _lightColorScheme = ColorScheme(
-    brightness: Brightness.light,
+  static const ShadSlateColorScheme _lightColorScheme =
+      ShadSlateColorScheme.light(
     background: AppTokens.surfaceSubtle,
     foreground: AppTokens.textPrimary,
     card: AppTokens.surfaceWhite,
@@ -213,15 +276,10 @@ abstract final class AppTheme {
     border: AppTokens.borderSubtle,
     input: AppTokens.borderStrong,
     ring: AppTokens.primaryNavyLight,
-    chart1: AppTokens.primaryNavyLight,
-    chart2: AppTokens.semanticGreen,
-    chart3: AppTokens.accentGold,
-    chart4: AppTokens.semanticRed,
-    chart5: Color(0xFF475569),
   );
 
-  static const ColorScheme _darkColorScheme = ColorScheme(
-    brightness: Brightness.dark,
+  static const ShadSlateColorScheme _darkColorScheme =
+      ShadSlateColorScheme.dark(
     background: AppTokens.surfaceDark,
     foreground: Color(0xFFF8FAFC),
     card: AppTokens.cardDark,
@@ -241,40 +299,250 @@ abstract final class AppTheme {
     border: AppTokens.borderDark,
     input: AppTokens.borderDark,
     ring: Color(0xFFCBD5E1),
-    chart1: Color(0xFF3B82F6),
-    chart2: Color(0xFF10B981),
-    chart3: Color(0xFFF59E0B),
-    chart4: Color(0xFFEF4444),
-    chart5: Color(0xFF94A3B8),
   );
 
-  static ThemeData get lightTheme {
-    return ThemeData(
+  static ShadTextTheme _textTheme(ShadColorScheme colors) {
+    return ShadTextTheme(
+      family: AppTokens.fontSans,
+      h1Large: TextStyle(
+        fontFamily: AppTokens.fontSans,
+        fontFamilyFallback: AppTokens.fontFallbacks,
+        fontFeatures: AppTokens.tabularFigures,
+        fontSize: 32,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.6,
+        color: colors.foreground,
+      ),
+      h3: TextStyle(
+        fontFamily: AppTokens.fontSans,
+        fontFamilyFallback: AppTokens.fontFallbacks,
+        fontFeatures: AppTokens.tabularFigures,
+        fontSize: 20,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.2,
+        color: colors.foreground,
+      ),
+      h4: TextStyle(
+        fontFamily: AppTokens.fontSans,
+        fontFamilyFallback: AppTokens.fontFallbacks,
+        fontFeatures: AppTokens.tabularFigures,
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        color: colors.foreground,
+      ),
+      large: TextStyle(
+        fontFamily: AppTokens.fontSans,
+        fontFamilyFallback: AppTokens.fontFallbacks,
+        fontFeatures: AppTokens.tabularFigures,
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: colors.foreground,
+      ),
+      p: TextStyle(
+        fontFamily: AppTokens.fontSans,
+        fontFamilyFallback: AppTokens.fontFallbacks,
+        fontFeatures: AppTokens.tabularFigures,
+        fontSize: 14,
+        fontWeight: FontWeight.w400,
+        height: 1.45,
+        color: colors.foreground,
+      ),
+      small: TextStyle(
+        fontFamily: AppTokens.fontSans,
+        fontFamilyFallback: AppTokens.fontFallbacks,
+        fontFeatures: AppTokens.tabularFigures,
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+        color: colors.foreground,
+      ),
+      muted: TextStyle(
+        fontFamily: AppTokens.fontSans,
+        fontFamilyFallback: AppTokens.fontFallbacks,
+        fontFeatures: AppTokens.tabularFigures,
+        fontSize: 12,
+        fontWeight: FontWeight.w400,
+        color: colors.mutedForeground,
+      ),
+    );
+  }
+
+  static const ShadButtonSizesTheme _buttonSizesTheme = ShadButtonSizesTheme(
+    regular: ShadButtonSizeTheme(
+      height: 0,
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+    ),
+    sm: ShadButtonSizeTheme(
+      height: 0,
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+    ),
+    lg: ShadButtonSizeTheme(
+      height: 0,
+      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    ),
+    icon: ShadButtonSizeTheme(
+      height: 36,
+      width: 36,
+      padding: EdgeInsets.zero,
+    ),
+  );
+
+  static ShadThemeData get lightTheme {
+    final radius = BorderRadius.circular(AppTokens.radius12);
+    return ShadThemeData(
+      brightness: Brightness.light,
       colorScheme: _lightColorScheme,
-      radius: 0.7,
-      scaling: 1.0,
-      typography: const Typography.geist(
-        sans: _sansBase,
-        mono: TextStyle(
-          fontFamily: AppTokens.fontSans,
-          fontFamilyFallback: AppTokens.fontFallbacks,
-          fontFeatures: AppTokens.tabularFigures,
+      radius: radius,
+      textTheme: _textTheme(_lightColorScheme),
+      buttonSizesTheme: _buttonSizesTheme,
+      cardTheme: ShadCardTheme(
+        backgroundColor: _lightColorScheme.card,
+        radius: radius,
+        padding: const EdgeInsets.all(AppTokens.space16),
+        border: ShadBorder.all(
+          color: _lightColorScheme.border,
+          width: 1,
+        ),
+        shadows: const [],
+      ),
+      inputTheme: ShadInputTheme(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: ShadDecoration(
+          color: _lightColorScheme.card,
+          border: ShadBorder.all(
+            color: _lightColorScheme.input,
+            width: 1,
+            radius: BorderRadius.circular(AppTokens.radius8),
+          ),
+          focusedBorder: ShadBorder.all(
+            color: _lightColorScheme.ring,
+            width: 1.5,
+            radius: BorderRadius.circular(AppTokens.radius8),
+          ),
+        ),
+      ),
+      primaryDialogTheme: ShadDialogTheme(
+        radius: BorderRadius.circular(AppTokens.radius16),
+        backgroundColor: _lightColorScheme.card,
+        padding: const EdgeInsets.all(AppTokens.space24),
+        constraints: const BoxConstraints(
+          maxWidth: LayoutBreakpoints.maxDialogWidth,
+        ),
+      ),
+      alertDialogTheme: ShadDialogTheme(
+        radius: BorderRadius.circular(AppTokens.radius16),
+        backgroundColor: _lightColorScheme.card,
+        padding: const EdgeInsets.all(AppTokens.space24),
+        constraints: const BoxConstraints(maxWidth: 460),
+      ),
+      sheetTheme: ShadSheetTheme(
+        backgroundColor: _lightColorScheme.card,
+        radius: const BorderRadius.vertical(
+          top: Radius.circular(AppTokens.radius24),
         ),
       ),
     );
   }
 
-  static ThemeData get darkTheme {
-    return ThemeData.dark(
+  static ShadThemeData get darkTheme {
+    final radius = BorderRadius.circular(AppTokens.radius12);
+    return ShadThemeData(
+      brightness: Brightness.dark,
       colorScheme: _darkColorScheme,
-      radius: 0.7,
-      scaling: 1.0,
-      typography: const Typography.geist(
-        sans: _sansBase,
-        mono: TextStyle(
-          fontFamily: AppTokens.fontSans,
-          fontFamilyFallback: AppTokens.fontFallbacks,
-          fontFeatures: AppTokens.tabularFigures,
+      radius: radius,
+      textTheme: _textTheme(_darkColorScheme),
+      buttonSizesTheme: _buttonSizesTheme,
+      cardTheme: ShadCardTheme(
+        backgroundColor: _darkColorScheme.card,
+        radius: radius,
+        padding: const EdgeInsets.all(AppTokens.space16),
+        border: ShadBorder.all(
+          color: _darkColorScheme.border,
+          width: 1,
+        ),
+        shadows: const [],
+      ),
+    );
+  }
+
+  static ThemeData buildMaterialTheme(BuildContext context, ThemeData base) {
+    final shad = ShadTheme.of(context);
+    final colors = shad.colorScheme;
+    final baseText = base.textTheme.apply(
+      fontFamily: AppTokens.fontSans,
+      fontFamilyFallback: AppTokens.fontFallbacks,
+      bodyColor: colors.foreground,
+      displayColor: colors.foreground,
+    );
+    return base.copyWith(
+      scaffoldBackgroundColor: colors.background,
+      canvasColor: colors.card,
+      cardColor: colors.card,
+      dividerColor: colors.border,
+      colorScheme: base.colorScheme.copyWith(
+        brightness: shad.brightness,
+        primary: colors.primary,
+        onPrimary: colors.primaryForeground,
+        secondary: colors.accent,
+        onSecondary: colors.accentForeground,
+        surface: colors.card,
+        onSurface: colors.foreground,
+        error: colors.destructive,
+        onError: colors.destructiveForeground,
+        outline: colors.border,
+      ),
+      textTheme: baseText,
+      appBarTheme: AppBarTheme(
+        backgroundColor: colors.card,
+        foregroundColor: colors.foreground,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        centerTitle: false,
+        titleTextStyle: shad.textTheme.large.copyWith(
+          fontWeight: FontWeight.w600,
+          color: colors.foreground,
+        ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: colors.border,
+        thickness: 1,
+        space: 1,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: colors.card,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: colors.accent,
+        elevation: 0,
+        height: 68,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            size: 20,
+            color: selected ? colors.primary : colors.mutedForeground,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return shad.textTheme.muted.copyWith(
+            fontSize: 11,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? colors.primary : colors.mutedForeground,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: colors.card,
+        indicatorColor: colors.accent,
+        selectedIconTheme: IconThemeData(color: colors.primary, size: 20),
+        unselectedIconTheme:
+            IconThemeData(color: colors.mutedForeground, size: 20),
+        selectedLabelTextStyle: shad.textTheme.muted.copyWith(
+          fontWeight: FontWeight.w600,
+          color: colors.primary,
+        ),
+        unselectedLabelTextStyle: shad.textTheme.muted.copyWith(
+          color: colors.mutedForeground,
         ),
       ),
     );
@@ -284,6 +552,46 @@ abstract final class AppTheme {
 // ============================================================================
 // SHARED UI BUILDING BLOCKS
 // ============================================================================
+
+/// Direct surface card without nested [Flexible] wrappers so [IntrinsicHeight]
+/// grid rows measure wrapped text heights accurately without vertical overflow.
+class AppCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+  final Color? backgroundColor;
+  final Color? borderColor;
+  final BorderRadius? borderRadius;
+  final Clip clipBehavior;
+
+  const AppCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(AppTokens.space16),
+    this.backgroundColor,
+    this.borderColor,
+    this.borderRadius,
+    this.clipBehavior = Clip.antiAlias,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ShadTheme.of(context);
+    final radius = borderRadius ?? BorderRadius.circular(AppTokens.radius12);
+    return Container(
+      clipBehavior: clipBehavior,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: backgroundColor ?? theme.colorScheme.card,
+        borderRadius: radius,
+        border: Border.all(
+          color: borderColor ?? theme.colorScheme.border,
+          width: 1,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
 
 /// Tonal square icon container giving cards and headers crisp visual hierarchy.
 class AppIconBadge extends StatelessWidget {
@@ -331,7 +639,7 @@ class AppSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTokens.space8),
       child: Row(
@@ -343,7 +651,7 @@ class AppSectionHeader extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     color: theme.colorScheme.mutedForeground,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.3,
@@ -353,9 +661,7 @@ class AppSectionHeader extends StatelessWidget {
                   const Gap(2),
                   Text(
                     subtitle!,
-                    style: theme.typography.xSmall.copyWith(
-                      color: theme.colorScheme.mutedForeground,
-                    ),
+                    style: theme.textTheme.muted,
                   ),
                 ],
               ],
@@ -385,7 +691,7 @@ class AppFormField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final hasError = errorText != null && errorText!.trim().isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -394,7 +700,7 @@ class AppFormField extends StatelessWidget {
         if (label != null && label!.trim().isNotEmpty) ...[
           Text(
             label!,
-            style: theme.typography.small.copyWith(
+            style: theme.textTheme.small.copyWith(
               fontWeight: FontWeight.w500,
               color: hasError
                   ? AppTokens.semanticRed
@@ -408,7 +714,7 @@ class AppFormField extends StatelessWidget {
           const Gap(4),
           Text(
             errorText!,
-            style: theme.typography.xSmall.copyWith(
+            style: theme.textTheme.muted.copyWith(
               color: AppTokens.semanticRed,
               fontWeight: FontWeight.w500,
             ),
@@ -417,9 +723,7 @@ class AppFormField extends StatelessWidget {
           const Gap(4),
           Text(
             helperText!,
-            style: theme.typography.xSmall.copyWith(
-              color: theme.colorScheme.mutedForeground,
-            ),
+            style: theme.textTheme.muted,
           ),
         ],
       ],
@@ -427,7 +731,7 @@ class AppFormField extends StatelessWidget {
   }
 }
 
-/// Clean interactive row for lists, menus, and settings without Material ListTile chrome.
+/// Clean interactive row for lists, menus, and settings with crisp shadcn selection & ripple.
 class AppListTile extends StatelessWidget {
   final Widget? leading;
   final Widget title;
@@ -450,66 +754,60 @@ class AppListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bg = selected
-        ? theme.colorScheme.accent
-        : Colors.transparent;
-    return Clickable(
-      onPressed: onTap,
-      enabled: onTap != null,
-      mouseCursor: onTap != null
-          ? const WidgetStatePropertyAll(SystemMouseCursors.click)
-          : const WidgetStatePropertyAll(SystemMouseCursors.basic),
-      decoration: WidgetStatePropertyAll(
-        BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(AppTokens.radius12),
-        ),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Padding(
-          padding: padding ??
-              const EdgeInsets.symmetric(
-                horizontal: AppTokens.space12,
-                vertical: AppTokens.space8,
-              ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (leading != null) ...[
-                leading!,
-                const Gap(AppTokens.space12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DefaultTextStyle.merge(
-                      style: theme.typography.base.copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: theme.colorScheme.foreground,
-                      ),
-                      child: title,
-                    ),
-                    if (subtitle != null) ...[
-                      const Gap(2),
-                      DefaultTextStyle.merge(
-                        style: theme.typography.small.copyWith(
-                          color: theme.colorScheme.mutedForeground,
-                        ),
-                        child: subtitle!,
-                      ),
-                    ],
-                  ],
+    final theme = ShadTheme.of(context);
+    final radius = BorderRadius.circular(AppTokens.radius12);
+    return Material(
+      color: selected ? theme.colorScheme.accent : Colors.transparent,
+      borderRadius: radius,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppTokens.minTouchTarget),
+          child: Padding(
+            padding: padding ??
+                const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space12,
+                  vertical: AppTokens.space8,
                 ),
-              ),
-              if (trailing != null) ...[
-                const Gap(AppTokens.space8),
-                trailing!,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (leading != null) ...[
+                  leading!,
+                  const Gap(AppTokens.space12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DefaultTextStyle.merge(
+                        style: theme.textTheme.p.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: theme.colorScheme.foreground,
+                        ),
+                        child: title,
+                      ),
+                      if (subtitle != null) ...[
+                        const Gap(2),
+                        DefaultTextStyle.merge(
+                          style: theme.textTheme.small.copyWith(
+                            fontWeight: FontWeight.w400,
+                            color: theme.colorScheme.mutedForeground,
+                          ),
+                          child: subtitle!,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const Gap(AppTokens.space8),
+                  trailing!,
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -517,56 +815,69 @@ class AppListTile extends StatelessWidget {
   }
 }
 
-/// Standard ghost back button for stacked headers / AppBars.
+/// Accessible back button meeting >= 44-48px touch target guidelines.
 class AppBackButton extends StatelessWidget {
   final VoidCallback? onPressed;
+  final String? tooltip;
 
-  const AppBackButton({super.key, this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton.ghost(
-      onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
-      icon: const Icon(AppIcons.arrowBack),
-    );
-  }
-}
-
-/// Clean circular avatar for party initials or icons without Material CircleAvatar.
-class AppCircleAvatar extends StatelessWidget {
-  final double radius;
-  final Widget child;
-  final Color? backgroundColor;
-  final Color? foregroundColor;
-
-  const AppCircleAvatar({
+  const AppBackButton({
     super.key,
-    this.radius = 20,
-    required this.child,
-    this.backgroundColor,
-    this.foregroundColor,
+    this.onPressed,
+    this.tooltip,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bg = backgroundColor ?? theme.colorScheme.secondary;
-    final fg = foregroundColor ?? theme.colorScheme.secondaryForeground;
+    final btn = ShadIconButton.ghost(
+      width: AppTokens.minTouchTarget,
+      height: AppTokens.minTouchTarget,
+      onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
+      icon: const Icon(AppIcons.arrowBack, size: AppTokens.iconSizeSmall),
+    );
+    if (tooltip != null && tooltip!.isNotEmpty) {
+      return ShadTooltip(
+        builder: (_) => Text(tooltip!),
+        child: btn,
+      );
+    }
+    return btn;
+  }
+}
+
+/// Clean circular avatar pill replacing Material CircleAvatar cleanly.
+class AppCircleAvatar extends StatelessWidget {
+  final Widget child;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+  final double radius;
+
+  const AppCircleAvatar({
+    super.key,
+    required this.child,
+    this.backgroundColor,
+    this.foregroundColor,
+    this.radius = 20,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ShadTheme.of(context);
+    final bg = backgroundColor ?? theme.colorScheme.accent;
+    final fg = foregroundColor ?? theme.colorScheme.primary;
     return Container(
       width: radius * 2,
       height: radius * 2,
       decoration: BoxDecoration(
         color: bg,
         shape: BoxShape.circle,
-        border: Border.all(color: theme.colorScheme.border),
       ),
       alignment: Alignment.center,
       child: DefaultTextStyle.merge(
-        style: theme.typography.small.copyWith(
+        style: theme.textTheme.small.copyWith(
           color: fg,
           fontWeight: FontWeight.w600,
         ),
-        child: IconTheme.merge(
+        child: IconTheme(
           data: IconThemeData(color: fg, size: radius),
           child: child,
         ),
@@ -575,81 +886,93 @@ class AppCircleAvatar extends StatelessWidget {
   }
 }
 
+/// Caps content width on wide screens while centering horizontally (1200 dp).
 class ContentFrame extends StatelessWidget {
   final Widget child;
-  final EdgeInsetsGeometry? padding;
   final double maxWidth;
 
   const ContentFrame({
     super.key,
     required this.child,
-    this.padding,
     this.maxWidth = LayoutBreakpoints.maxContentWidth,
   });
 
   @override
   Widget build(BuildContext context) {
-    Widget content = Center(
+    return Align(
+      alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: child,
       ),
     );
-
-    if (padding != null) {
-      content = Padding(padding: padding!, child: content);
-    }
-
-    return content;
   }
 }
 
 // ============================================================================
-// OVERLAYS, DIALOGS, TOASTS & DATE PICKER
+// MODAL HELPERS (Adaptive BottomSheet on Compact, Centered Dialog on Wider)
 // ============================================================================
 
-/// Opens a centered modal dialog and returns its [OverlayCompleter] so callers
-/// (e.g. progress dialogs) can close the dialog deterministically.
-OverlayCompleter<T?> openAppDialogOverlay<T>({
+/// Handle for a programmatically closable modal dialog overlay (e.g. progress spinner).
+class AppDialogHandle<T> {
+  final NavigatorState _navigator;
+  final ShadDialogRoute<T?> _route;
+  bool _closed = false;
+
+  AppDialogHandle._(this._navigator, this._route);
+
+  bool get isCompleted => _closed || !_route.isActive;
+
+  Future<void> close([T? result]) async {
+    if (_closed) return;
+    _closed = true;
+    if (_route.isActive && _navigator.mounted) {
+      _navigator.removeRoute(_route);
+    }
+  }
+}
+
+/// Opens a centered modal dialog and returns its handle for programmatic closing.
+AppDialogHandle<T> openAppDialogOverlay<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
   bool useRootNavigator = true,
 }) {
-  return const DialogOverlayHandler().show<T?>(
-    context: context,
-    alignment: Alignment.center,
-    barrierDismissable: barrierDismissible,
-    rootOverlay: useRootNavigator,
-    overlayBarrier: const OverlayBarrier(
-      barrierColor: Color.fromRGBO(0, 0, 0, 0.55),
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final route = ShadDialogRoute<T?>(
+    barrierDismissible: barrierDismissible,
+    barrierColor: const Color.fromRGBO(0, 0, 0, 0.55),
+    pageBuilder: (dialogCtx) => Material(
+      type: MaterialType.transparency,
+      child: builder(dialogCtx),
     ),
-    builder: builder,
   );
+  navigator.push<T?>(route);
+  return AppDialogHandle<T>._(navigator, route);
 }
 
-/// Shows a centered modal dialog via shadcn_flutter's [DialogConfiguration].
+/// Shows a centered modal dialog via shadcn_ui's [showShadDialog].
 Future<T?> showAppDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
   bool useRootNavigator = true,
 }) {
-  return openAppDialogOverlay<T>(
+  return showShadDialog<T>(
     context: context,
-    builder: builder,
     barrierDismissible: barrierDismissible,
     useRootNavigator: useRootNavigator,
-  ).future;
+    barrierColor: const Color.fromRGBO(0, 0, 0, 0.55),
+    builder: (dialogCtx) => Material(
+      type: MaterialType.transparency,
+      child: builder(dialogCtx),
+    ),
+  );
 }
 
 /// Closes the currently open adaptive modal/dialog/sheet with an optional result.
 Future<void> closeAppModal<T>(BuildContext context, [T? result]) async {
-  final completer = Data.maybeFind<OverlayCompleter>(context);
-  if (completer != null) {
-    await completer.closeWithResult<T>(result);
-    return;
-  }
   if (context.mounted) {
     await Navigator.of(context).maybePop<T>(result);
   }
@@ -665,52 +988,82 @@ Future<T?> showAdaptiveModal<T>({
   final windowClass = windowClassOf(context);
 
   if (windowClass.isCompact) {
-    return openSheetOverlay<T>(
+    return showShadSheet<T>(
       context: context,
-      position: OverlayPosition.bottom,
-      barrierDismissible: isDismissible,
-      draggable: enableDrag,
+      side: ShadSheetSide.bottom,
+      isDismissible: isDismissible,
+      barrierColor: const Color.fromRGBO(0, 0, 0, 0.55),
       builder: (modalContext) {
-        final theme = Theme.of(modalContext);
-        return Container(
-          key: const Key('adaptive_modal_sheet_surface'),
-          decoration: BoxDecoration(
-            color: backgroundColor ?? theme.colorScheme.card,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(AppTokens.radius24),
-            ),
-            border: Border(
-              top: BorderSide(color: theme.colorScheme.border),
-            ),
-          ),
-          child: SafeArea(
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(modalContext).bottom,
+        final theme = ShadTheme.of(modalContext);
+        final maxH = MediaQuery.sizeOf(modalContext).height * 0.92;
+        return Material(
+          type: MaterialType.transparency,
+          child: Container(
+            key: const Key('adaptive_modal_sheet_surface'),
+            width: double.infinity,
+            constraints: BoxConstraints(maxHeight: maxH),
+            decoration: BoxDecoration(
+              color: backgroundColor ?? theme.colorScheme.card,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(AppTokens.radius24),
               ),
-              child: builder(modalContext),
+              border: Border(
+                top: BorderSide(color: theme.colorScheme.border),
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppTokens.space8),
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  Flexible(child: builder(modalContext)),
+                ],
+              ),
             ),
           ),
         );
       },
-    ).future;
+    );
   } else {
     return showAppDialog<T>(
       context: context,
       barrierDismissible: isDismissible,
       builder: (dialogContext) {
-        final theme = Theme.of(dialogContext);
+        final theme = ShadTheme.of(dialogContext);
+        final maxH = MediaQuery.sizeOf(dialogContext).height * 0.90;
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
+            constraints: BoxConstraints(
               maxWidth: LayoutBreakpoints.maxDialogWidth,
+              maxHeight: maxH,
             ),
-            child: SurfaceCard(
+            child: ShadCard(
               key: const Key('adaptive_modal_dialog_surface'),
-              filled: true,
-              fillColor: backgroundColor ?? theme.colorScheme.card,
+              backgroundColor: backgroundColor ?? theme.colorScheme.card,
               padding: EdgeInsets.zero,
-              borderRadius: BorderRadius.circular(AppTokens.radius16),
+              radius: BorderRadius.circular(AppTokens.radius16),
+              border: ShadBorder.all(
+                color: theme.colorScheme.border,
+                width: 1,
+              ),
+              shadows: const [
+                BoxShadow(
+                  color: Color(0x1F0F172A),
+                  blurRadius: 24,
+                  offset: Offset(0, 12),
+                ),
+              ],
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(AppTokens.radius16),
                 child: builder(dialogContext),
@@ -723,7 +1076,7 @@ Future<T?> showAdaptiveModal<T>({
   }
 }
 
-/// Displays a sleek shadcn toast notification at the bottom-center of the screen.
+/// Displays a sleek shadcn toast notification via [ShadToaster].
 void showAppToast(
   BuildContext context, {
   required String message,
@@ -731,56 +1084,33 @@ void showAppToast(
   Key? key,
   Duration duration = const Duration(seconds: 4),
 }) {
-  showToast(
-    context: context,
-    location: ToastLocation.bottomCenter,
-    showDuration: duration,
-    builder: (toastContext, overlay) {
-      final theme = Theme.of(toastContext);
-      return SurfaceCard(
-        key: key,
-        filled: true,
-        fillColor:
-            isError ? AppTokens.semanticRedContainer : theme.colorScheme.card,
-        borderColor: isError ? AppTokens.semanticRed : theme.colorScheme.border,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppTokens.space16,
-          vertical: AppTokens.space12,
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                isError ? AppIcons.errorOutline : AppIcons.check,
-                size: AppTokens.iconSizeSmall,
-                color:
-                    isError ? AppTokens.semanticRed : AppTokens.semanticGreen,
-              ),
-              const Gap(AppTokens.space8),
-              Flexible(
-                child: Text(
-                  message,
-                  style: theme.typography.small.copyWith(
-                    color: isError
-                        ? AppTokens.semanticRed
-                        : theme.colorScheme.foreground,
-                    fontWeight: FontWeight.w500,
-                  ),
+  final toaster = ShadToaster.maybeOf(context);
+  if (toaster == null) return;
+  final theme = ShadTheme.of(context);
+  toaster.show(
+    isError
+        ? ShadToast.destructive(
+            key: key,
+            duration: duration,
+            description: Text(message),
+          )
+        : ShadToast(
+            key: key,
+            duration: duration,
+            backgroundColor: theme.colorScheme.card,
+            description: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  AppIcons.check,
+                  size: AppTokens.iconSizeSmall,
+                  color: AppTokens.semanticGreen,
                 ),
-              ),
-              const Gap(AppTokens.space8),
-              IconButton.ghost(
-                density: ButtonDensity.iconDense,
-                icon: const Icon(AppIcons.close, size: 16),
-                onPressed: overlay.close,
-              ),
-            ],
+                const Gap(AppTokens.space8),
+                Flexible(child: Text(message)),
+              ],
+            ),
           ),
-        ),
-      );
-    },
   );
 }
 
@@ -806,38 +1136,36 @@ Future<DateTime?> showAppDatePicker({
     builder: (dialogContext) {
       return StatefulBuilder(
         builder: (ctx, setState) {
-          return AlertDialog(
+          return ShadDialog(
             title: const Text('Select date'),
-            content: SingleChildScrollView(
-              child: DatePickerDialog(
-                initialViewType: CalendarViewType.date,
-                selectionMode: CalendarSelectionMode.single,
-                initialView: CalendarView(selected.year, selected.month),
-                initialValue: CalendarValue.single(selected),
-                stateBuilder: (date) {
-                  final d = DateTime(date.year, date.month, date.day);
-                  if (d.isBefore(firstDay) || d.isAfter(lastDay)) {
-                    return DateState.disabled;
-                  }
-                  return DateState.enabled;
-                },
-                onChanged: (val) {
-                  if (val is SingleCalendarValue) {
-                    setState(() => selected = val.date);
-                  }
-                },
-              ),
-            ),
             actions: [
-              GhostButton(
+              ShadButton.ghost(
                 onPressed: () => closeAppModal<DateTime?>(ctx),
                 child: const Text('Cancel'),
               ),
-              PrimaryButton(
+              ShadButton(
                 onPressed: () => closeAppModal<DateTime?>(ctx, selected),
                 child: const Text('Confirm'),
               ),
             ],
+            child: SingleChildScrollView(
+              child: ShadCalendar(
+                selected: selected,
+                initialMonth: DateTime(selected.year, selected.month),
+                fromMonth: DateTime(firstDay.year, firstDay.month),
+                toMonth: DateTime(lastDay.year, lastDay.month),
+                captionLayout: ShadCalendarCaptionLayout.dropdown,
+                selectableDayPredicate: (date) {
+                  final d = DateTime(date.year, date.month, date.day);
+                  return !d.isBefore(firstDay) && !d.isAfter(lastDay);
+                },
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() => selected = val);
+                  }
+                },
+              ),
+            ),
           );
         },
       );
@@ -928,11 +1256,93 @@ class AppSelectOption<T> {
   });
 }
 
-/// Safe, modal-friendly dropdown selector built on a non-drawer popover overlay.
-///
-/// Works identically across Android & Windows inside bottom sheets, dialogs, and
-/// scaffolds without triggering [DrawerOverlay] ancestor capture errors.
-class AppSelect<T> extends StatelessWidget {
+/// Item descriptor for [AppOverflowMenu].
+class AppOverflowItem {
+  final Key? key;
+  final String label;
+  final IconData? icon;
+  final VoidCallback onPressed;
+  final bool destructive;
+
+  const AppOverflowItem({
+    this.key,
+    required this.label,
+    this.icon,
+    required this.onPressed,
+    this.destructive = false,
+  });
+}
+
+/// Crisp shadcn popover menu for AppBar / detail pane overflow actions.
+class AppOverflowMenu extends StatefulWidget {
+  final Key? buttonKey;
+  final List<AppOverflowItem> items;
+
+  const AppOverflowMenu({
+    super.key,
+    this.buttonKey,
+    required this.items,
+  });
+
+  @override
+  State<AppOverflowMenu> createState() => _AppOverflowMenuState();
+}
+
+class _AppOverflowMenuState extends State<AppOverflowMenu> {
+  final ShadPopoverController _controller = ShadPopoverController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ShadTheme.of(context);
+    return ShadPopover(
+      controller: _controller,
+      padding: const EdgeInsets.all(AppTokens.space4),
+      popover: (popCtx) => ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 196, maxWidth: 300),
+        child: IntrinsicWidth(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final item in widget.items)
+                ShadButton.ghost(
+                  key: item.key,
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  foregroundColor: item.destructive
+                      ? AppTokens.semanticRed
+                      : theme.colorScheme.foreground,
+                  leading: item.icon != null
+                      ? Icon(item.icon, size: 16)
+                      : null,
+                  onPressed: () {
+                    _controller.hide();
+                    item.onPressed();
+                  },
+                  child: Flexible(
+                    child: Text(item.label, softWrap: true),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      child: ShadIconButton.ghost(
+        key: widget.buttonKey,
+        icon: const Icon(AppIcons.moreVert, size: AppTokens.iconSizeSmall),
+        onPressed: _controller.toggle,
+      ),
+    );
+  }
+}
+
+/// Safe, modal-friendly dropdown selector powered by [ShadSelect].
+class AppSelect<T> extends StatefulWidget {
   final T? value;
   final List<AppSelectOption<T>> options;
   final String placeholder;
@@ -951,99 +1361,84 @@ class AppSelect<T> extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    AppSelectOption<T>? selected;
-    for (final opt in options) {
-      if (opt.value == value) {
-        selected = opt;
-        break;
+  State<AppSelect<T>> createState() => _AppSelectState<T>();
+}
+
+class _AppSelectState<T> extends State<AppSelect<T>> {
+  late final ShadSelectController<T> _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = ShadSelectController<T>(
+      initialValue: widget.value != null ? {widget.value as T} : <T>{},
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant AppSelect<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != oldWidget.value) {
+      final desired = widget.value != null ? {widget.value as T} : <T>{};
+      if (!_setsEqual(_controller.value, desired)) {
+        _controller.value = desired;
       }
     }
+  }
 
-    final isEnabled = enabled && onChanged != null;
+  bool _setsEqual(Set<T> a, Set<T> b) {
+    return a.length == b.length && a.containsAll(b);
+  }
 
-    return Builder(
-      builder: (triggerCtx) => OutlineButton(
-        focusNode: focusNode,
-        enabled: isEnabled,
-        onPressed: isEnabled
-            ? () {
-                showOverlay<void>(
-                  triggerCtx,
-                  PopoverConfiguration<void>(
-                    alignment: Alignment.topLeft,
-                    anchorAlignment: Alignment.bottomLeft,
-                    offset: const Offset(0, 4),
-                    widthConstraint: PopoverConstraint.anchorFixedSize,
-                    follow: false,
-                    handler: const PopoverOverlayHandler(),
-                    builder: (popupCtx) {
-                      final popTheme = Theme.of(popupCtx);
-                      return SurfaceCard(
-                        filled: true,
-                        fillColor: popTheme.colorScheme.popover,
-                        borderColor: popTheme.colorScheme.border,
-                        padding: const EdgeInsets.all(AppTokens.space4),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 280),
-                          child: SingleChildScrollView(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final option in options)
-                                  GhostButton(
-                                    enabled: option.enabled,
-                                    alignment: Alignment.centerLeft,
-                                    onPressed: option.enabled
-                                        ? () {
-                                            closeOverlay(popupCtx);
-                                            onChanged?.call(option.value);
-                                          }
-                                        : null,
-                                    trailing: option.value == value
-                                        ? const Icon(AppIcons.check, size: 14)
-                                        : null,
-                                    child: Text(
-                                      option.label,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: option.value == value
-                                          ? popTheme.typography.small.copyWith(
-                                              fontWeight: FontWeight.w600,
-                                            )
-                                          : popTheme.typography.small,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  adaptive: false,
-                );
-              }
-            : null,
-        trailing: const Icon(
-          AppIcons.chevronDown,
-          size: AppTokens.iconSizeSmall,
-        ),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            selected?.label ?? placeholder,
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEnabled = widget.enabled && widget.onChanged != null;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.hasBoundedWidth && constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : null;
+        return ShadSelect<T>(
+          controller: _controller,
+          focusNode: widget.focusNode,
+          enabled: isEnabled,
+          minWidth: width,
+          maxWidth: width ?? double.infinity,
+          maxHeight: 280,
+          placeholder: Text(
+            widget.placeholder,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: selected == null
-                ? theme.typography.small.copyWith(
-                    color: theme.colorScheme.mutedForeground,
-                  )
-                : theme.typography.small,
           ),
-        ),
-      ),
+          selectedOptionBuilder: (ctx, selectedValue) {
+            final label = widget.options
+                    .where((o) => o.value == selectedValue)
+                    .map((o) => o.label)
+                    .firstOrNull ??
+                selectedValue.toString();
+            return Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            );
+          },
+          options: [
+            for (final opt in widget.options)
+              if (opt.enabled)
+                ShadOption<T>(
+                  value: opt.value,
+                  child: Text(opt.label, overflow: TextOverflow.ellipsis),
+                ),
+          ],
+          onChanged: isEnabled ? widget.onChanged : null,
+        );
+      },
     );
   }
 }

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
 
 import 'app_ui.dart';
 
@@ -47,23 +47,27 @@ class ResponsiveCardGrid extends StatelessWidget {
             i,
             math.min(i + columns, children.length),
           );
-          rows.add(
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (int col = 0; col < columns; col++) ...[
-                    if (col > 0) SizedBox(width: spacing),
-                    Expanded(
-                      child: col < slice.length
-                          ? slice[col]
-                          : const SizedBox.shrink(),
-                    ),
+          if (columns == 1) {
+            rows.add(slice.first);
+          } else {
+            rows.add(
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (int col = 0; col < columns; col++) ...[
+                      if (col > 0) SizedBox(width: spacing),
+                      Expanded(
+                        child: col < slice.length
+                            ? slice[col]
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          );
+            );
+          }
           if (i + columns < children.length) {
             rows.add(SizedBox(height: spacing));
           }

@@ -1,6 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/custody.dart';
@@ -128,9 +129,21 @@ class _AddEditRecordBottomSheetState
       final confirmed = await showAppDialog<bool>(
         context: context,
         builder: (dialogContext) {
-          return AlertDialog(
+          return ShadDialog.alert(
             title: const Text('Recalculate payment splits?'),
-            content: Column(
+            actions: [
+              ShadButton.ghost(
+                key: const Key('split_confirm_cancel_btn'),
+                onPressed: () => closeAppModal<bool>(dialogContext, false),
+                child: const Text(AppText.actionCancel),
+              ),
+              ShadButton(
+                key: const Key('split_confirm_proceed_btn'),
+                onPressed: () => closeAppModal<bool>(dialogContext, true),
+                child: const Text('Update & Recalculate'),
+              ),
+            ],
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -140,18 +153,6 @@ class _AddEditRecordBottomSheetState
                 Text('New Total due: ${formatCurrency(preview.newTotalDue)}'),
               ],
             ),
-            actions: [
-              GhostButton(
-                key: const Key('split_confirm_cancel_btn'),
-                onPressed: () => closeAppModal<bool>(dialogContext, false),
-                child: const Text(AppText.actionCancel),
-              ),
-              PrimaryButton(
-                key: const Key('split_confirm_proceed_btn'),
-                onPressed: () => closeAppModal<bool>(dialogContext, true),
-                child: const Text('Update & Recalculate'),
-              ),
-            ],
           );
         },
       );
@@ -168,7 +169,7 @@ class _AddEditRecordBottomSheetState
   Widget build(BuildContext context) {
     final state = ref.watch(addEditRecordNotifierProvider(_args));
     final notifier = ref.read(addEditRecordNotifierProvider(_args).notifier);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     // Sync default / loaded interest rate controller cleanly
     if (!state.userEditedInterestRate ||
@@ -268,15 +269,15 @@ class _AddEditRecordBottomSheetState
               state.isEditMode
                   ? 'Edit Record — ${labels.typeLabel}'
                   : 'New Record — ${labels.typeLabel}',
-              style: theme.typography.base.copyWith(
+              style: theme.textTheme.p.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
-          IconButton.ghost(
+          ShadIconButton.ghost(
             key: const Key('record_sheet_close_btn'),
-            onPressed:
-                state.isSaving ? null : () => _handleCancel(notifier),
+            enabled: !state.isSaving,
+            onPressed: () => _handleCancel(notifier),
             icon: const Icon(AppIcons.close),
           ),
         ],
@@ -293,19 +294,21 @@ class _AddEditRecordBottomSheetState
         spacing: AppTokens.space8,
         runSpacing: AppTokens.space8,
         children: [
-          GhostButton(
+          ShadButton.ghost(
             key: const Key('record_cancel_btn'),
-            onPressed: state.isSaving ? null : () => _handleCancel(notifier),
+            enabled: !state.isSaving,
+            onPressed: () => _handleCancel(notifier),
             child: const Text(AppText.actionCancel),
           ),
-          PrimaryButton(
+          ShadButton(
             key: const Key('record_save_btn'),
-            onPressed: state.canSave ? () => _handleSave(notifier) : null,
+            enabled: state.canSave,
+            onPressed: () => _handleSave(notifier),
             child: state.isSaving
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(),
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Text(AppText.actionSave),
           ),
@@ -324,7 +327,7 @@ class _AddEditRecordBottomSheetState
         padding: const EdgeInsets.all(AppTokens.space24),
         child: Text(
           state.loadError!,
-          style: theme.typography.small.copyWith(color: AppTokens.semanticRed),
+          style: theme.textTheme.small.copyWith(color: AppTokens.semanticRed),
         ),
       );
     } else {
@@ -338,14 +341,20 @@ class _AddEditRecordBottomSheetState
               // Type chip (fixed, never switchable after opening)
               Align(
                 alignment: Alignment.centerLeft,
-                child: SecondaryBadge(
-                  leading: Icon(
-                    state.type.isBorrower
-                        ? AppIcons.borrowers
-                        : AppIcons.lenders,
-                    size: AppTokens.iconSizeSmall,
+                child: ShadBadge.secondary(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        state.type.isBorrower
+                            ? AppIcons.borrowers
+                            : AppIcons.lenders,
+                        size: 14,
+                      ),
+                      const Gap(6),
+                      Flexible(child: Text(labels.typeLabel)),
+                    ],
                   ),
-                  child: Text(labels.typeLabel),
                 ),
               ),
               const Gap(AppTokens.space16),
@@ -438,15 +447,15 @@ class _AddEditRecordBottomSheetState
               // Optional End Date + "No end date" checkbox
               Padding(
                 padding: const EdgeInsets.only(bottom: AppTokens.space8),
-                child: Checkbox(
-                  key: const Key('no_end_date_checkbox'),
-                  state: state.noEndDate
-                      ? CheckboxState.checked
-                      : CheckboxState.unchecked,
-                  enabled: !state.isSaving,
-                  onChanged: (s) =>
-                      notifier.setNoEndDate(s == CheckboxState.checked),
-                  trailing: const Text(AppText.noEndDateLabel),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ShadCheckbox(
+                    key: const Key('no_end_date_checkbox'),
+                    value: state.noEndDate,
+                    enabled: !state.isSaving,
+                    onChanged: notifier.setNoEndDate,
+                    label: const Text(AppText.noEndDateLabel),
+                  ),
                 ),
               ),
               DateInputField(
@@ -483,11 +492,10 @@ class _AddEditRecordBottomSheetState
               AppFormField(
                 label: 'Interest rate (% per month) *',
                 errorText: state.interestRateError,
-                child: TextField(
+                child: ShadInput(
                   key: const Key('record_interest_rate_field'),
                   controller: _rateController,
                   enabled: !state.isSaving,
-                  skipInputFeatureFocusTraversal: true,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.done,
@@ -495,18 +503,13 @@ class _AddEditRecordBottomSheetState
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
                   ],
-                  features: [
-                    InputFeature.trailing(
-                      skipFocusTraversal: true,
-                      Text(
-                        '%',
-                        style: theme.typography.small.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.mutedForeground,
-                        ),
-                      ),
+                  trailing: Text(
+                    '%',
+                    style: theme.textTheme.small.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.mutedForeground,
                     ),
-                  ],
+                  ),
                   onChanged: (v) {
                     if (_syncingRateController) return;
                     notifier.onInterestRateChanged(v);
@@ -519,7 +522,7 @@ class _AddEditRecordBottomSheetState
               if (state.items.isNotEmpty) ...[
                 Text(
                   'Collateral Items (${state.items.length})',
-                  style: theme.typography.base.copyWith(
+                  style: theme.textTheme.p.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -549,7 +552,7 @@ class _AddEditRecordBottomSheetState
                 Text(
                   state.submitError!,
                   key: const Key('record_submit_error'),
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     color: AppTokens.semanticRed,
                     fontWeight: FontWeight.w500,
                   ),
@@ -655,12 +658,10 @@ class _ReadOnlyLockedPartyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
+    final theme = ShadTheme.of(context);
+    return ShadCard(
       key: const Key('locked_party_card'),
-      filled: true,
-      fillColor: theme.colorScheme.muted,
-      borderColor: theme.colorScheme.border,
+      backgroundColor: theme.colorScheme.muted,
       padding: const EdgeInsets.all(AppTokens.space12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -672,7 +673,7 @@ class _ReadOnlyLockedPartyCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   '$name · $displayId',
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -683,9 +684,7 @@ class _ReadOnlyLockedPartyCard extends StatelessWidget {
           Text(
             AppText.partyLockedHint,
             key: const Key('party_locked_hint_text'),
-            style: theme.typography.xSmall.copyWith(
-              color: theme.colorScheme.mutedForeground,
-            ),
+            style: theme.textTheme.muted,
           ),
         ],
       ),
@@ -712,7 +711,7 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final linkedCustody = state.linkedRecordId == null
         ? RecordCustodyInfo.empty
         : (ref
@@ -722,26 +721,23 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
             RecordCustodyInfo.empty);
 
     if (state.linkedRecordIsReadOnlySettled) {
-      return Card(
+      return ShadCard(
         key: const Key('linked_record_readonly_card'),
-        filled: true,
-        fillColor: theme.colorScheme.muted,
-        borderColor: theme.colorScheme.border,
+        backgroundColor: theme.colorScheme.muted,
         padding: const EdgeInsets.all(AppTokens.space12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Linked Borrower Record (read-only · Settled)',
-              style: theme.typography.xSmall.copyWith(
-                color: theme.colorScheme.mutedForeground,
+              style: theme.textTheme.muted.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
             const Gap(AppTokens.space4),
             Text(
               state.linkedRecordDisplayLabel ?? AppText.emptyValueDash,
-              style: theme.typography.base.copyWith(
+              style: theme.textTheme.p.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -806,18 +802,15 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
         ),
         if (state.linkedRecordItems.isNotEmpty) ...[
           const Gap(AppTokens.space8),
-          Card(
-            filled: true,
-            fillColor: theme.colorScheme.card,
-            borderColor: theme.colorScheme.border,
+          ShadCard(
+            backgroundColor: theme.colorScheme.card,
             padding: const EdgeInsets.all(AppTokens.space12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Collateral items from linked Borrower record:',
-                  style: theme.typography.xSmall.copyWith(
-                    color: theme.colorScheme.mutedForeground,
+                  style: theme.textTheme.muted.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -843,7 +836,7 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
     LedgerItem item, {
     ActivePledgeHolding? holding,
   }) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final pledgedOut = state.linkedPledgedOutItemIds.contains(item.id);
     final checked =
         !pledgedOut && state.linkedCheckedSourceItemIds.contains(item.id);
@@ -851,13 +844,13 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
     final tile = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Checkbox(
+        ShadCheckbox(
           key: ValueKey('linked_copy_check_${item.id}'),
-          state: checked ? CheckboxState.checked : CheckboxState.unchecked,
+          value: checked,
           enabled: !pledgedOut && !state.isSaving,
           onChanged: pledgedOut || state.isSaving
               ? null
-              : (s) => onToggleLinkedItem(item, s == CheckboxState.checked),
+              : (v) => onToggleLinkedItem(item, v),
         ),
         const Gap(AppTokens.space8),
         Expanded(
@@ -866,22 +859,20 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
             children: [
               Text(
                 '${item.name} (${item.itemCategory})',
-                style: theme.typography.small.copyWith(
+                style: theme.textTheme.small.copyWith(
                   fontWeight: FontWeight.w500,
                 ),
               ),
               Text(
                 '${formatWeight(item.weightMg)} g · ${formatRate(item.purityBp)}% · ${formatCurrency(item.itemValue)}',
-                style: theme.typography.xSmall.copyWith(
-                  color: theme.colorScheme.mutedForeground,
-                ),
+                style: theme.textTheme.muted,
               ),
             ],
           ),
         ),
         if (pledgedOut) ...[
           const Gap(AppTokens.space8),
-          const SecondaryBadge(
+          const ShadBadge.secondary(
             child: Text(AppText.chipCurrentlyPledgedOut),
           ),
         ],
@@ -892,8 +883,8 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
       final tooltipMessage = holding != null
           ? '${holding.holdingPartyName} (${holding.holdingTransactionId})'
           : AppText.chipCurrentlyPledgedOut;
-      return Tooltip(
-        tooltip: TooltipContainer(child: Text(tooltipMessage)).call,
+      return ShadTooltip(
+        builder: (_) => Text(tooltipMessage),
         child: tile,
       );
     }
@@ -919,13 +910,11 @@ class _CommittedItemCard extends ConsumerWidget {
     final photoStore = ref.watch(photoStoreProvider);
     final d = row.draft;
     final fineMg = calculateFineWeightMg(d.weightMg, d.purityBp);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
-    return Card(
+    return ShadCard(
       key: ValueKey('committed_item_$index'),
-      filled: true,
-      fillColor: theme.colorScheme.card,
-      borderColor: theme.colorScheme.border,
+      backgroundColor: theme.colorScheme.card,
       padding: const EdgeInsets.all(AppTokens.space12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -935,7 +924,7 @@ class _CommittedItemCard extends ConsumerWidget {
               Expanded(
                 child: Text(
                   '${d.name} (${d.itemCategory})',
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -943,23 +932,22 @@ class _CommittedItemCard extends ConsumerWidget {
               if (row.isPledgedOut)
                 const Padding(
                   padding: EdgeInsets.only(right: AppTokens.space4),
-                  child: SecondaryBadge(
+                  child: ShadBadge.secondary(
                     child: Text(AppText.chipCurrentlyPledgedOut),
                   ),
                 ),
-              Tooltip(
-                tooltip: const TooltipContainer(child: Text('Edit item')).call,
-                child: IconButton.ghost(
+              ShadTooltip(
+                builder: (_) => const Text('Edit item'),
+                child: ShadIconButton.ghost(
                   key: ValueKey('edit_item_btn_$index'),
                   onPressed: onEdit,
                   icon: const Icon(AppIcons.edit, size: 18),
                 ),
               ),
               if (onRemove != null)
-                Tooltip(
-                  tooltip:
-                      const TooltipContainer(child: Text('Remove item')).call,
-                  child: IconButton.ghost(
+                ShadTooltip(
+                  builder: (_) => const Text('Remove item'),
+                  child: ShadIconButton.ghost(
                     key: ValueKey('remove_item_btn_$index'),
                     onPressed: onRemove,
                     icon: const Icon(AppIcons.delete, size: 18),
@@ -992,10 +980,9 @@ class _CommittedItemCard extends ConsumerWidget {
               spacing: AppTokens.space8,
               children: [
                 for (int idx = 0; idx < d.photos.length; idx++)
-                  Clickable(
-                    mouseCursor:
-                        const WidgetStatePropertyAll(SystemMouseCursors.click),
-                    onPressed: () => FullScreenPhotoViewer.show(
+                  InkWell(
+                    borderRadius: BorderRadius.circular(AppTokens.radius8),
+                    onTap: () => FullScreenPhotoViewer.show(
                       context,
                       relativePaths: [
                         for (final p in d.photos) p.relativePath,

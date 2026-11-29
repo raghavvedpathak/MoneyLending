@@ -3,7 +3,8 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -117,8 +118,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadcnApp.router(
+        child: ShadApp.router(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           routerConfig: router,
           builder: (context, child) {
             return MediaQuery(
@@ -220,7 +222,7 @@ void main() {
           // Lender date before linked Borrower start (10 July 2026) -> "Cannot be before 10 July 2026"
           final lenderStartTf = find.descendant(
             of: find.byType(DateInputField).first,
-            matching: find.byType(TextField),
+            matching: find.byType(ShadInput),
           );
           await scrollAndEnterText(tester, lenderStartTf, '01/07/2026');
           await scrollAndEnterText(
@@ -232,11 +234,12 @@ void main() {
             find.text(AppText.formatCannotBeBefore(const DateOnly(2026, 7, 10))),
             findsOneWidget,
           );
+          final saveBtnWidget = tester.widget<ShadButton>(
+            find.byKey(const Key('record_save_btn')),
+          );
           expect(
-            tester
-                .widget<PrimaryButton>(find.byKey(const Key('record_save_btn')))
-                .onPressed,
-            isNull,
+            saveBtnWidget.enabled && saveBtnWidget.onPressed != null,
+            isFalse,
           );
 
           // Valid backdate + keep link -> saves keeping transactionId & linkedRecordId!
@@ -263,7 +266,7 @@ void main() {
 
           final bStartTf = find.descendant(
             of: find.byType(DateInputField).first,
-            matching: find.byType(TextField),
+            matching: find.byType(ShadInput),
           );
           await scrollAndEnterText(tester, bStartTf, '10/08/2026');
           await scrollAndEnterText(
@@ -488,13 +491,12 @@ void main() {
               }
             }
           }
+          final choosePhotoBtn = tester.widget<ShadButton>(
+            find.byKey(const Key('item_photo_choose_btn')),
+          );
           expect(
-            tester
-                .widget<OutlineButton>(
-                  find.byKey(const Key('item_photo_choose_btn')),
-                )
-                .onPressed,
-            isNull,
+            choosePhotoBtn.enabled && choosePhotoBtn.onPressed != null,
+            isFalse,
           );
 
           // Remove 1 photo so 4 remain, then tap thumbnail to open full-screen viewer
@@ -551,7 +553,7 @@ void main() {
           );
           final endDateTf = find.descendant(
             of: find.byType(DateInputField).last,
-            matching: find.byType(TextField),
+            matching: find.byType(ShadInput),
           );
 
           // Before start rejected
@@ -712,7 +714,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab); // -> Weight
           await tester.pump();
           expect(
-            tester.widget<TextField>(find.byKey(const Key('item_weight_field'))).focusNode!.hasFocus,
+            tester.widget<ShadInput>(find.byKey(const Key('item_weight_field'))).focusNode!.hasFocus,
             isTrue,
           );
           await tester.enterText(find.byKey(const Key('item_weight_field')), '5');
@@ -720,7 +722,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab); // -> Purity
           await tester.pump();
           expect(
-            tester.widget<TextField>(find.byKey(const Key('item_purity_field'))).focusNode!.hasFocus,
+            tester.widget<ShadInput>(find.byKey(const Key('item_purity_field'))).focusNode!.hasFocus,
             isTrue,
           );
           await tester.enterText(find.byKey(const Key('item_purity_field')), '90');
@@ -730,7 +732,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab); // -> Lend %
           await tester.pump();
           expect(
-            tester.widget<TextField>(find.byKey(const Key('item_lend_percent_field'))).focusNode!.hasFocus,
+            tester.widget<ShadInput>(find.byKey(const Key('item_lend_percent_field'))).focusNode!.hasFocus,
             isTrue,
           );
           await tester.enterText(find.byKey(const Key('item_lend_percent_field')), '80');
@@ -793,7 +795,7 @@ void main() {
 
             expect(tester.takeException(), isNull);
             if (isCompact) {
-              expect(find.byType(SheetWrapper), findsOneWidget);
+              expect(find.byKey(const Key('adaptive_modal_sheet_surface')), findsOneWidget);
               expect(
                 find.byKey(const Key('adaptive_modal_dialog_surface')),
                 findsNothing,

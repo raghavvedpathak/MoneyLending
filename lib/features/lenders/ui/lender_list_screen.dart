@@ -1,5 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/enums.dart';
@@ -35,7 +36,7 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
   @override
   Widget build(BuildContext context) {
     final lendersAsync = ref.watch(lendersProvider);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     return Column(
       children: [
@@ -49,33 +50,35 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
           child: Row(
             children: [
               Expanded(
-                child: TextField(
+                child: ShadInput(
                   key: const Key('lender_search_field'),
                   controller: _searchController,
-                  hintText: 'Search lenders or LEND ID',
-                  features: [
-                    const InputFeature.leading(
-                      Icon(AppIcons.search, size: AppTokens.iconSizeSmall),
-                    ),
-                    if (_searchQuery.isNotEmpty)
-                      InputFeature.trailing(
-                        IconButton.ghost(
-                          density: ButtonDensity.iconDense,
-                          icon: const Icon(AppIcons.close, size: 16),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        ),
-                      ),
-                  ],
+                  placeholder: const Text('Search lenders or LEND ID'),
+                  leading: const Icon(
+                    AppIcons.search,
+                    size: AppTokens.iconSizeSmall,
+                  ),
+                  trailing: _searchQuery.isNotEmpty
+                      ? ExcludeFocus(
+                          child: ShadIconButton.ghost(
+                            width: 28,
+                            height: 28,
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(AppIcons.close, size: 16),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
+                        )
+                      : null,
                   onChanged: (value) => setState(() => _searchQuery = value),
                 ),
               ),
               const Gap(AppTokens.space8),
-              PrimaryButton(
+              ShadButton(
                 key: const Key('lenders_new_btn'),
-                size: ButtonSize.small,
+                size: ShadButtonSize.sm,
                 leading: const Icon(AppIcons.add, size: 16),
                 onPressed: () => AddEditLenderDialog.show(context),
                 child: const Text('New'),
@@ -136,7 +139,7 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(l.name),
-                        SecondaryBadge(
+                        ShadBadge.secondary(
                           key: ValueKey('lender_type_badge_${l.id}'),
                           child: Text(typeLabel),
                         ),
@@ -147,11 +150,9 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                           ? l.displayId
                           : '${l.displayId} · ${l.phone}',
                     ),
-                    trailing: Tooltip(
-                      tooltip: const TooltipContainer(
-                        child: Text('Edit Lender'),
-                      ).call,
-                      child: IconButton.ghost(
+                    trailing: ShadTooltip(
+                      builder: (_) => const Text('Edit Lender'),
+                      child: ShadIconButton.ghost(
                         key: ValueKey('lender_edit_${l.id}'),
                         icon: const Icon(AppIcons.edit, size: 18),
                         onPressed: () =>

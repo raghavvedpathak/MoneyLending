@@ -1,7 +1,8 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -101,8 +102,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadcnApp.router(
+        child: ShadApp.router(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           routerConfig: router,
         ),
       ),
@@ -652,22 +654,14 @@ void main() {
           );
           expect(scrollableAfter.controller!.offset, closeTo(offsetAtTap, 1.0));
 
-          // Verify Clickable keyboard focusability & hover decoration on table rows (Windows §1.4)
-          final rowClickable = tester.widget<Clickable>(
+          // Verify InkWell keyboard focusability & hover decoration on table rows (Windows §1.4)
+          final rowInkWell = tester.widget<InkWell>(
             find.byKey(ValueKey('borrower_report_row_$targetId')),
           );
-          expect(
-            (rowClickable.decoration?.resolve({WidgetState.hovered})
-                    as BoxDecoration?)
-                ?.color,
-            isNot(equals(Colors.transparent)),
-          );
-          expect(
-            (rowClickable.decoration?.resolve({WidgetState.focused})
-                    as BoxDecoration?)
-                ?.color,
-            isNot(equals(Colors.transparent)),
-          );
+          expect(rowInkWell.hoverColor, isNotNull);
+          expect(rowInkWell.hoverColor, isNot(equals(Colors.transparent)));
+          expect(rowInkWell.focusColor, isNotNull);
+          expect(rowInkWell.focusColor, isNot(equals(Colors.transparent)));
 
           // Tab/Focus can move to Borrower row and activate with Enter
           final rowFocusNode = Focus.of(
@@ -768,8 +762,9 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: ShadcnApp.router(
+            child: ShadApp.router(
               theme: AppTheme.lightTheme,
+              materialThemeBuilder: AppTheme.buildMaterialTheme,
               routerConfig: router,
             ),
           ),

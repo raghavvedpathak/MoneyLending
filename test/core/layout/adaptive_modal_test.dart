@@ -1,6 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 void main() {
   testWidgets('showAdaptiveModal displays BottomSheet in Compact width (<600 dp)', (tester) async {
@@ -10,12 +11,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      ShadcnApp(
+      ShadApp(
         theme: AppTheme.lightTheme,
+        materialThemeBuilder: AppTheme.buildMaterialTheme,
         home: Scaffold(
-          child: Builder(
+          body: Builder(
             builder: (context) {
-              return PrimaryButton(
+              return ShadButton(
                 onPressed: () {
                   showAdaptiveModal<void>(
                     context: context,
@@ -34,9 +36,9 @@ void main() {
     await tester.tap(find.text('Open Modal'));
     await tester.pumpAndSettle();
 
-    // In Compact mode, a SheetWrapper (bottom sheet) is used
-    expect(find.byType(SheetWrapper), findsOneWidget);
-    expect(find.byType(DialogOverlayContent), findsNothing);
+    // In Compact mode, a bottom sheet surface is used
+    expect(find.byKey(const Key('adaptive_modal_sheet_surface')), findsOneWidget);
+    expect(find.byKey(const Key('adaptive_modal_dialog_surface')), findsNothing);
     expect(find.text('Modal Content'), findsOneWidget);
   });
 
@@ -47,12 +49,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      ShadcnApp(
+      ShadApp(
         theme: AppTheme.lightTheme,
+        materialThemeBuilder: AppTheme.buildMaterialTheme,
         home: Scaffold(
-          child: Builder(
+          body: Builder(
             builder: (context) {
-              return PrimaryButton(
+              return ShadButton(
                 onPressed: () {
                   showAdaptiveModal<void>(
                     context: context,
@@ -72,13 +75,14 @@ void main() {
     await tester.pumpAndSettle();
 
     // In Medium/Expanded mode, a Dialog is used
-    expect(find.byType(SurfaceCard), findsOneWidget);
-    expect(find.byType(SheetWrapper), findsNothing);
+    expect(find.byKey(const Key('adaptive_modal_dialog_surface')), findsOneWidget);
+    expect(find.byType(ShadCard), findsOneWidget);
+    expect(find.byKey(const Key('adaptive_modal_sheet_surface')), findsNothing);
     expect(find.text('Dialog Content'), findsOneWidget);
 
     // Verify dialog width is constrained to max 640 dp
     final constrainedBoxFinder = find.ancestor(
-      of: find.byType(SurfaceCard),
+      of: find.byKey(const Key('adaptive_modal_dialog_surface')),
       matching: find.byType(ConstrainedBox),
     );
     expect(constrainedBoxFinder, findsWidgets);

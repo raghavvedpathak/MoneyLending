@@ -1,8 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
@@ -78,18 +79,18 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
   ) async {
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => ShadDialog.alert(
         title: const Text(AppText.actionDeleteBorrower),
-        content: Text(
+        description: Text(
           AppText.formatConfirmDeleteParty(borrower.name, borrower.displayId),
         ),
         actions: [
-          GhostButton(
+          ShadButton.ghost(
             key: const Key('delete_party_cancel_btn'),
             onPressed: () => closeAppModal<bool>(dialogCtx, false),
             child: const Text(AppText.actionCancel),
           ),
-          DestructiveButton(
+          ShadButton.destructive(
             key: const Key('delete_party_confirm_btn'),
             onPressed: () => closeAppModal<bool>(dialogCtx, true),
             child: const Text(AppText.actionDelete),
@@ -111,11 +112,11 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
       if (!context.mounted) return;
       await showAppDialog<void>(
         context: context,
-        builder: (dialogCtx) => AlertDialog(
+        builder: (dialogCtx) => ShadDialog.alert(
           title: const Text('Cannot delete borrower'),
-          content: Text(AppText.formatBorrowerHasRecords(e.recordCount)),
+          description: Text(AppText.formatBorrowerHasRecords(e.recordCount)),
           actions: [
-            PrimaryButton(
+            ShadButton(
               onPressed: () => closeAppModal<void>(dialogCtx),
               child: const Text('OK'),
             ),
@@ -126,11 +127,11 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
       if (!context.mounted) return;
       await showAppDialog<void>(
         context: context,
-        builder: (dialogCtx) => AlertDialog(
+        builder: (dialogCtx) => ShadDialog.alert(
           title: const Text('Error'),
-          content: Text(e.toString()),
+          description: Text(e.toString()),
           actions: [
-            PrimaryButton(
+            ShadButton(
               onPressed: () => closeAppModal<void>(dialogCtx),
               child: const Text('OK'),
             ),
@@ -146,35 +147,27 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
     Borrower borrower,
     List<LedgerRecord> records,
   ) {
-    return Builder(
-      builder: (btnCtx) => IconButton.ghost(
-        key: const Key('borrower_detail_overflow_btn'),
-        icon: const Icon(AppIcons.moreVert),
-        onPressed: () {
-          showDropdown(
-            context: btnCtx,
-            builder: (_) => DropdownMenu(
-              children: [
-                MenuButton(
-                  key: const Key('borrower_detail_export_pdf_menu_item'),
-                  onPressed: (_) {
-                    if (!_isExportingPdf) {
-                      _exportStatementPdf(context, borrower, records);
-                    }
-                  },
-                  child: const Text(AppText.exportStatementPdf),
-                ),
-                MenuButton(
-                  key: const Key('borrower_detail_delete_menu_item'),
-                  onPressed: (_) =>
-                      _handleDeleteBorrower(context, ref, borrower),
-                  child: const Text(AppText.actionDeleteBorrower),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+    return AppOverflowMenu(
+      buttonKey: const Key('borrower_detail_overflow_btn'),
+      items: [
+        AppOverflowItem(
+          key: const Key('borrower_detail_export_pdf_menu_item'),
+          label: AppText.exportStatementPdf,
+          icon: AppIcons.pdf,
+          onPressed: () {
+            if (!_isExportingPdf) {
+              _exportStatementPdf(context, borrower, records);
+            }
+          },
+        ),
+        AppOverflowItem(
+          key: const Key('borrower_detail_delete_menu_item'),
+          label: AppText.actionDeleteBorrower,
+          icon: AppIcons.delete,
+          destructive: true,
+          onPressed: () => _handleDeleteBorrower(context, ref, borrower),
+        ),
+      ],
     );
   }
 
@@ -184,7 +177,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
     final recordsAsync = ref.watch(recordsByBorrowerProvider(widget.borrowerId));
     final photoStore = ref.watch(photoStoreProvider);
     final today = ref.watch(todayProvider);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     final borrower = borrowerAsync.asData?.value;
     final allPartyRecords = List<LedgerRecord>.from(
@@ -277,15 +270,13 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                           children: [
                             Text(
                               borrower.name,
-                              style: theme.typography.x2Large.copyWith(
+                              style: theme.textTheme.h3.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             Text(
                               borrower.displayId,
-                              style: theme.typography.small.copyWith(
-                                color: theme.colorScheme.mutedForeground,
-                              ),
+                              style: theme.textTheme.muted,
                             ),
                             if (borrower.phone.trim().isNotEmpty)
                               Text(borrower.phone),
@@ -297,11 +288,11 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            PrimaryButton(
+                            ShadButton(
                               key: ValueKey(
                                 'borrower_detail_edit_${borrower.id}',
                               ),
-                              size: ButtonSize.small,
+                              size: ShadButtonSize.sm,
                               leading: const Icon(AppIcons.edit, size: 16),
                               onPressed: () => AddEditBorrowerDialog.show(
                                 context,
@@ -325,10 +316,8 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
               ),
               const Gap(AppTokens.space16),
 
-              Card(
-                filled: true,
-                fillColor: theme.colorScheme.muted,
-                borderColor: theme.colorScheme.border,
+              ShadCard(
+                backgroundColor: theme.colorScheme.muted,
                 padding: const EdgeInsets.all(AppTokens.space12),
                 child: Wrap(
                   spacing: AppTokens.space16,
@@ -349,7 +338,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
 
               Text(
                 'Records (${records.length})',
-                style: theme.typography.base.copyWith(
+                style: theme.textTheme.p.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -363,10 +352,8 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                       final labels = RecordLabels.forType(rec.type);
                       final fin = calculateRecordFinancials(rec, today);
                       final isActive = rec.status == RecordStatus.active;
-                      return Card(
-                        filled: true,
-                        fillColor: theme.colorScheme.card,
-                        borderColor: theme.colorScheme.border,
+                      return ShadCard(
+                        backgroundColor: theme.colorScheme.card,
                         padding: EdgeInsets.zero,
                         child: AppListTile(
                           key: ValueKey('borrower_record_row_${rec.id}'),
@@ -381,9 +368,11 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                                 ),
                               ),
                               if (isActive)
-                                const OutlineBadge(child: Text('Active'))
+                                const ShadBadge.outline(child: Text('Active'))
                               else
-                                const SecondaryBadge(child: Text('Settled')),
+                                const ShadBadge.secondary(
+                                  child: Text('Settled'),
+                                ),
                             ],
                           ),
                           subtitle: Column(
@@ -425,18 +414,23 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
     }
 
     return Scaffold(
-      headers: [
-        AppBar(
-          leading: const [AppBackButton()],
-          title: const Text('Borrower Detail'),
-          trailing: [
-            if (borrower != null)
-              _buildOverflow(context, ref, borrower, allPartyRecords),
-          ],
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Borrower Detail'),
+        actions: [
+          if (borrower != null)
+            _buildOverflow(context, ref, borrower, allPartyRecords),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: theme.colorScheme.border,
+          ),
         ),
-        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
-      ],
-      child: SafeArea(
+      ),
+      body: SafeArea(
         top: false,
         bottom: false,
         child: buildBody(),

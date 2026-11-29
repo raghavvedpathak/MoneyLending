@@ -1,5 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
@@ -150,7 +151,7 @@ class _AddEditLenderDialogState extends ConsumerState<AddEditLenderDialog> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.lender != null;
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppTokens.space24),
@@ -163,64 +164,43 @@ class _AddEditLenderDialogState extends ConsumerState<AddEditLenderDialog> {
               Expanded(
                 child: Text(
                   isEdit ? 'Edit Lender' : 'New Lender',
-                  style: theme.typography.large.copyWith(
+                  style: theme.textTheme.large.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              IconButton.ghost(
-                onPressed: _isSaving
-                    ? null
-                    : () => closeAppModal<Lender?>(context),
+              ShadIconButton.ghost(
+                enabled: !_isSaving,
+                onPressed: () => closeAppModal<Lender?>(context),
                 icon: const Icon(AppIcons.close),
               ),
             ],
           ),
           const Gap(AppTokens.space12),
-          Tabs(
-            index: _lenderType == LenderType.individual ? 0 : 1,
-            expand: true,
-            onChanged: _isSaving
-                ? (_) {}
-                : (idx) {
-                    setState(() {
-                      _lenderType = idx == 1
-                          ? LenderType.institution
-                          : LenderType.individual;
-                      _institutionError = null;
-                    });
-                  },
-            children: const [
-              TabItem(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(AppIcons.person, size: 16),
-                    Gap(6),
-                    Flexible(
-                      child: Text(
-                        'Individual',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+          ShadTabs<LenderType>(
+            value: _lenderType,
+            onChanged: (next) {
+              if (_isSaving) return;
+              setState(() {
+                _lenderType = next;
+                _institutionError = null;
+              });
+            },
+            tabs: const [
+              ShadTab(
+                value: LenderType.individual,
+                leading: Icon(AppIcons.person, size: 16),
+                child: Text(
+                  'Individual',
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              TabItem(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(AppIcons.lenders, size: 16),
-                    Gap(6),
-                    Flexible(
-                      child: Text(
-                        'Institution',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+              ShadTab(
+                value: LenderType.institution,
+                leading: Icon(AppIcons.lenders, size: 16),
+                child: Text(
+                  'Institution',
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -229,7 +209,7 @@ class _AddEditLenderDialogState extends ConsumerState<AddEditLenderDialog> {
           AppFormField(
             label: 'Name *',
             errorText: _nameError,
-            child: TextField(
+            child: ShadInput(
               key: const Key('lender_name_field'),
               controller: _nameController,
               enabled: !_isSaving,
@@ -245,7 +225,7 @@ class _AddEditLenderDialogState extends ConsumerState<AddEditLenderDialog> {
             AppFormField(
               label: 'Institution details *',
               errorText: _institutionError,
-              child: TextField(
+              child: ShadInput(
                 key: const Key('lender_institution_field'),
                 controller: _institutionController,
                 enabled: !_isSaving,
@@ -260,7 +240,7 @@ class _AddEditLenderDialogState extends ConsumerState<AddEditLenderDialog> {
           const Gap(AppTokens.space12),
           AppFormField(
             label: 'Phone (optional)',
-            child: TextField(
+            child: ShadInput(
               key: const Key('lender_phone_field'),
               controller: _phoneController,
               enabled: !_isSaving,
@@ -270,7 +250,7 @@ class _AddEditLenderDialogState extends ConsumerState<AddEditLenderDialog> {
           const Gap(AppTokens.space12),
           AppFormField(
             label: 'Notes (optional)',
-            child: TextField(
+            child: ShadInput(
               key: const Key('lender_notes_field'),
               controller: _notesController,
               enabled: !_isSaving,
@@ -281,21 +261,21 @@ class _AddEditLenderDialogState extends ConsumerState<AddEditLenderDialog> {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              GhostButton(
-                onPressed: _isSaving
-                    ? null
-                    : () => closeAppModal<Lender?>(context),
+              ShadButton.ghost(
+                enabled: !_isSaving,
+                onPressed: () => closeAppModal<Lender?>(context),
                 child: const Text(AppText.actionCancel),
               ),
               const Gap(AppTokens.space8),
-              PrimaryButton(
+              ShadButton(
                 key: const Key('lender_save_btn'),
-                onPressed: _isSaving ? null : _save,
+                enabled: !_isSaving,
+                onPressed: _save,
                 child: _isSaving
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(),
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Text(AppText.actionSave),
               ),

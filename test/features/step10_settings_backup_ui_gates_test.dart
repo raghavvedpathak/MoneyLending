@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/clock/clock.dart';
@@ -109,8 +110,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadcnApp(
+        child: ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           builder: (ctx, child) =>
               AppLockGate(child: child ?? const SizedBox.shrink()),
           home: home ?? const SettingsScreen(),
@@ -626,7 +628,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         final unlockBtn = find.byKey(const Key('lock_gate_unlock_button'));
-        expect(tester.widget<PrimaryButton>(unlockBtn).onPressed, isNotNull);
+        final unlockBtnWidget = tester.widget<ShadButton>(unlockBtn);
+        expect(unlockBtnWidget.enabled && unlockBtnWidget.onPressed != null, isTrue);
         await tester.ensureVisible(unlockBtn);
         await tester.pumpAndSettle();
         await tester.tap(unlockBtn);

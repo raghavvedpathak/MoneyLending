@@ -1,5 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
@@ -52,25 +53,33 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final isCompact = windowClassOf(context).isCompact;
 
     return Scaffold(
-      headers: [
-        AppBar(
-          title: const Text(AppText.tabLedger),
-          trailing: [
-            PrimaryButton(
-              size: ButtonSize.small,
+      appBar: AppBar(
+        title: const Text(AppText.tabLedger),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: AppTokens.space12),
+            child: ShadButton(
+              size: ShadButtonSize.sm,
               leading: const Icon(AppIcons.add, size: 16),
               onPressed: () => showNewRecordTypeMenuAndSheet(context),
               child: Text(isCompact ? 'New' : AppText.actionNewRecord),
             ),
-          ],
+          ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: theme.colorScheme.border,
+          ),
         ),
-        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
-      ],
-      child: SafeArea(
+      ),
+      body: SafeArea(
         top: false,
         bottom: false,
         child: AdaptiveListDetail(
@@ -89,11 +98,17 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     required bool selected,
     required VoidCallback onPressed,
   }) {
-    return Chip(
-      style: selected ? ButtonVariance.primary : ButtonVariance.outline,
-      onPressed: onPressed,
-      child: Text(label),
-    );
+    return selected
+        ? ShadButton(
+            size: ShadButtonSize.sm,
+            onPressed: onPressed,
+            child: Text(label),
+          )
+        : ShadButton.outline(
+            size: ShadButtonSize.sm,
+            onPressed: onPressed,
+            child: Text(label),
+          );
   }
 
   Widget _buildListPane(BuildContext context) {
@@ -101,7 +116,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     final borrowersAsync = ref.watch(borrowersProvider);
     final lendersAsync = ref.watch(lendersProvider);
     final today = ref.watch(todayProvider);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     if (recordsAsync.isLoading ||
         borrowersAsync.isLoading ||
@@ -184,26 +199,28 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(
+                ShadInput(
                   key: const Key('ledger_search_field'),
                   controller: _searchController,
-                  hintText: 'Search party, ID, or TRAN ID',
-                  features: [
-                    const InputFeature.leading(
-                      Icon(AppIcons.search, size: AppTokens.iconSizeSmall),
-                    ),
-                    if (_searchQuery.isNotEmpty)
-                      InputFeature.trailing(
-                        IconButton.ghost(
-                          density: ButtonDensity.iconDense,
-                          icon: const Icon(AppIcons.close, size: 16),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        ),
-                      ),
-                  ],
+                  placeholder: const Text('Search party, ID, or TRAN ID'),
+                  leading: const Icon(
+                    AppIcons.search,
+                    size: AppTokens.iconSizeSmall,
+                  ),
+                  trailing: _searchQuery.isNotEmpty
+                      ? ExcludeFocus(
+                          child: ShadIconButton.ghost(
+                            width: 28,
+                            height: 28,
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(AppIcons.close, size: 16),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
+                        )
+                      : null,
                   onChanged: (value) => setState(() => _searchQuery = value),
                 ),
                 const Gap(AppTokens.space8),
@@ -313,16 +330,14 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     children: [
                       Text(
                         rec.transactionId,
-                        style: theme.typography.small.copyWith(
+                        style: theme.textTheme.small.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                       Text(partyName),
                       Text(
                         partyDisplayId,
-                        style: theme.typography.xSmall.copyWith(
-                          color: theme.colorScheme.mutedForeground,
-                        ),
+                        style: theme.textTheme.muted,
                       ),
                     ],
                   ),
@@ -344,8 +359,8 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     ],
                   ),
                   trailing: isActive
-                      ? const OutlineBadge(child: Text('Active'))
-                      : const SecondaryBadge(child: Text('Settled')),
+                      ? const ShadBadge.outline(child: Text('Active'))
+                      : const ShadBadge.secondary(child: Text('Settled')),
                   onTap: () =>
                       openDetail(context, AppRoute.recordDetail(rec.id)),
                 );

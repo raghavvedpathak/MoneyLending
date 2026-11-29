@@ -1,9 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/backup/backup_coordinator.dart';
 import '../../../core/data/backup/backup_restore_service.dart';
@@ -148,15 +149,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!hasExisting) {
       final ack = await showAppDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => ShadDialog.alert(
           title: const Text('Choose Backup Folder'),
-          content: const Text(AppText.backupFolderFirstTimeNotice),
+          description: const Text(AppText.backupFolderFirstTimeNotice),
           actions: [
-            GhostButton(
+            ShadButton.ghost(
               onPressed: () => closeAppModal<bool>(ctx, false),
               child: const Text(AppText.actionCancel),
             ),
-            PrimaryButton(
+            ShadButton(
               key: const Key('backup_folder_first_notice_continue'),
               onPressed: () => closeAppModal<bool>(ctx, true),
               child: const Text('Continue'),
@@ -206,15 +207,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (_isBusy) return;
     final proceed = await showAppDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => ShadDialog.alert(
         title: const Text(AppText.actionExportDataOnly),
-        content: const Text(AppText.backupUnencryptedJsonNotice),
+        description: const Text(AppText.backupUnencryptedJsonNotice),
         actions: [
-          GhostButton(
+          ShadButton.ghost(
             onPressed: () => closeAppModal<bool>(ctx, false),
             child: const Text(AppText.actionCancel),
           ),
-          PrimaryButton(
+          ShadButton(
             key: const Key('export_data_only_confirm'),
             onPressed: () => closeAppModal<bool>(ctx, true),
             child: const Text('Export'),
@@ -273,10 +274,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) {
-          final theme = Theme.of(dialogCtx);
-          return AlertDialog(
+          final theme = ShadTheme.of(dialogCtx);
+          return ShadDialog(
             title: const Text(AppText.actionRestoreFromFolder),
-            content: SizedBox(
+            actions: [
+              ShadButton.ghost(
+                onPressed: () => closeAppModal<String?>(dialogCtx),
+                child: const Text(AppText.actionCancel),
+              ),
+              ShadButton(
+                key: const Key('folder_restore_next_button'),
+                onPressed: () => closeAppModal<String>(dialogCtx, selectedName),
+                child: const Text('Preview restore'),
+              ),
+            ],
+            child: SizedBox(
               width: 420,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 320),
@@ -286,11 +298,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   itemBuilder: (_, idx) {
                     final item = files[idx];
                     final isSelected = item.fileName == selectedName;
-                    return Clickable(
-                      mouseCursor: const WidgetStatePropertyAll(
-                        SystemMouseCursors.click,
-                      ),
-                      onPressed: () =>
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(AppTokens.radius8),
+                      onTap: () =>
                           setDialogState(() => selectedName = item.fileName),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -298,7 +308,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         child: Row(
                           children: [
-                            Radio(value: isSelected),
+                            _RadioDot(selected: isSelected),
                             const Gap(AppTokens.space12),
                             Expanded(
                               child: Column(
@@ -307,15 +317,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 children: [
                                   Text(
                                     item.fileName,
-                                    style: theme.typography.small.copyWith(
+                                    style: theme.textTheme.small.copyWith(
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                   Text(
                                     '${item.sizeBytes} bytes',
-                                    style: theme.typography.xSmall.copyWith(
-                                      color: theme.colorScheme.mutedForeground,
-                                    ),
+                                    style: theme.textTheme.muted,
                                   ),
                                 ],
                               ),
@@ -328,17 +336,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
             ),
-            actions: [
-              GhostButton(
-                onPressed: () => closeAppModal<String?>(dialogCtx),
-                child: const Text(AppText.actionCancel),
-              ),
-              PrimaryButton(
-                key: const Key('folder_restore_next_button'),
-                onPressed: () => closeAppModal<String>(dialogCtx, selectedName),
-                child: const Text('Preview restore'),
-              ),
-            ],
           );
         },
       ),
@@ -437,10 +434,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) {
-          final theme = Theme.of(dialogCtx);
-          return AlertDialog(
+          final theme = ShadTheme.of(dialogCtx);
+          return ShadDialog(
             title: const Text(AppText.actionUndoLastRestore),
-            content: SizedBox(
+            actions: [
+              ShadButton.ghost(
+                onPressed: () => closeAppModal<String?>(dialogCtx),
+                child: const Text(AppText.actionCancel),
+              ),
+              ShadButton(
+                key: const Key('undo_restore_confirm_button'),
+                onPressed: () =>
+                    closeAppModal<String>(dialogCtx, selectedSafety),
+                child: const Text(AppText.actionRestore),
+              ),
+            ],
+            child: SizedBox(
               width: 420,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -459,11 +468,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         final copy = copies[idx];
                         final isLatest = idx == 0;
                         final isSelected = copy.fileName == selectedSafety;
-                        return Clickable(
-                          mouseCursor: const WidgetStatePropertyAll(
-                            SystemMouseCursors.click,
-                          ),
-                          onPressed: () => setDialogState(
+                        return InkWell(
+                          borderRadius:
+                              BorderRadius.circular(AppTokens.radius8),
+                          onTap: () => setDialogState(
                             () => selectedSafety = copy.fileName,
                           ),
                           child: Padding(
@@ -472,7 +480,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                             child: Row(
                               children: [
-                                Radio(value: isSelected),
+                                _RadioDot(selected: isSelected),
                                 const Gap(AppTokens.space12),
                                 Expanded(
                                   child: Column(
@@ -482,7 +490,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     children: [
                                       Text(
                                         copy.fileName,
-                                        style: theme.typography.small.copyWith(
+                                        style: theme.textTheme.small.copyWith(
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),
@@ -490,10 +498,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         isLatest
                                             ? 'Newest snapshot (restores data + previous photos)'
                                             : 'Older snapshot (restores data only)',
-                                        style: theme.typography.xSmall.copyWith(
-                                          color:
-                                              theme.colorScheme.mutedForeground,
-                                        ),
+                                        style: theme.textTheme.muted,
                                       ),
                                     ],
                                   ),
@@ -508,18 +513,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
             ),
-            actions: [
-              GhostButton(
-                onPressed: () => closeAppModal<String?>(dialogCtx),
-                child: const Text(AppText.actionCancel),
-              ),
-              PrimaryButton(
-                key: const Key('undo_restore_confirm_button'),
-                onPressed: () =>
-                    closeAppModal<String>(dialogCtx, selectedSafety),
-                child: const Text(AppText.actionRestore),
-              ),
-            ],
           );
         },
       ),
@@ -553,11 +546,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     await showAppDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => ShadDialog.alert(
         title: Text(title),
-        content: Text(message),
+        description: Text(message),
         actions: [
-          PrimaryButton(
+          ShadButton(
             onPressed: () => closeAppModal<void>(ctx),
             child: const Text('OK'),
           ),
@@ -643,16 +636,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(appSettingsProvider);
     final lockState = ref.watch(appLockControllerProvider);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     return Scaffold(
-      headers: [
-        const AppBar(
-          title: Text(AppText.tabSettings),
+      appBar: AppBar(
+        title: const Text(AppText.tabSettings),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: theme.colorScheme.border,
+          ),
         ),
-        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
-      ],
-      child: SafeArea(
+      ),
+      body: SafeArea(
         top: false,
         bottom: false,
         child: ContentFrame(
@@ -663,11 +661,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               _syncControllersFromSettings(settings);
               final decodedFolder = decodeBackupFolderRef(settings.backupFolder);
               final timeoutChoices = const [1, 5, 15];
-              final selectedTimeoutIdx = timeoutChoices.contains(
+              final selectedTimeout = timeoutChoices.contains(
                 lockState.timeoutMinutes,
               )
-                  ? timeoutChoices.indexOf(lockState.timeoutMinutes)
-                  : 1;
+                  ? lockState.timeoutMinutes
+                  : 5;
 
               return ListView(
                 padding: EdgeInsets.fromLTRB(
@@ -687,10 +685,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const AppSectionHeader(
                     title: 'Business & Interest Defaults',
                   ),
-                  Card(
-                    filled: true,
-                    fillColor: theme.colorScheme.card,
-                    borderColor: theme.colorScheme.border,
+                  ShadCard(
+                    backgroundColor: theme.colorScheme.card,
                     padding: const EdgeInsets.all(AppTokens.space16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -702,7 +698,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             Expanded(
                               child: Text(
                                 'Business Info & Default Rate',
-                                style: theme.typography.base.copyWith(
+                                style: theme.textTheme.p.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -712,7 +708,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         const Gap(AppTokens.space12),
                         AppFormField(
                           label: 'Business / Lender Name',
-                          child: TextField(
+                          child: ShadInput(
                             key: const Key('settings_business_name_field'),
                             controller: _nameCtrl,
                             onChanged: (_) {
@@ -724,7 +720,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         const Gap(AppTokens.space12),
                         AppFormField(
                           label: 'Phone Number',
-                          child: TextField(
+                          child: ShadInput(
                             key: const Key('settings_business_phone_field'),
                             controller: _phoneCtrl,
                             keyboardType: TextInputType.phone,
@@ -737,7 +733,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         const Gap(AppTokens.space12),
                         AppFormField(
                           label: 'Address',
-                          child: TextField(
+                          child: ShadInput(
                             key: const Key('settings_business_address_field'),
                             controller: _addressCtrl,
                             maxLines: 2,
@@ -753,7 +749,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           helperText:
                               '0 to 100% per month (max 2 decimals). Pre-fills new records.',
                           errorText: _rateErrorText,
-                          child: TextField(
+                          child: ShadInput(
                             key: const Key('settings_default_rate_field'),
                             controller: _rateCtrl,
                             keyboardType: const TextInputType.numberWithOptions(
@@ -773,9 +769,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         const Gap(AppTokens.space16),
                         Align(
                           alignment: Alignment.centerRight,
-                          child: PrimaryButton(
+                          child: ShadButton(
                             key: const Key('settings_save_business_button'),
-                            onPressed: _isBusy ? null : _saveBusinessInfo,
+                            enabled: !_isBusy,
+                            onPressed: _saveBusinessInfo,
                             child: const Text('Save business info'),
                           ),
                         ),
@@ -788,10 +785,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const AppSectionHeader(
                     title: 'Rates & History',
                   ),
-                  Card(
-                    filled: true,
-                    fillColor: theme.colorScheme.card,
-                    borderColor: theme.colorScheme.border,
+                  ShadCard(
+                    backgroundColor: theme.colorScheme.card,
                     padding: EdgeInsets.zero,
                     child: Column(
                       children: [
@@ -837,10 +832,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const AppSectionHeader(
                     title: 'Backup & Data Portability',
                   ),
-                  Card(
-                    filled: true,
-                    fillColor: theme.colorScheme.card,
-                    borderColor: theme.colorScheme.border,
+                  ShadCard(
+                    backgroundColor: theme.colorScheme.card,
                     padding: const EdgeInsets.all(AppTokens.space16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -852,7 +845,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             Expanded(
                               child: Text(
                                 'Backup & Restore',
-                                style: theme.typography.base.copyWith(
+                                style: theme.textTheme.p.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -862,9 +855,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         const Gap(AppTokens.space8),
                         Text(
                           AppText.crossDeviceTransferNote,
-                          style: theme.typography.xSmall.copyWith(
-                            color: theme.colorScheme.mutedForeground,
-                          ),
+                          style: theme.textTheme.muted,
                         ),
                         const Gap(AppTokens.space12),
                         AppListTile(
@@ -878,22 +869,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             decodedFolder?.displayName ??
                                 AppText.noBackupFolderSet,
                           ),
-                          trailing: OutlineButton(
+                          trailing: ShadButton.outline(
                             key: const Key('settings_choose_folder_button'),
-                            size: ButtonSize.small,
-                            onPressed: _isBusy
-                                ? null
-                                : () => _chooseBackupFolder(settings),
+                            size: ShadButtonSize.sm,
+                            enabled: !_isBusy,
+                            onPressed: () => _chooseBackupFolder(settings),
                             child: const Text('Choose'),
                           ),
                         ),
-                        Clickable(
+                        InkWell(
                           key: const Key('settings_auto_backup_switch'),
-                          enabled: !_isBusy,
-                          mouseCursor: const WidgetStatePropertyAll(
-                            SystemMouseCursors.click,
-                          ),
-                          onPressed: _isBusy
+                          borderRadius:
+                              BorderRadius.circular(AppTokens.radius8),
+                          onTap: _isBusy
                               ? null
                               : () async {
                                   await ref
@@ -916,22 +904,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     children: [
                                       Text(
                                         'Automatic backups',
-                                        style: theme.typography.base.copyWith(
+                                        style: theme.textTheme.p.copyWith(
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),
                                       Text(
                                         'Automatically save to your backup folder on launch and when leaving the app',
-                                        style: theme.typography.xSmall.copyWith(
-                                          color:
-                                              theme.colorScheme.mutedForeground,
-                                        ),
+                                        style: theme.textTheme.muted,
                                       ),
                                     ],
                                   ),
                                 ),
                                 const Gap(AppTokens.space8),
-                                Switch(
+                                ShadSwitch(
                                   value: settings.autoBackupEnabled,
                                   enabled: !_isBusy,
                                   onChanged: _isBusy
@@ -975,50 +960,76 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           spacing: AppTokens.space8,
                           runSpacing: AppTokens.space8,
                           children: [
-                            PrimaryButton(
+                            ShadButton(
                               key: const Key('settings_backup_now_button'),
-                              size: ButtonSize.small,
-                              onPressed: _isBusy ? null : _runBackupNow,
+                              size: ShadButtonSize.sm,
+                              enabled: !_isBusy,
+                              onPressed: _runBackupNow,
                               leading: const Icon(AppIcons.backup, size: 16),
-                              child: const Text(AppText.actionBackUpNow),
+                              child: const Flexible(
+                                child: Text(
+                                  AppText.actionBackUpNow,
+                                  softWrap: true,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
                             ),
-                            OutlineButton(
+                            ShadButton.outline(
                               key: const Key('settings_export_data_only_button'),
-                              size: ButtonSize.small,
-                              onPressed: _isBusy ? null : _exportDataOnlyJson,
+                              size: ShadButtonSize.sm,
+                              enabled: !_isBusy,
+                              onPressed: _exportDataOnlyJson,
                               leading: const Icon(AppIcons.share, size: 16),
-                              child: const Text(AppText.actionExportDataOnly),
+                              child: const Flexible(
+                                child: Text(
+                                  AppText.actionExportDataOnly,
+                                  softWrap: true,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
                             ),
-                            OutlineButton(
+                            ShadButton.outline(
                               key: const Key(
                                 'settings_restore_from_folder_button',
                               ),
-                              size: ButtonSize.small,
-                              onPressed: _isBusy
-                                  ? null
-                                  : () => _restoreFromFolder(settings),
+                              size: ShadButtonSize.sm,
+                              enabled: !_isBusy,
+                              onPressed: () => _restoreFromFolder(settings),
                               leading: const Icon(AppIcons.restore, size: 16),
-                              child: const Text(
-                                AppText.actionRestoreFromFolder,
+                              child: const Flexible(
+                                child: Text(
+                                  AppText.actionRestoreFromFolder,
+                                  softWrap: true,
+                                  textAlign: TextAlign.center,
+                                ),
                               ),
                             ),
-                            OutlineButton(
+                            ShadButton.outline(
                               key: const Key('settings_import_json_button'),
-                              size: ButtonSize.small,
-                              onPressed:
-                                  _isBusy ? null : _importJsonBackupFile,
+                              size: ShadButtonSize.sm,
+                              enabled: !_isBusy,
+                              onPressed: _importJsonBackupFile,
                               leading: const Icon(AppIcons.fileUpload, size: 16),
-                              child: const Text(
-                                AppText.actionImportBackupFile,
+                              child: const Flexible(
+                                child: Text(
+                                  AppText.actionImportBackupFile,
+                                  softWrap: true,
+                                  textAlign: TextAlign.center,
+                                ),
                               ),
                             ),
-                            OutlineButton(
+                            ShadButton.outline(
                               key: const Key('settings_undo_restore_button'),
-                              size: ButtonSize.small,
-                              onPressed: _isBusy ? null : _undoLastRestore,
+                              size: ShadButtonSize.sm,
+                              enabled: !_isBusy,
+                              onPressed: _undoLastRestore,
                               leading: const Icon(AppIcons.history, size: 16),
-                              child: const Text(
-                                AppText.actionUndoLastRestore,
+                              child: const Flexible(
+                                child: Text(
+                                  AppText.actionUndoLastRestore,
+                                  softWrap: true,
+                                  textAlign: TextAlign.center,
+                                ),
                               ),
                             ),
                           ],
@@ -1032,11 +1043,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const AppSectionHeader(
                     title: 'Security & Privacy',
                   ),
-                  Card(
+                  ShadCard(
                     key: const Key('settings_app_lock_card'),
-                    filled: true,
-                    fillColor: theme.colorScheme.card,
-                    borderColor: theme.colorScheme.border,
+                    backgroundColor: theme.colorScheme.card,
                     padding: const EdgeInsets.all(AppTokens.space16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1048,7 +1057,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             Expanded(
                               child: Text(
                                 'App Lock',
-                                style: theme.typography.base.copyWith(
+                                style: theme.textTheme.p.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -1056,13 +1065,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ],
                         ),
                         const Gap(AppTokens.space8),
-                        Clickable(
+                        InkWell(
                           key: const Key('settings_app_lock_switch'),
-                          enabled: !_isBusy,
-                          mouseCursor: const WidgetStatePropertyAll(
-                            SystemMouseCursors.click,
-                          ),
-                          onPressed: _isBusy
+                          borderRadius:
+                              BorderRadius.circular(AppTokens.radius8),
+                          onTap: _isBusy
                               ? null
                               : () {
                                   if (!lockState.enabled) {
@@ -1088,7 +1095,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     children: [
                                       Text(
                                         'Protect app with PIN',
-                                        style: theme.typography.base.copyWith(
+                                        style: theme.textTheme.p.copyWith(
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),
@@ -1096,16 +1103,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         lockState.enabled
                                             ? 'Active (${lockState.timeoutMinutes} min timeout)'
                                             : 'Disabled',
-                                        style: theme.typography.xSmall.copyWith(
-                                          color:
-                                              theme.colorScheme.mutedForeground,
-                                        ),
+                                        style: theme.textTheme.muted,
                                       ),
                                     ],
                                   ),
                                 ),
                                 const Gap(AppTokens.space8),
-                                Switch(
+                                ShadSwitch(
                                   value: lockState.enabled,
                                   enabled: !_isBusy,
                                   onChanged: _isBusy
@@ -1128,14 +1132,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           const Gap(AppTokens.space8),
                           Align(
                             alignment: Alignment.centerLeft,
-                            child: OutlineButton(
+                            child: ShadButton.outline(
                               key: const Key('settings_change_pin_button'),
-                              size: ButtonSize.small,
-                              onPressed: _isBusy
-                                  ? null
-                                  : () => _setOrChangePinDialog(
-                                        requireCurrentPin: true,
-                                      ),
+                              size: ShadButtonSize.sm,
+                              enabled: !_isBusy,
+                              onPressed: () => _setOrChangePinDialog(
+                                requireCurrentPin: true,
+                              ),
                               leading: const Icon(AppIcons.security, size: 16),
                               child: const Text('Change PIN'),
                             ),
@@ -1143,24 +1146,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           const Gap(AppTokens.space12),
                           Text(
                             'Auto-lock timeout',
-                            style: theme.typography.small.copyWith(
+                            style: theme.textTheme.small.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           const Gap(AppTokens.space8),
-                          Tabs(
+                          ShadTabs<int>(
                             key: const Key('settings_lock_timeout_control'),
-                            index: selectedTimeoutIdx,
-                            expand: true,
-                            onChanged: (idx) {
+                            value: selectedTimeout,
+                            onChanged: (minutes) {
                               ref
                                   .read(appLockControllerProvider.notifier)
-                                  .setTimeoutMinutes(timeoutChoices[idx]);
+                                  .setTimeoutMinutes(minutes);
                             },
-                            children: const [
-                              TabItem(child: Text('1 min')),
-                              TabItem(child: Text('5 min')),
-                              TabItem(child: Text('15 min')),
+                            tabs: const [
+                              ShadTab(value: 1, child: Text('1 min')),
+                              ShadTab(value: 5, child: Text('5 min')),
+                              ShadTab(value: 15, child: Text('15 min')),
                             ],
                           ),
                           const Gap(AppTokens.space8),
@@ -1176,9 +1178,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   lockState.biometricAvailable
                                       ? 'Biometrics / Windows Hello ready on unlock screen'
                                       : 'Biometrics / Windows Hello not configured on this device (PIN required)',
-                                  style: theme.typography.xSmall.copyWith(
-                                    color: theme.colorScheme.mutedForeground,
-                                  ),
+                                  style: theme.textTheme.muted,
                                 ),
                               ),
                             ],
@@ -1190,11 +1190,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const Gap(AppTokens.space12),
 
                   // Notifications Privacy Detail
-                  Card(
+                  ShadCard(
                     key: const Key('settings_notifications_card'),
-                    filled: true,
-                    fillColor: theme.colorScheme.card,
-                    borderColor: theme.colorScheme.border,
+                    backgroundColor: theme.colorScheme.card,
                     padding: const EdgeInsets.all(AppTokens.space16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1205,7 +1203,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             const Gap(AppTokens.space12),
                             Text(
                               'Notifications',
-                              style: theme.typography.base.copyWith(
+                              style: theme.textTheme.p.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -1243,17 +1241,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const Gap(AppTokens.space12),
 
                   // Danger Zone
-                  Card(
-                    filled: true,
-                    fillColor: theme.colorScheme.card,
-                    borderColor: AppTokens.semanticRed.withValues(alpha: 0.35),
+                  ShadCard(
+                    backgroundColor: theme.colorScheme.card,
+                    border: ShadBorder.all(
+                      color: AppTokens.semanticRed.withValues(alpha: 0.35),
+                    ),
                     padding: const EdgeInsets.all(AppTokens.space16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
                           'Danger Zone',
-                          style: theme.typography.base.copyWith(
+                          style: theme.textTheme.p.copyWith(
                             fontWeight: FontWeight.w700,
                             color: AppTokens.semanticRed,
                           ),
@@ -1263,9 +1262,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           spacing: AppTokens.space8,
                           runSpacing: AppTokens.space8,
                           children: [
-                            OutlineButton(
+                            ShadButton.outline(
                               key: const Key('settings_clear_all_data_button'),
-                              onPressed: _isBusy ? null : _clearAllData,
+                              enabled: !_isBusy,
+                              onPressed: _clearAllData,
                               leading: const Icon(
                                 AppIcons.delete,
                                 size: 16,
@@ -1276,9 +1276,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 style: TextStyle(color: AppTokens.semanticRed),
                               ),
                             ),
-                            DestructiveButton(
+                            ShadButton.destructive(
                               key: const Key('settings_reset_app_button'),
-                              onPressed: _isBusy ? null : _resetApp,
+                              enabled: !_isBusy,
+                              onPressed: _resetApp,
                               leading: const Icon(AppIcons.warning, size: 16),
                               child: const Text(AppText.resetAppTitle),
                             ),
@@ -1293,6 +1294,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _RadioDot extends StatelessWidget {
+  final bool selected;
+
+  const _RadioDot({required this.selected});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ShadTheme.of(context);
+    return Container(
+      width: 18,
+      height: 18,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? theme.colorScheme.primary : theme.colorScheme.border,
+          width: 1.5,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: selected
+          ? Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: theme.colorScheme.primary,
+              ),
+            )
+          : null,
     );
   }
 }
@@ -1313,15 +1347,15 @@ class _NotifRadioOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Clickable(
-      mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-      onPressed: onTap,
+    final theme = ShadTheme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppTokens.radius8),
+      onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppTokens.space6),
         child: Row(
           children: [
-            Radio(value: selected),
+            _RadioDot(selected: selected),
             const Gap(AppTokens.space12),
             Expanded(
               child: Column(
@@ -1330,15 +1364,13 @@ class _NotifRadioOption extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: theme.typography.small.copyWith(
+                    style: theme.textTheme.small.copyWith(
                       fontWeight: FontWeight.w500,
                     ),
                   ),
                   Text(
                     subtitle,
-                    style: theme.typography.xSmall.copyWith(
-                      color: theme.colorScheme.mutedForeground,
-                    ),
+                    style: theme.textTheme.muted,
                   ),
                 ],
               ),
@@ -1376,66 +1408,15 @@ class _SetOrChangePinDialogState extends ConsumerState<_SetOrChangePinDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    final theme = ShadTheme.of(context);
+    return ShadDialog(
       title: Text(widget.requireCurrentPin ? 'Change PIN' : 'Set App Lock PIN'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.requireCurrentPin) ...[
-              AppFormField(
-                label: 'Current PIN',
-                child: TextField(
-                  key: const Key('change_pin_current_field'),
-                  controller: _currentCtrl,
-                  obscureText: true,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(8),
-                  ],
-                ),
-              ),
-              const Gap(AppTokens.space12),
-            ],
-            AppFormField(
-              label: 'New PIN (4–8 digits)',
-              child: TextField(
-                key: const Key('set_pin_field'),
-                controller: _pinCtrl,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(8),
-                ],
-              ),
-            ),
-            const Gap(AppTokens.space12),
-            AppFormField(
-              label: 'Confirm PIN',
-              errorText: _errorMsg,
-              child: TextField(
-                key: const Key('set_pin_confirm_field'),
-                controller: _confirmCtrl,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(8),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
       actions: [
-        GhostButton(
+        ShadButton.ghost(
           onPressed: () => closeAppModal<bool>(context, false),
           child: const Text(AppText.actionCancel),
         ),
-        PrimaryButton(
+        ShadButton(
           key: const Key('set_pin_save_button'),
           onPressed: () async {
             final newPin = _pinCtrl.text.trim();
@@ -1464,6 +1445,67 @@ class _SetOrChangePinDialogState extends ConsumerState<_SetOrChangePinDialog> {
           child: const Text(AppText.actionSave),
         ),
       ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.requireCurrentPin) ...[
+              AppFormField(
+                label: 'Current PIN',
+                child: ShadInput(
+                  key: const Key('change_pin_current_field'),
+                  controller: _currentCtrl,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(8),
+                  ],
+                ),
+              ),
+              const Gap(AppTokens.space12),
+            ],
+            AppFormField(
+              label: 'New PIN (4–8 digits)',
+              child: ShadInput(
+                key: const Key('set_pin_field'),
+                controller: _pinCtrl,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(8),
+                ],
+              ),
+            ),
+            const Gap(AppTokens.space12),
+            AppFormField(
+              label: 'Confirm PIN',
+              errorText: _errorMsg,
+              child: ShadInput(
+                key: const Key('set_pin_confirm_field'),
+                controller: _confirmCtrl,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(8),
+                ],
+              ),
+            ),
+            if (_errorMsg != null) ...[
+              const Gap(AppTokens.space4),
+              Text(
+                _errorMsg!,
+                style: theme.textTheme.muted.copyWith(
+                  color: AppTokens.semanticRed,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1487,47 +1529,15 @@ class _DisablePinDialogState extends ConsumerState<_DisablePinDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    final theme = ShadTheme.of(context);
+    return ShadDialog(
       title: const Text('Turn off App Lock'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(AppText.appLockEnterPinToTurnOff),
-          const Gap(AppTokens.space12),
-          AppFormField(
-            label: 'Current PIN',
-            child: TextField(
-              key: const Key('disable_pin_field'),
-              controller: _pinCtrl,
-              autofocus: true,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(8),
-              ],
-            ),
-          ),
-          if (_errorMsg != null) ...[
-            const Gap(AppTokens.space6),
-            Text(
-              _errorMsg!,
-              key: const Key('disable_pin_error'),
-              style: Theme.of(context).typography.xSmall.copyWith(
-                    color: AppTokens.semanticRed,
-                    fontWeight: FontWeight.w500,
-                  ),
-            ),
-          ],
-        ],
-      ),
       actions: [
-        GhostButton(
+        ShadButton.ghost(
           onPressed: () => closeAppModal<bool>(context, false),
           child: const Text(AppText.actionCancel),
         ),
-        DestructiveButton(
+        ShadButton.destructive(
           key: const Key('disable_pin_confirm_button'),
           onPressed: () async {
             final res = await ref
@@ -1544,6 +1554,39 @@ class _DisablePinDialogState extends ConsumerState<_DisablePinDialog> {
           child: const Text('Turn off'),
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(AppText.appLockEnterPinToTurnOff),
+          const Gap(AppTokens.space12),
+          AppFormField(
+            label: 'Current PIN',
+            child: ShadInput(
+              key: const Key('disable_pin_field'),
+              controller: _pinCtrl,
+              autofocus: true,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(8),
+              ],
+            ),
+          ),
+          if (_errorMsg != null) ...[
+            const Gap(AppTokens.space6),
+            Text(
+              _errorMsg!,
+              key: const Key('disable_pin_error'),
+              style: theme.textTheme.muted.copyWith(
+                color: AppTokens.semanticRed,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

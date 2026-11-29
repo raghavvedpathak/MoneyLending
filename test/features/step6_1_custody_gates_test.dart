@@ -3,7 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -144,8 +145,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadcnApp.router(
+        child: ShadApp.router(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           routerConfig: router,
         ),
       ),
@@ -517,26 +519,25 @@ void main() {
           await tester.ensureVisible(necklaceTileFinder);
           await _pumpUntilSettled(tester);
 
-          final bangleTile = tester.widget<Checkbox>(bangleTileFinder);
-          final necklaceTile = tester.widget<Checkbox>(necklaceTileFinder);
+          final bangleTile = tester.widget<ShadCheckbox>(bangleTileFinder);
+          final necklaceTile = tester.widget<ShadCheckbox>(necklaceTileFinder);
           expect(bangleTile.enabled, isFalse);
-          expect(bangleTile.state, CheckboxState.unchecked);
+          expect(bangleTile.value, isFalse);
           expect(necklaceTile.enabled, isTrue);
-          expect(necklaceTile.state, CheckboxState.checked);
+          expect(necklaceTile.value, isTrue);
 
           expect(find.text(AppText.chipCurrentlyPledgedOut), findsOneWidget);
           final expectedTooltip = '${lender1.name} (${l1Rec.transactionId})';
           final tooltipFinder = find.ancestor(
             of: bangleTileFinder,
-            matching: find.byType(Tooltip),
+            matching: find.byType(ShadTooltip),
           );
           expect(tooltipFinder, findsOneWidget);
           final builtTooltip = tester
-              .widget<Tooltip>(tooltipFinder)
-              .tooltip(tester.element(tooltipFinder));
-          expect(builtTooltip, isA<TooltipContainer>());
-          final tooltipChild = (builtTooltip as TooltipContainer).child;
-          expect((tooltipChild as Text).data, expectedTooltip);
+              .widget<ShadTooltip>(tooltipFinder)
+              .builder(tester.element(tooltipFinder));
+          expect(builtTooltip, isA<Text>());
+          expect((builtTooltip as Text).data, expectedTooltip);
           expect(lender2.name, 'Apex Bank');
         } finally {
           await cleanupApp(tester, container, router);

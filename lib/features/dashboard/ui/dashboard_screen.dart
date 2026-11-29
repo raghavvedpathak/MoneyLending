@@ -1,6 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/dashboard_stats.dart';
@@ -95,31 +96,37 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final uiState = ref.watch(dashboardNotifierProvider);
     final liveRatesAsync = ref.watch(currentRatesProvider);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final isCompact = windowClassOf(context).isCompact;
 
     return Scaffold(
-      headers: [
-        AppBar(
-          title: const Text(AppText.tabDashboard),
-          trailing: [
-            Tooltip(
-              tooltip: const TooltipContainer(
-                child: Text(AppText.actionNewRecord),
-              ).call,
-              child: PrimaryButton(
+      appBar: AppBar(
+        title: const Text(AppText.tabDashboard),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: AppTokens.space12),
+            child: ShadTooltip(
+              builder: (_) => const Text(AppText.actionNewRecord),
+              child: ShadButton(
                 key: const Key('new_record_fab'),
-                size: ButtonSize.small,
+                size: ShadButtonSize.sm,
                 leading: const Icon(AppIcons.add, size: 16),
                 onPressed: () => showNewRecordTypeMenuAndSheet(context),
                 child: Text(isCompact ? 'New' : AppText.actionNewRecord),
               ),
             ),
-          ],
+          ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: theme.colorScheme.border,
+          ),
         ),
-        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
-      ],
-      child: SafeArea(
+      ),
+      body: SafeArea(
         top: false,
         bottom: false,
         child: switch (uiState) {
@@ -255,42 +262,42 @@ class _OverdueBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Clickable(
-      onPressed: onTap,
-      mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-      decoration: WidgetStatePropertyAll(
-        BoxDecoration(
-          color: AppTokens.semanticYellowContainer,
-          border: Border.all(color: AppTokens.semanticYellow),
-          borderRadius: BorderRadius.circular(AppTokens.radius12),
-        ),
+    final theme = ShadTheme.of(context);
+    return Material(
+      color: AppTokens.semanticYellowContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        side: const BorderSide(color: AppTokens.semanticYellow),
       ),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppTokens.space16,
-          vertical: AppTokens.space12,
-        ),
-        child: Row(
-          children: [
-            const Icon(
-              AppIcons.warning,
-              color: AppTokens.semanticYellow,
-              size: AppTokens.iconSizeSmall,
-            ),
-            const Gap(AppTokens.space12),
-            Expanded(
-              child: Text(
-                AppText.formatOverdueBanner(count),
-                style: theme.typography.small.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.foreground,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTokens.space16,
+            vertical: AppTokens.space12,
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                AppIcons.warning,
+                color: AppTokens.semanticYellow,
+                size: AppTokens.iconSizeSmall,
+              ),
+              const Gap(AppTokens.space12),
+              Expanded(
+                child: Text(
+                  AppText.formatOverdueBanner(count),
+                  style: theme.textTheme.small.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.foreground,
+                  ),
                 ),
               ),
-            ),
-            const Icon(AppIcons.arrowForward, size: 18),
-          ],
+              const Icon(AppIcons.arrowForward, size: 18),
+            ],
+          ),
         ),
       ),
     );
@@ -308,40 +315,40 @@ class _StaleRateBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Clickable(
-      onPressed: onTap,
-      mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-      decoration: WidgetStatePropertyAll(
-        BoxDecoration(
-          color: AppTokens.semanticYellowContainer,
-          border: Border.all(color: AppTokens.semanticYellow),
-          borderRadius: BorderRadius.circular(AppTokens.radius12),
-        ),
+    final theme = ShadTheme.of(context);
+    return Material(
+      color: AppTokens.semanticYellowContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        side: const BorderSide(color: AppTokens.semanticYellow),
       ),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppTokens.space16,
-          vertical: AppTokens.space12,
-        ),
-        child: Row(
-          children: [
-            const Icon(
-              AppIcons.warning,
-              color: AppTokens.semanticYellow,
-              size: AppTokens.iconSizeSmall,
-            ),
-            const Gap(AppTokens.space12),
-            Expanded(
-              child: Text(
-                AppText.formatStaleRatesBanner(oldestDate),
-                style: theme.typography.small.copyWith(
-                  color: theme.colorScheme.foreground,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTokens.space16,
+            vertical: AppTokens.space12,
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                AppIcons.warning,
+                color: AppTokens.semanticYellow,
+                size: AppTokens.iconSizeSmall,
+              ),
+              const Gap(AppTokens.space12),
+              Expanded(
+                child: Text(
+                  AppText.formatStaleRatesBanner(oldestDate),
+                  style: theme.textTheme.small.copyWith(
+                    color: theme.colorScheme.foreground,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -395,15 +402,13 @@ class _RateManagementCardState extends ConsumerState<_RateManagementCard> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final sortedRates = List<ItemRate>.from(widget.rates)
       ..sort((a, b) =>
           a.itemCategory.toLowerCase().compareTo(b.itemCategory.toLowerCase()));
 
-    return Card(
-      filled: true,
-      fillColor: theme.colorScheme.card,
-      borderColor: theme.colorScheme.border,
+    return ShadCard(
+      backgroundColor: theme.colorScheme.card,
       padding: const EdgeInsets.all(AppTokens.space16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -422,15 +427,13 @@ class _RateManagementCardState extends ConsumerState<_RateManagementCard> {
                   children: [
                     Text(
                       AppText.dashboardRateManagementTitle,
-                      style: theme.typography.base.copyWith(
+                      style: theme.textTheme.p.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
                       'Live market rates per gram',
-                      style: theme.typography.xSmall.copyWith(
-                        color: theme.colorScheme.mutedForeground,
-                      ),
+                      style: theme.textTheme.muted,
                     ),
                   ],
                 ),
@@ -449,7 +452,7 @@ class _RateManagementCardState extends ConsumerState<_RateManagementCard> {
           const Gap(AppTokens.space12),
           Text(
             'Add category',
-            style: theme.typography.small.copyWith(
+            style: theme.textTheme.small.copyWith(
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -459,10 +462,10 @@ class _RateManagementCardState extends ConsumerState<_RateManagementCard> {
               final narrow = constraints.maxWidth < 460;
               final nameField = AppFormField(
                 label: 'Category name',
-                child: TextField(
+                child: ShadInput(
                   key: const Key('dash_add_category_name'),
                   controller: _newNameController,
-                  hintText: 'e.g., Gold 22K',
+                  placeholder: const Text('e.g., Gold 22K'),
                 ),
               );
               final rateField = MoneyInputField(
@@ -476,7 +479,7 @@ class _RateManagementCardState extends ConsumerState<_RateManagementCard> {
                   });
                 },
               );
-              final addButton = PrimaryButton(
+              final addButton = ShadButton(
                 key: const Key('dash_add_category_btn'),
                 onPressed: _handleAddCategory,
                 leading: const Icon(AppIcons.add, size: 16),
@@ -518,7 +521,7 @@ class _RateManagementCardState extends ConsumerState<_RateManagementCard> {
             Text(
               _addCategoryError!,
               key: const Key('dash_add_category_error'),
-              style: theme.typography.small.copyWith(
+              style: theme.textTheme.small.copyWith(
                 color: AppTokens.semanticRed,
                 fontWeight: FontWeight.w500,
               ),
@@ -575,7 +578,7 @@ class _RateCategoryRowState extends ConsumerState<_RateCategoryRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 460;
@@ -584,15 +587,13 @@ class _RateCategoryRowState extends ConsumerState<_RateCategoryRow> {
           children: [
             Text(
               widget.rate.itemCategory,
-              style: theme.typography.small.copyWith(
+              style: theme.textTheme.small.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
             Text(
               formatDate(widget.rate.effectiveDate),
-              style: theme.typography.xSmall.copyWith(
-                color: theme.colorScheme.mutedForeground,
-              ),
+              style: theme.textTheme.muted,
             ),
           ],
         );
@@ -610,7 +611,7 @@ class _RateCategoryRowState extends ConsumerState<_RateCategoryRow> {
           },
         );
 
-        final button = OutlineButton(
+        final button = ShadButton.outline(
           key: Key('dash_rate_update_${widget.rate.itemCategory}'),
           onPressed: _onUpdatePressed,
           child: const Text('Update'),
@@ -656,7 +657,7 @@ class _CollectionAlertSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final safe = data.atRiskCount == 0;
 
     return Column(
@@ -697,7 +698,7 @@ class _CollectionAlertSection extends StatelessWidget {
                           data.totalAtRiskExposure,
                         ),
                   key: const Key('dashboard_risk_summary'),
-                  style: theme.typography.base.copyWith(
+                  style: theme.textTheme.p.copyWith(
                     fontWeight: FontWeight.w600,
                     color:
                         safe ? AppTokens.semanticGreen : AppTokens.semanticRed,
@@ -739,87 +740,117 @@ class _AlertRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final name = borrower?.name ?? AppText.emptyValueDash;
     final custId = borrower?.displayId ?? AppText.emptyValueDash;
 
-    return Card(
-      filled: true,
-      fillColor: AppTokens.semanticRedContainer,
-      borderColor: AppTokens.semanticRed.withValues(alpha: 0.4),
+    return ShadCard(
+      backgroundColor: AppTokens.semanticRedContainer,
+      border: ShadBorder.all(
+        color: AppTokens.semanticRed.withValues(alpha: 0.4),
+        width: 1,
+      ),
       padding: EdgeInsets.zero,
-      child: Clickable(
-        onPressed: onTap,
-        mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-        child: Padding(
-          padding: const EdgeInsets.all(AppTokens.space16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header: Borrower name, CUST ID, transactionId
-              Wrap(
-                spacing: AppTokens.space8,
-                runSpacing: AppTokens.space4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    name,
-                    style: theme.typography.base.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(custId, style: theme.typography.small),
-                  Text(risk.record.transactionId, style: theme.typography.small),
-                ],
-              ),
-              const Gap(AppTokens.space8),
-
-              if (!risk.hasCollateral) ...[
-                const SecondaryBadge(
-                  child: Text(AppText.noCollateralChip),
-                ),
-              ] else ...[
-                // Collateral today -> Due today (or yellow missing rate chip(s))
-                if (risk.currentCollateralValue == null &&
-                    risk.missingRateCategories.isNotEmpty) ...[
-                  Wrap(
-                    spacing: AppTokens.space8,
-                    runSpacing: AppTokens.space4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      for (final cat in risk.missingRateCategories)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppTokens.space8,
-                            vertical: AppTokens.space4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTokens.semanticYellowContainer,
-                            borderRadius:
-                                BorderRadius.circular(AppTokens.radius8),
-                            border: Border.all(color: AppTokens.semanticYellow),
-                          ),
-                          child: Text(
-                            AppText.formatRateMissingChip(cat),
-                            style: theme.typography.xSmall.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: theme.colorScheme.foreground,
-                            ),
-                          ),
-                        ),
-                      Text(
-                        'Due today: ${formatCurrency(risk.totalDue)}',
-                        style: theme.typography.small,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppTokens.radius12),
+          child: Padding(
+            padding: const EdgeInsets.all(AppTokens.space16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header: Borrower name, CUST ID, transactionId
+                Wrap(
+                  spacing: AppTokens.space8,
+                  runSpacing: AppTokens.space4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      name,
+                      style: theme.textTheme.p.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
-                    ],
+                    ),
+                    Text(custId, style: theme.textTheme.small),
+                    Text(risk.record.transactionId, style: theme.textTheme.small),
+                  ],
+                ),
+                const Gap(AppTokens.space8),
+
+                if (!risk.hasCollateral) ...[
+                  const ShadBadge.secondary(
+                    child: Text(AppText.noCollateralChip),
                   ),
                 ] else ...[
+                  // Collateral today -> Due today (or yellow missing rate chip(s))
+                  if (risk.currentCollateralValue == null &&
+                      risk.missingRateCategories.isNotEmpty) ...[
+                    Wrap(
+                      spacing: AppTokens.space8,
+                      runSpacing: AppTokens.space4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        for (final cat in risk.missingRateCategories)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppTokens.space8,
+                              vertical: AppTokens.space4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTokens.semanticYellowContainer,
+                              borderRadius:
+                                  BorderRadius.circular(AppTokens.radius8),
+                              border:
+                                  Border.all(color: AppTokens.semanticYellow),
+                            ),
+                            child: Text(
+                              AppText.formatRateMissingChip(cat),
+                              style: theme.textTheme.muted.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.foreground,
+                              ),
+                            ),
+                          ),
+                        Text(
+                          'Due today: ${formatCurrency(risk.totalDue)}',
+                          style: theme.textTheme.small,
+                        ),
+                      ],
+                    ),
+                  ] else ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          risk.collateralDrop
+                              ? AppIcons.warning
+                              : AppIcons.check,
+                          color: risk.collateralDrop
+                              ? AppTokens.semanticRed
+                              : AppTokens.semanticGreen,
+                          size: AppTokens.iconSizeSmall,
+                        ),
+                        const Gap(AppTokens.space8),
+                        Expanded(
+                          child: Text(
+                            'Collateral today ${formatCurrency(risk.currentCollateralValue ?? Money.zero)} → Due today ${formatCurrency(risk.totalDue)}',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const Gap(AppTokens.space4),
+
+                  // Due in 2 months -> Item value at lending
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
-                        risk.collateralDrop ? AppIcons.warning : AppIcons.check,
-                        color: risk.collateralDrop
+                        risk.overshoot ? AppIcons.warning : AppIcons.check,
+                        color: risk.overshoot
                             ? AppTokens.semanticRed
                             : AppTokens.semanticGreen,
                         size: AppTokens.iconSizeSmall,
@@ -827,45 +858,24 @@ class _AlertRecordCard extends StatelessWidget {
                       const Gap(AppTokens.space8),
                       Expanded(
                         child: Text(
-                          'Collateral today ${formatCurrency(risk.currentCollateralValue ?? Money.zero)} → Due today ${formatCurrency(risk.totalDue)}',
+                          'Due in 2 months ${formatCurrency(risk.projectedOutstanding)} → Item value at lending ${formatCurrency(risk.itemValueAtLending)}',
                         ),
                       ),
                     ],
                   ),
                 ],
-                const Gap(AppTokens.space4),
+                const Gap(AppTokens.space12),
 
-                // Due in 2 months -> Item value at lending
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      risk.overshoot ? AppIcons.warning : AppIcons.check,
-                      color: risk.overshoot
-                          ? AppTokens.semanticRed
-                          : AppTokens.semanticGreen,
-                      size: AppTokens.iconSizeSmall,
-                    ),
-                    const Gap(AppTokens.space8),
-                    Expanded(
-                      child: Text(
-                        'Due in 2 months ${formatCurrency(risk.projectedOutstanding)} → Item value at lending ${formatCurrency(risk.itemValueAtLending)}',
-                      ),
-                    ),
-                  ],
+                // R67-5: Bold red action line on every alert card
+                Text(
+                  AppText.contactBorrowerNow,
+                  style: theme.textTheme.small.copyWith(
+                    color: AppTokens.semanticRed,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
-              const Gap(AppTokens.space12),
-
-              // R67-5: Bold red action line on every alert card
-              Text(
-                AppText.contactBorrowerNow,
-                style: theme.typography.small.copyWith(
-                  color: AppTokens.semanticRed,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -880,7 +890,7 @@ class _SummaryCardsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final isNeg = stats.netInterest.isNegative;
     final isPos = stats.netInterest > Money.zero;
     final netColor = isNeg
@@ -890,155 +900,160 @@ class _SummaryCardsGrid extends StatelessWidget {
     return ResponsiveCardGrid(
       children: [
         // (2) Borrowers card (money lent)
-        Card(
+        AppCard(
           key: const Key('dashboard_borrowers_card'),
-          filled: true,
-          fillColor: theme.colorScheme.card,
-          borderColor: theme.colorScheme.border,
+          backgroundColor: theme.colorScheme.card,
           padding: EdgeInsets.zero,
-          child: Clickable(
-            onPressed: () => context.go(AppRoute.borrowers.path),
-            mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-            child: Padding(
-              padding: const EdgeInsets.all(AppTokens.space16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const AppIconBadge(icon: AppIcons.borrowers),
-                      const Gap(AppTokens.space12),
-                      Expanded(
-                        child: Text(
-                          '${AppText.dashboardBorrowersTitle} (${AppText.dashboardBorrowersSubtitle})',
-                          style: theme.typography.base.copyWith(
-                            fontWeight: FontWeight.w600,
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(AppTokens.radius12),
+            child: InkWell(
+              onTap: () => context.go(AppRoute.borrowers.path),
+              borderRadius: BorderRadius.circular(AppTokens.radius12),
+              child: Padding(
+                padding: const EdgeInsets.all(AppTokens.space16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const AppIconBadge(icon: AppIcons.borrowers),
+                        const Gap(AppTokens.space12),
+                        Expanded(
+                          child: Text(
+                            '${AppText.dashboardBorrowersTitle} (${AppText.dashboardBorrowersSubtitle})',
+                            style: theme.textTheme.p.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
+                        const Icon(AppIcons.arrowForward, size: 18),
+                      ],
+                    ),
+                    const Gap(AppTokens.space12),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: theme.colorScheme.border,
+                    ),
+                    const Gap(AppTokens.space12),
+                    Text('Active records: ${stats.activeBorrowerCount}'),
+                    const Gap(AppTokens.space4),
+                    Text(
+                      'Principal lent: ${formatCurrency(stats.totalPrincipalLent)}',
+                    ),
+                    Text(
+                      'Interest accrued: ${formatCurrency(stats.totalInterestAccruedBorrowers)}',
+                    ),
+                    const Gap(AppTokens.space12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppTokens.space12,
+                        vertical: AppTokens.space8,
                       ),
-                      const Icon(AppIcons.arrowForward, size: 18),
-                    ],
-                  ),
-                  const Gap(AppTokens.space12),
-                  Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: theme.colorScheme.border,
-                  ),
-                  const Gap(AppTokens.space12),
-                  Text('Active records: ${stats.activeBorrowerCount}'),
-                  const Gap(AppTokens.space4),
-                  Text(
-                    'Principal lent: ${formatCurrency(stats.totalPrincipalLent)}',
-                  ),
-                  Text(
-                    'Interest accrued: ${formatCurrency(stats.totalInterestAccruedBorrowers)}',
-                  ),
-                  const Gap(AppTokens.space12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space12,
-                      vertical: AppTokens.space8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.muted,
-                      borderRadius: BorderRadius.circular(AppTokens.radius8),
-                    ),
-                    child: Text(
-                      'Total due: ${formatCurrency(stats.totalDueBorrowers)}',
-                      style: theme.typography.small.copyWith(
-                        fontWeight: FontWeight.w600,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.muted,
+                        borderRadius: BorderRadius.circular(AppTokens.radius8),
+                      ),
+                      child: Text(
+                        'Total due: ${formatCurrency(stats.totalDueBorrowers)}',
+                        style: theme.textTheme.small.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
 
         // (3) Lenders card (money borrowed)
-        Card(
+        AppCard(
           key: const Key('dashboard_lenders_card'),
-          filled: true,
-          fillColor: theme.colorScheme.card,
-          borderColor: theme.colorScheme.border,
+          backgroundColor: theme.colorScheme.card,
           padding: EdgeInsets.zero,
-          child: Clickable(
-            onPressed: () => context.go(AppRoute.borrowersLendersSegment.path),
-            mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-            child: Padding(
-              padding: const EdgeInsets.all(AppTokens.space16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const AppIconBadge(
-                        icon: AppIcons.lenders,
-                        backgroundColor: AppTokens.accentGoldLight,
-                        foregroundColor: AppTokens.accentGold,
-                      ),
-                      const Gap(AppTokens.space12),
-                      Expanded(
-                        child: Text(
-                          '${AppText.dashboardLendersTitle} (${AppText.dashboardLendersSubtitle})',
-                          style: theme.typography.base.copyWith(
-                            fontWeight: FontWeight.w600,
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(AppTokens.radius12),
+            child: InkWell(
+              onTap: () => context.go(AppRoute.borrowersLendersSegment.path),
+              borderRadius: BorderRadius.circular(AppTokens.radius12),
+              child: Padding(
+                padding: const EdgeInsets.all(AppTokens.space16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const AppIconBadge(
+                          icon: AppIcons.lenders,
+                          backgroundColor: AppTokens.accentGoldLight,
+                          foregroundColor: AppTokens.accentGold,
+                        ),
+                        const Gap(AppTokens.space12),
+                        Expanded(
+                          child: Text(
+                            '${AppText.dashboardLendersTitle} (${AppText.dashboardLendersSubtitle})',
+                            style: theme.textTheme.p.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
+                        const Icon(AppIcons.arrowForward, size: 18),
+                      ],
+                    ),
+                    const Gap(AppTokens.space12),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: theme.colorScheme.border,
+                    ),
+                    const Gap(AppTokens.space12),
+                    Text('Active records: ${stats.activeLenderCount}'),
+                    const Gap(AppTokens.space4),
+                    Text(
+                      'Principal borrowed: ${formatCurrency(stats.totalPrincipalBorrowed)}',
+                    ),
+                    Text(
+                      'Interest payable: ${formatCurrency(stats.totalInterestPayableLenders)}',
+                    ),
+                    const Gap(AppTokens.space12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppTokens.space12,
+                        vertical: AppTokens.space8,
                       ),
-                      const Icon(AppIcons.arrowForward, size: 18),
-                    ],
-                  ),
-                  const Gap(AppTokens.space12),
-                  Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: theme.colorScheme.border,
-                  ),
-                  const Gap(AppTokens.space12),
-                  Text('Active records: ${stats.activeLenderCount}'),
-                  const Gap(AppTokens.space4),
-                  Text(
-                    'Principal borrowed: ${formatCurrency(stats.totalPrincipalBorrowed)}',
-                  ),
-                  Text(
-                    'Interest payable: ${formatCurrency(stats.totalInterestPayableLenders)}',
-                  ),
-                  const Gap(AppTokens.space12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space12,
-                      vertical: AppTokens.space8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.muted,
-                      borderRadius: BorderRadius.circular(AppTokens.radius8),
-                    ),
-                    child: Text(
-                      'Total due to lenders: ${formatCurrency(stats.totalDueLenders)}',
-                      style: theme.typography.small.copyWith(
-                        fontWeight: FontWeight.w600,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.muted,
+                        borderRadius: BorderRadius.circular(AppTokens.radius8),
+                      ),
+                      child: Text(
+                        'Total due to lenders: ${formatCurrency(stats.totalDueLenders)}',
+                        style: theme.textTheme.small.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
 
         // (4) Net interest (accrued) card
-        Card(
+        AppCard(
           key: const Key('dashboard_net_interest_card'),
-          filled: true,
-          fillColor: theme.colorScheme.card,
-          borderColor: theme.colorScheme.border,
+          backgroundColor: theme.colorScheme.card,
           padding: const EdgeInsets.all(AppTokens.space16),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
@@ -1056,7 +1071,7 @@ class _SummaryCardsGrid extends StatelessWidget {
                   Expanded(
                     child: Text(
                       AppText.dashboardNetInterestLabel,
-                      style: theme.typography.base.copyWith(
+                      style: theme.textTheme.p.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1067,7 +1082,7 @@ class _SummaryCardsGrid extends StatelessWidget {
               Text(
                 formatCurrency(stats.netInterest),
                 key: const Key('dashboard_net_interest_value'),
-                style: theme.typography.x2Large.copyWith(
+                style: theme.textTheme.h3.copyWith(
                   fontWeight: FontWeight.bold,
                   color: netColor,
                 ),

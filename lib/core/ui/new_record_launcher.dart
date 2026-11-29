@@ -1,4 +1,5 @@
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../domain/record_type.dart';
 import '../navigation/entry_callbacks.dart';
@@ -14,7 +15,7 @@ Future<void> showNewRecordTypeMenuAndSheet(
   final chosen = await showAdaptiveModal<RecordType>(
     context: context,
     builder: (modalContext) {
-      final theme = Theme.of(modalContext);
+      final theme = ShadTheme.of(modalContext);
       return SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppTokens.space16),
@@ -24,7 +25,7 @@ Future<void> showNewRecordTypeMenuAndSheet(
             children: [
               Text(
                 AppText.actionNewRecord,
-                style: theme.typography.large.copyWith(
+                style: theme.textTheme.large.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -82,7 +83,7 @@ Future<void> showNewRecordFixedTypeSheet(
   return showAdaptiveModal<void>(
     context: context,
     builder: (modalContext) {
-      final theme = Theme.of(modalContext);
+      final theme = ShadTheme.of(modalContext);
       return SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppTokens.space24),
@@ -95,12 +96,12 @@ Future<void> showNewRecordFixedTypeSheet(
                   Expanded(
                     child: Text(
                       'New Record — ${labels.typeLabel}',
-                      style: theme.typography.large.copyWith(
+                      style: theme.textTheme.large.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-                  IconButton.ghost(
+                  ShadIconButton.ghost(
                     onPressed: () => closeAppModal<void>(modalContext),
                     icon: const Icon(AppIcons.close),
                   ),
@@ -109,25 +110,31 @@ Future<void> showNewRecordFixedTypeSheet(
               const Gap(AppTokens.space12),
               Align(
                 alignment: Alignment.centerLeft,
-                child: SecondaryBadge(
-                  leading: Icon(
-                    fixedType == RecordType.borrower
-                        ? AppIcons.borrowers
-                        : AppIcons.lenders,
-                    size: AppTokens.iconSizeSmall,
+                child: ShadBadge.secondary(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        fixedType == RecordType.borrower
+                            ? AppIcons.borrowers
+                            : AppIcons.lenders,
+                        size: 14,
+                      ),
+                      const Gap(6),
+                      Flexible(child: Text(labels.typeLabel)),
+                    ],
                   ),
-                  child: Text(labels.typeLabel),
                 ),
               ),
               const Gap(AppTokens.space16),
               Text(
                 '${labels.dateLabel} · ${labels.amountLabel}',
-                style: theme.typography.base,
+                style: theme.textTheme.p,
               ),
               const Gap(AppTokens.space24),
               Align(
                 alignment: Alignment.centerRight,
-                child: GhostButton(
+                child: ShadButton.ghost(
                   onPressed: () => closeAppModal<void>(modalContext),
                   child: const Text(AppText.actionCancel),
                 ),

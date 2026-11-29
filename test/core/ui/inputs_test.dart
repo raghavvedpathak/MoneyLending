@@ -1,4 +1,5 @@
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/clock/clock.dart';
 import 'package:money_lending/core/domain/date_only.dart';
@@ -14,10 +15,11 @@ void main() {
       Money? receivedMoney;
 
       await tester.pumpWidget(
-        ShadcnApp(
+        ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           home: Scaffold(
-            child: MoneyInputField(
+            body: MoneyInputField(
               label: 'Amount',
               onChanged: (money) => receivedMoney = money,
             ),
@@ -25,7 +27,7 @@ void main() {
         ),
       );
 
-      final finder = find.byType(TextField);
+      final finder = find.byType(ShadInput);
       expect(finder, findsOneWidget);
 
       // Enter valid 2 decimal input
@@ -62,24 +64,25 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadcnApp(
+        ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           home: Scaffold(
-            child: Column(
+            body: Column(
               children: [
                 DateInputField(
                   focusNode: focusNode,
                   label: 'Date',
                   onChanged: (date) => receivedDate = date,
                 ),
-                TextField(focusNode: otherFocusNode),
+                ShadInput(focusNode: otherFocusNode),
               ],
             ),
           ),
         ),
       );
 
-      final dateField = find.byType(TextField).first;
+      final dateField = find.byType(ShadInput).first;
       focusNode.requestFocus();
       await tester.pump();
       await tester.enterText(dateField, '20092026');
@@ -101,17 +104,18 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadcnApp(
+        ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           home: Scaffold(
-            child: Column(
+            body: Column(
               children: [
                 DateInputField(
                   focusNode: focusNode,
                   label: 'Date',
                   onChanged: (date) => receivedDate = date,
                 ),
-                TextField(focusNode: otherFocusNode),
+                ShadInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -120,7 +124,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(TextField).first, '8/5/26');
+      await tester.enterText(find.byType(ShadInput).first, '8/5/26');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -138,17 +142,18 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadcnApp(
+        ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           home: Scaffold(
-            child: Column(
+            body: Column(
               children: [
                 DateInputField(
                   focusNode: focusNode,
                   label: 'Date',
                   onChanged: (date) => receivedDate = date,
                 ),
-                TextField(focusNode: otherFocusNode),
+                ShadInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -157,7 +162,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(TextField).first, '8-5-26');
+      await tester.enterText(find.byType(ShadInput).first, '8-5-26');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -174,13 +179,14 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadcnApp(
+        ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           home: Scaffold(
-            child: Column(
+            body: Column(
               children: [
                 DateInputField(focusNode: focusNode, label: 'Date'),
-                TextField(focusNode: otherFocusNode),
+                ShadInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -189,7 +195,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(TextField).first, '8/5-26');
+      await tester.enterText(find.byType(ShadInput).first, '8/5-26');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -205,13 +211,14 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadcnApp(
+        ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           home: Scaffold(
-            child: Column(
+            body: Column(
               children: [
                 DateInputField(focusNode: focusNode, label: 'Date'),
-                TextField(focusNode: otherFocusNode),
+                ShadInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -220,7 +227,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(TextField).first, '31/02/2026');
+      await tester.enterText(find.byType(ShadInput).first, '31/02/2026');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -228,7 +235,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(TextField).first, '15/13/2026');
+      await tester.enterText(find.byType(ShadInput).first, '15/13/2026');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -243,10 +250,11 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadcnApp(
+        ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           home: Scaffold(
-            child: Column(
+            body: Column(
               children: [
                 DateInputField(
                   focusNode: focusNode,
@@ -254,7 +262,7 @@ void main() {
                   minDate: const DateOnly(2026, 1, 1),
                   maxDate: const DateOnly(2026, 12, 31),
                 ),
-                TextField(focusNode: otherFocusNode),
+                ShadInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -263,7 +271,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(TextField).first, '01/01/2025');
+      await tester.enterText(find.byType(ShadInput).first, '01/01/2025');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -279,10 +287,11 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadcnApp(
+        ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           home: Scaffold(
-            child: Column(
+            body: Column(
               children: [
                 DateInputField(
                   focusNode: focusNode,
@@ -290,7 +299,7 @@ void main() {
                   maxDate: const DateOnly(2026, 9, 20),
                   todayForFutureCheck: const DateOnly(2026, 9, 20),
                 ),
-                TextField(focusNode: otherFocusNode),
+                ShadInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -299,7 +308,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(TextField).first, '21/09/2026');
+      await tester.enterText(find.byType(ShadInput).first, '21/09/2026');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -316,10 +325,11 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadcnApp(
+        ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           home: Scaffold(
-            child: Column(
+            body: Column(
               children: [
                 DateInputField(
                   focusNode: focusNode,
@@ -327,7 +337,7 @@ void main() {
                   label: 'Date',
                   onChanged: (d) => receivedDate = d,
                 ),
-                TextField(focusNode: otherFocusNode),
+                ShadInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -336,7 +346,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(TextField).first, '');
+      await tester.enterText(find.byType(ShadInput).first, '');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -352,10 +362,11 @@ void main() {
 
       DateOnly? received;
       await tester.pumpWidget(
-        ShadcnApp(
+        ShadApp(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           home: Scaffold(
-            child: Column(
+            body: Column(
               children: [
                 DateInputField(
                   value: const DateOnly(2026, 9, 20),
@@ -377,9 +388,9 @@ void main() {
       );
 
       expect(find.text(AppText.dateLockedHint), findsOneWidget);
-      final buttons = find.byType(IconButton);
-      expect(tester.widget<IconButton>(buttons.first).onPressed, isNull);
-      expect(tester.widget<IconButton>(buttons.last).onPressed, isNotNull);
+      final buttons = find.byType(ShadIconButton);
+      expect(tester.widget<ShadIconButton>(buttons.first).onPressed, isNull);
+      expect(tester.widget<ShadIconButton>(buttons.last).onPressed, isNotNull);
 
       await tester.tap(buttons.last);
       await tester.pumpAndSettle();

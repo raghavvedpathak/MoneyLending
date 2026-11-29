@@ -1,5 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../domain/app_settings.dart';
 import '../domain/date_only.dart';
@@ -39,12 +40,16 @@ Future<void> runGuardedPdfExport({
     useRootNavigator: true,
     builder: (_) => const PopScope(
       canPop: false,
-      child: AlertDialog(
+      child: ShadDialog.alert(
         key: Key('pdf_export_progress_dialog'),
-        content: Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(),
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
             Gap(AppTokens.space16),
             Flexible(child: Text(AppText.pdfGeneratingLabel)),
           ],
@@ -61,7 +66,7 @@ Future<void> runGuardedPdfExport({
     caughtError = e;
   } finally {
     if (!progressOverlay.isCompleted) {
-      await progressOverlay.close(true);
+      await progressOverlay.close();
     }
     if (context.mounted) {
       setExporting(false);
@@ -84,17 +89,17 @@ Future<void> runGuardedPdfExport({
     final path = savedPath;
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => ShadDialog.alert(
         key: const Key('pdf_saved_dialog'),
         title: const Text(AppText.pdfSavedTitle),
-        content: Text(AppText.formatPdfSavedMessage(path)),
+        description: Text(AppText.formatPdfSavedMessage(path)),
         actions: [
-          GhostButton(
+          ShadButton.ghost(
             key: const Key('pdf_saved_close_btn'),
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text(AppText.pdfCloseAction),
           ),
-          PrimaryButton(
+          ShadButton(
             key: const Key('pdf_saved_open_btn'),
             leading: const Icon(AppIcons.openInNew, size: AppTokens.iconSizeSmall),
             onPressed: () async {

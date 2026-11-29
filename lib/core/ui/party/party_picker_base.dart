@@ -1,4 +1,5 @@
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../domain/enums.dart';
 import '../../domain/party_option.dart';
@@ -105,7 +106,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
   Widget build(BuildContext context) {
     final selected = _findSelected();
     final filtered = _filteredOptions();
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
 
     return Column(
@@ -119,120 +120,122 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
           children: [
             Text(
               widget.label,
-              style: theme.typography.small.copyWith(
+              style: theme.textTheme.small.copyWith(
                 fontWeight: FontWeight.w500,
               ),
             ),
             if (widget.onCreateNew != null)
-              OutlineButton(
+              ShadButton.outline(
                 key: widget.newButtonKey ?? const Key('party_picker_new_btn'),
-                size: ButtonSize.small,
+                size: ShadButtonSize.sm,
                 onPressed: widget.onCreateNew,
-                child: Text(widget.newActionLabel),
+                child: Flexible(
+                  child: Text(
+                    widget.newActionLabel,
+                    softWrap: true,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               ),
           ],
         ),
         const Gap(AppTokens.space8),
         AppFormField(
           errorText: widget.errorText,
-          child: Clickable(
-            key: widget.selectorKey ?? const Key('party_picker_selector'),
-            mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-            onPressed: () => setState(() => _isExpanded = !_isExpanded),
-            decoration: WidgetStatePropertyAll(
-              BoxDecoration(
-                color: theme.colorScheme.card,
-                borderRadius: BorderRadius.circular(AppTokens.radius12),
-                border: Border.all(
-                  color: hasError
-                      ? AppTokens.semanticRed
-                      : theme.colorScheme.input,
-                ),
+          child: Material(
+            color: theme.colorScheme.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTokens.radius12),
+              side: BorderSide(
+                color: hasError
+                    ? AppTokens.semanticRed
+                    : theme.colorScheme.input,
               ),
             ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTokens.space12,
-                vertical: AppTokens.space12,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: selected != null
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                selected.name,
-                                style: theme.typography.base.copyWith(
-                                  fontWeight: FontWeight.w600,
+            child: InkWell(
+              key: widget.selectorKey ?? const Key('party_picker_selector'),
+              borderRadius: BorderRadius.circular(AppTokens.radius12),
+              onTap: () => setState(() => _isExpanded = !_isExpanded),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space12,
+                  vertical: AppTokens.space12,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: selected != null
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  selected.name,
+                                  style: theme.textTheme.p.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                _subtitleLine(selected),
-                                style: theme.typography.xSmall.copyWith(
-                                  color: theme.colorScheme.mutedForeground,
+                                Text(
+                                  _subtitleLine(selected),
+                                  style: theme.textTheme.muted,
                                 ),
+                              ],
+                            )
+                          : Text(
+                              widget.searchHint,
+                              style: theme.textTheme.small.copyWith(
+                                color: theme.colorScheme.mutedForeground,
                               ),
-                            ],
-                          )
-                        : Text(
-                            widget.searchHint,
-                            style: theme.typography.small.copyWith(
-                              color: theme.colorScheme.mutedForeground,
                             ),
-                          ),
-                  ),
-                  const Gap(AppTokens.space8),
-                  Text(
-                    _isExpanded
-                        ? 'Hide'
-                        : (selected != null ? 'Change' : 'Browse'),
-                    style: theme.typography.small.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
                     ),
-                  ),
-                ],
+                    const Gap(AppTokens.space8),
+                    Text(
+                      _isExpanded
+                          ? 'Hide'
+                          : (selected != null ? 'Change' : 'Browse'),
+                      style: theme.textTheme.small.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
         if (_isExpanded) ...[
           const Gap(AppTokens.space8),
-          Card(
-            filled: true,
-            fillColor: theme.colorScheme.card,
-            borderColor: theme.colorScheme.border,
+          ShadCard(
+            backgroundColor: theme.colorScheme.card,
             padding: const EdgeInsets.all(AppTokens.space8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
+                ShadInput(
                   key: widget.searchFieldKey ??
                       const Key('party_picker_search'),
                   controller: _searchController,
-                  hintText: widget.searchHint,
-                  skipInputFeatureFocusTraversal: true,
-                  features: [
-                    const InputFeature.leading(
-                      Icon(AppIcons.search, size: AppTokens.iconSizeSmall),
-                      skipFocusTraversal: true,
-                    ),
-                    if (widget.searchQuery.isNotEmpty)
-                      InputFeature.trailing(
-                        IconButton.ghost(
-                          density: ButtonDensity.iconDense,
-                          icon: const Icon(AppIcons.close, size: 16),
-                          onPressed: () {
-                            _searchController.clear();
-                            widget.onSearchChanged('');
-                          },
-                        ),
-                      ),
-                  ],
+                  placeholder: Text(widget.searchHint),
+                  leading: const Icon(
+                    AppIcons.search,
+                    size: AppTokens.iconSizeSmall,
+                  ),
+                  trailing: widget.searchQuery.isNotEmpty
+                      ? ExcludeFocus(
+                          child: ShadIconButton.ghost(
+                            width: 28,
+                            height: 28,
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(AppIcons.close, size: 16),
+                            onPressed: () {
+                              _searchController.clear();
+                              widget.onSearchChanged('');
+                            },
+                          ),
+                        )
+                      : null,
                   onChanged: (v) {
                     if (_syncingSearchController) return;
                     widget.onSearchChanged(v);
@@ -245,9 +248,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                     child: Text(
                       widget.emptyText,
                       textAlign: TextAlign.center,
-                      style: theme.typography.small.copyWith(
-                        color: theme.colorScheme.mutedForeground,
-                      ),
+                      style: theme.textTheme.muted,
                     ),
                   )
                 else

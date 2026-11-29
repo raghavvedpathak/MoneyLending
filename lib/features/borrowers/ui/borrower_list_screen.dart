@@ -1,5 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/party.dart';
@@ -38,7 +39,7 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
   Widget build(BuildContext context) {
     final borrowersAsync = ref.watch(borrowersProvider);
     final photoStore = ref.watch(photoStoreProvider);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     return Column(
       children: [
@@ -52,33 +53,35 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
           child: Row(
             children: [
               Expanded(
-                child: TextField(
+                child: ShadInput(
                   key: const Key('borrower_search_field'),
                   controller: _searchController,
-                  hintText: 'Search borrowers or CUST ID',
-                  features: [
-                    const InputFeature.leading(
-                      Icon(AppIcons.search, size: AppTokens.iconSizeSmall),
-                    ),
-                    if (_searchQuery.isNotEmpty)
-                      InputFeature.trailing(
-                        IconButton.ghost(
-                          density: ButtonDensity.iconDense,
-                          icon: const Icon(AppIcons.close, size: 16),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        ),
-                      ),
-                  ],
+                  placeholder: const Text('Search borrowers or CUST ID'),
+                  leading: const Icon(
+                    AppIcons.search,
+                    size: AppTokens.iconSizeSmall,
+                  ),
+                  trailing: _searchQuery.isNotEmpty
+                      ? ExcludeFocus(
+                          child: ShadIconButton.ghost(
+                            width: 28,
+                            height: 28,
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(AppIcons.close, size: 16),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
+                        )
+                      : null,
                   onChanged: (value) => setState(() => _searchQuery = value),
                 ),
               ),
               const Gap(AppTokens.space8),
-              PrimaryButton(
+              ShadButton(
                 key: const Key('borrowers_new_btn'),
-                size: ButtonSize.small,
+                size: ShadButtonSize.sm,
                 leading: const Icon(AppIcons.add, size: 16),
                 onPressed: () => AddEditBorrowerDialog.show(context),
                 child: const Text('New'),
@@ -132,11 +135,9 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                           ? b.displayId
                           : '${b.displayId} · ${b.phone}',
                     ),
-                    trailing: Tooltip(
-                      tooltip: const TooltipContainer(
-                        child: Text('Edit Borrower'),
-                      ).call,
-                      child: IconButton.ghost(
+                    trailing: ShadTooltip(
+                      builder: (_) => const Text('Edit Borrower'),
+                      child: ShadIconButton.ghost(
                         key: ValueKey('borrower_edit_${b.id}'),
                         icon: const Icon(AppIcons.edit, size: 18),
                         onPressed: () =>

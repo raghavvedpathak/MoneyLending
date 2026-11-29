@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/caps.dart';
@@ -151,16 +152,16 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
     if (recordState.paymentCount > 0 && !photo.isNewlyCreated) {
       final confirmed = await showAppDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => ShadDialog.alert(
           title: const Text(AppText.dialogRemovePaidItemPhotoTitle),
-          content: const Text(AppText.dialogRemovePaidItemPhotoMessage),
+          description: const Text(AppText.dialogRemovePaidItemPhotoMessage),
           actions: [
-            GhostButton(
+            ShadButton.ghost(
               key: const Key('confirm_remove_photo_cancel_btn'),
               onPressed: () => closeAppModal<bool>(dialogContext, false),
               child: const Text(AppText.actionCancel),
             ),
-            DestructiveButton(
+            ShadButton.destructive(
               key: const Key('confirm_remove_photo_proceed_btn'),
               onPressed: () => closeAppModal<bool>(dialogContext, true),
               child: const Text('Remove'),
@@ -181,7 +182,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
     final sub = recordState.subForm;
     final photoStore = ref.watch(photoStoreProvider);
     final photoPicker = ref.watch(photoPickerServiceProvider);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     _syncControllersIfResetOrSwitched(sub);
 
@@ -208,10 +209,8 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
           const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
               notifier.commitSubFormItem(),
         },
-        child: Card(
-          filled: true,
-          fillColor: theme.colorScheme.card,
-          borderColor: theme.colorScheme.border,
+        child: ShadCard(
+          backgroundColor: theme.colorScheme.card,
           padding: const EdgeInsets.all(AppTokens.space16),
           child: FocusTraversalGroup(
             policy: OrderedTraversalPolicy(),
@@ -222,7 +221,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                   isEditingItem
                       ? 'Edit Collateral Item'
                       : 'Add Collateral Item',
-                  style: theme.typography.base.copyWith(
+                  style: theme.textTheme.p.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -234,7 +233,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                   child: AppFormField(
                     label: 'Item Name *',
                     errorText: sub.nameError,
-                    child: TextField(
+                    child: ShadInput(
                       key: const Key('item_name_field'),
                       focusNode: _nameFocus,
                       controller: _nameController,
@@ -273,7 +272,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                   child: AppFormField(
                     label: 'Weight (g) *',
                     errorText: sub.weightError,
-                    child: TextField(
+                    child: ShadInput(
                       key: const Key('item_weight_field'),
                       focusNode: _weightFocus,
                       controller: _weightController,
@@ -299,7 +298,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                   child: AppFormField(
                     label: 'Purity (%) *',
                     errorText: sub.purityError,
-                    child: TextField(
+                    child: ShadInput(
                       key: const Key('item_purity_field'),
                       focusNode: _purityFocus,
                       controller: _purityController,
@@ -321,7 +320,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                 Text(
                   'Fine weight: $fineWeightLabel',
                   key: const Key('item_fine_weight_display'),
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -349,7 +348,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                   Text(
                     AppText.formatNoRateRecordedFallback(sub.fallbackAsOfDate!),
                     key: const Key('item_rate_fallback_hint'),
-                    style: theme.typography.xSmall.copyWith(
+                    style: theme.textTheme.muted.copyWith(
                       color: AppTokens.semanticYellow,
                     ),
                   ),
@@ -362,7 +361,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                   child: AppFormField(
                     label: 'Lend % *',
                     errorText: sub.lendPercentError,
-                    child: TextField(
+                    child: ShadInput(
                       key: const Key('item_lend_percent_field'),
                       focusNode: _lendFocus,
                       controller: _lendController,
@@ -384,14 +383,14 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                 Text(
                   'Item value: $itemValueLabel',
                   key: const Key('item_value_display'),
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     fontWeight: FontWeight.w500,
                   ),
                 ),
                 Text(
                   'Lendable amount: $lendableLabel',
                   key: const Key('item_lendable_display'),
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -403,7 +402,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                   child: AppFormField(
                     label: 'Description (optional)',
                     errorText: sub.descriptionError,
-                    child: TextField(
+                    child: ShadInput(
                       key: const Key('item_description_field'),
                       controller: _descController,
                       textInputAction: TextInputAction.done,
@@ -420,7 +419,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                 // Photos strip (up to 5 photos, Step 6.2)
                 Text(
                   'Item photos (${sub.photos.length}/${PhotoCaps.maxPhotosPerCollateralItem})',
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -458,23 +457,33 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                   runSpacing: AppTokens.space8,
                   children: [
                     if (photoPicker.canTakePhoto)
-                      OutlineButton(
+                      ShadButton.outline(
                         key: const Key('item_photo_take_btn'),
-                        size: ButtonSize.small,
-                        onPressed: canAddMorePhotos
-                            ? () => _pickOrCapturePhoto(fromCamera: true)
-                            : null,
+                        size: ShadButtonSize.sm,
+                        enabled: canAddMorePhotos,
+                        onPressed: () => _pickOrCapturePhoto(fromCamera: true),
                         leading: const Icon(AppIcons.camera, size: 16),
-                        child: const Text(AppText.photoTake),
+                        child: const Flexible(
+                          child: Text(
+                            AppText.photoTake,
+                            softWrap: true,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                       ),
-                    OutlineButton(
+                    ShadButton.outline(
                       key: const Key('item_photo_choose_btn'),
-                      size: ButtonSize.small,
-                      onPressed: canAddMorePhotos
-                          ? () => _pickOrCapturePhoto(fromCamera: false)
-                          : null,
+                      size: ShadButtonSize.sm,
+                      enabled: canAddMorePhotos,
+                      onPressed: () => _pickOrCapturePhoto(fromCamera: false),
                       leading: const Icon(AppIcons.photo, size: 16),
-                      child: const Text(AppText.photoChooseFromStorage),
+                      child: const Flexible(
+                        child: Text(
+                          AppText.photoChooseFromStorage,
+                          softWrap: true,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -483,7 +492,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                   Text(
                     sub.photoError ?? AppText.errorMaxItemPhotos,
                     key: const Key('item_photo_limit_message'),
-                    style: theme.typography.xSmall.copyWith(
+                    style: theme.textTheme.muted.copyWith(
                       color: sub.photoError != null
                           ? AppTokens.semanticRed
                           : theme.colorScheme.mutedForeground,
@@ -498,17 +507,17 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                   runSpacing: AppTokens.space8,
                   children: [
                     if (!sub.isUntouched)
-                      GhostButton(
+                      ShadButton.ghost(
                         key: const Key('item_subform_clear_btn'),
-                        size: ButtonSize.small,
+                        size: ShadButtonSize.sm,
                         onPressed: notifier.clearOrCancelSubForm,
                         child: Text(
                           isEditingItem ? AppText.actionCancel : 'Clear',
                         ),
                       ),
-                    SecondaryButton(
+                    ShadButton.secondary(
                       key: const Key('item_subform_commit_btn'),
-                      size: ButtonSize.small,
+                      size: ShadButtonSize.sm,
                       onPressed: notifier.commitSubFormItem,
                       leading: const Icon(AppIcons.add, size: 16),
                       child: Text(
@@ -543,7 +552,7 @@ class _ItemPhotoThumbTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final placeholder = Container(
       width: 72,
       height: 72,
@@ -556,10 +565,10 @@ class _ItemPhotoThumbTile extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Clickable(
+          InkWell(
             key: thumbKey,
-            mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-            onPressed: onTap,
+            borderRadius: BorderRadius.circular(AppTokens.radius8),
+            onTap: onTap,
             child: LazyPhotoThumbnail(
               relativePath: photo.relativePath,
               photoStore: photoStore,
@@ -572,10 +581,11 @@ class _ItemPhotoThumbTile extends StatelessWidget {
           Positioned(
             top: -8,
             right: -8,
-            child: IconButton.destructive(
+            child: ShadIconButton.destructive(
               key: ValueKey('remove_photo_${photo.relativePath}'),
-              density: ButtonDensity.iconDense,
-              size: ButtonSize.small,
+              width: 24,
+              height: 24,
+              padding: EdgeInsets.zero,
               onPressed: onRemove,
               icon: const Icon(AppIcons.close, size: 14),
             ),

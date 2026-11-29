@@ -1,5 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../clock/clock.dart';
 import '../data/backup/backup_coordinator.dart';
@@ -49,7 +50,7 @@ class BackupReminderBanner extends ConsumerWidget {
       message = AppText.bannerBackupReminder;
     }
 
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final isError = hasError;
     final bgColor =
         isError ? AppTokens.semanticRedContainer : AppTokens.semanticYellowContainer;
@@ -57,11 +58,10 @@ class BackupReminderBanner extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTokens.space12),
-      child: Card(
+      child: ShadCard(
         key: const Key('backup_reminder_banner'),
-        filled: true,
-        fillColor: bgColor,
-        borderColor: fgColor,
+        backgroundColor: bgColor,
+        border: ShadBorder.all(color: fgColor, width: 1),
         padding: const EdgeInsets.all(AppTokens.space12),
         child: Row(
           children: [
@@ -70,7 +70,7 @@ class BackupReminderBanner extends ConsumerWidget {
             Expanded(
               child: Text(
                 message,
-                style: theme.typography.small.copyWith(
+                style: theme.textTheme.small.copyWith(
                   color: theme.colorScheme.foreground,
                   fontWeight: FontWeight.w500,
                 ),
@@ -78,9 +78,9 @@ class BackupReminderBanner extends ConsumerWidget {
             ),
             if (onOpenBackupSettings != null) ...[
               const Gap(AppTokens.space8),
-              OutlineButton(
+              ShadButton.outline(
                 key: const Key('backup_reminder_action_button'),
-                size: ButtonSize.small,
+                size: ShadButtonSize.sm,
                 onPressed: onOpenBackupSettings,
                 child: Text(hasFolder ? AppText.actionBackUpNow : 'Set up'),
               ),

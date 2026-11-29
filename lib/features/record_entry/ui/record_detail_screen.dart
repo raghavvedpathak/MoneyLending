@@ -1,8 +1,9 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
@@ -45,11 +46,11 @@ class RecordDetailScreen extends ConsumerWidget {
   }) {
     return showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => ShadDialog.alert(
         title: Text(title),
-        content: Text(message),
+        description: Text(message),
         actions: [
-          PrimaryButton(
+          ShadButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text('OK'),
           ),
@@ -65,16 +66,17 @@ class RecordDetailScreen extends ConsumerWidget {
   ) async {
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => ShadDialog.alert(
         title: const Text(AppText.actionReopen),
-        content: Text(AppText.formatReopenRecordDialog(record.transactionId)),
+        description:
+            Text(AppText.formatReopenRecordDialog(record.transactionId)),
         actions: [
-          GhostButton(
+          ShadButton.ghost(
             key: const Key('reopen_cancel_btn'),
             onPressed: () => closeAppModal<bool>(dialogCtx, false),
             child: const Text(AppText.actionCancel),
           ),
-          PrimaryButton(
+          ShadButton(
             key: const Key('reopen_confirm_btn'),
             onPressed: () => closeAppModal<bool>(dialogCtx, true),
             child: const Text(AppText.actionReopen),
@@ -118,21 +120,21 @@ class RecordDetailScreen extends ConsumerWidget {
       case RecordDeleteNeedsConfirmation(:final confirmation):
         final confirmed = await showAppDialog<bool>(
           context: context,
-          builder: (dialogCtx) => AlertDialog(
+          builder: (dialogCtx) => ShadDialog.alert(
             title: const Text(AppText.dialogDeleteRecordTitle),
-            content: Text(
+            description: Text(
               AppText.formatDeleteRecordConfirmation(
                 confirmation.paymentCount,
                 confirmation.linkedCount,
               ),
             ),
             actions: [
-              GhostButton(
+              ShadButton.ghost(
                 key: const Key('force_delete_record_cancel_btn'),
                 onPressed: () => closeAppModal<bool>(dialogCtx, false),
                 child: const Text(AppText.actionCancel),
               ),
-              DestructiveButton(
+              ShadButton.destructive(
                 key: const Key('force_delete_record_confirm_btn'),
                 onPressed: () => closeAppModal<bool>(dialogCtx, true),
                 child: const Text(AppText.actionDelete),
@@ -176,44 +178,39 @@ class RecordDetailScreen extends ConsumerWidget {
     DateOnly today,
   ) {
     final isActive = record.status == RecordStatus.active;
-    return Builder(
-      builder: (btnCtx) => IconButton.ghost(
-        key: const Key('record_detail_overflow_btn'),
-        icon: const Icon(AppIcons.moreVert),
-        onPressed: () {
-          showDropdown(
-            context: btnCtx,
-            builder: (_) => DropdownMenu(
-              children: [
-                if (isActive) ...[
-                  MenuButton(
-                    key: const Key('record_detail_payment_menu_item'),
-                    onPressed: (_) =>
-                        PaymentModal.show(context, record: record, today: today),
-                    child: const Text(AppText.actionAddPayment),
-                  ),
-                  MenuButton(
-                    key: const Key('record_detail_settle_menu_item'),
-                    onPressed: (_) =>
-                        SettleDialog.show(context, record: record, today: today),
-                    child: const Text(AppText.actionSettle),
-                  ),
-                ] else
-                  MenuButton(
-                    key: const Key('record_detail_reopen_menu_item'),
-                    onPressed: (_) => _handleReopen(context, ref, record),
-                    child: const Text(AppText.actionReopen),
-                  ),
-                MenuButton(
-                  key: const Key('record_detail_delete_menu_item'),
-                  onPressed: (_) => _handleDeleteRecord(context, ref, record),
-                  child: const Text(AppText.actionDelete),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+    return AppOverflowMenu(
+      buttonKey: const Key('record_detail_overflow_btn'),
+      items: [
+        if (isActive) ...[
+          AppOverflowItem(
+            key: const Key('record_detail_payment_menu_item'),
+            label: AppText.actionAddPayment,
+            icon: AppIcons.add,
+            onPressed: () =>
+                PaymentModal.show(context, record: record, today: today),
+          ),
+          AppOverflowItem(
+            key: const Key('record_detail_settle_menu_item'),
+            label: AppText.actionSettle,
+            icon: AppIcons.check,
+            onPressed: () =>
+                SettleDialog.show(context, record: record, today: today),
+          ),
+        ] else
+          AppOverflowItem(
+            key: const Key('record_detail_reopen_menu_item'),
+            label: AppText.actionReopen,
+            icon: AppIcons.history,
+            onPressed: () => _handleReopen(context, ref, record),
+          ),
+        AppOverflowItem(
+          key: const Key('record_detail_delete_menu_item'),
+          label: AppText.actionDelete,
+          icon: AppIcons.delete,
+          destructive: true,
+          onPressed: () => _handleDeleteRecord(context, ref, record),
+        ),
+      ],
     );
   }
 
@@ -229,7 +226,7 @@ class RecordDetailScreen extends ConsumerWidget {
     final photoStore = ref.watch(photoStoreProvider);
     final custodyAsync = ref.watch(recordCustodyProvider(recordId));
     final today = ref.watch(todayProvider);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     final record = recordAsync.asData?.value;
     final custody = custodyAsync.asData?.value ?? RecordCustodyInfo.empty;
@@ -315,15 +312,15 @@ class RecordDetailScreen extends ConsumerWidget {
                       Expanded(
                         child: Text(
                           '${record.transactionId} · $partyLabel',
-                          style: theme.typography.large.copyWith(
+                          style: theme.textTheme.large.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                       if (canEdit)
-                        OutlineButton(
+                        ShadButton.outline(
                           key: const Key('record_detail_edit_btn'),
-                          size: ButtonSize.small,
+                          size: ShadButtonSize.sm,
                           onPressed: () => AddEditRecordBottomSheet.show(
                             context,
                             recordId: record.id,
@@ -337,10 +334,8 @@ class RecordDetailScreen extends ConsumerWidget {
                 ),
 
               // Summary header card
-              Card(
-                filled: true,
-                fillColor: theme.colorScheme.card,
-                borderColor: theme.colorScheme.border,
+              ShadCard(
+                backgroundColor: theme.colorScheme.card,
                 padding: const EdgeInsets.all(AppTokens.space16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -352,14 +347,14 @@ class RecordDetailScreen extends ConsumerWidget {
                       children: [
                         Text(
                           record.transactionId,
-                          style: theme.typography.base.copyWith(
+                          style: theme.textTheme.p.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         if (isActive)
-                          const OutlineBadge(child: Text('Active'))
+                          const ShadBadge.outline(child: Text('Active'))
                         else
-                          const SecondaryBadge(child: Text('Settled')),
+                          const ShadBadge.secondary(child: Text('Settled')),
                         Text(partyLabel),
                       ],
                     ),
@@ -378,9 +373,7 @@ class RecordDetailScreen extends ConsumerWidget {
                     const Gap(AppTokens.space4),
                     Text(
                       'Record: ${record.id}',
-                      style: theme.typography.xSmall.copyWith(
-                        color: theme.colorScheme.mutedForeground,
-                      ),
+                      style: theme.textTheme.muted,
                     ),
                   ],
                 ),
@@ -388,11 +381,10 @@ class RecordDetailScreen extends ConsumerWidget {
 
               if (fin.overpaymentAmount > Money.zero) ...[
                 const Gap(AppTokens.space8),
-                Card(
+                ShadCard(
                   key: const Key('record_detail_refund_banner'),
-                  filled: true,
-                  fillColor: AppTokens.semanticRedContainer,
-                  borderColor: AppTokens.semanticRed,
+                  backgroundColor: AppTokens.semanticRedContainer,
+                  border: ShadBorder.all(color: AppTokens.semanticRed),
                   padding: const EdgeInsets.all(AppTokens.space12),
                   child: Row(
                     children: [
@@ -417,11 +409,10 @@ class RecordDetailScreen extends ConsumerWidget {
               ] else if (record.status.isActive &&
                   fin.totalDue == Money.zero) ...[
                 const Gap(AppTokens.space8),
-                Card(
+                ShadCard(
                   key: const Key('record_detail_fully_settled_banner'),
-                  filled: true,
-                  fillColor: AppTokens.semanticGreenContainer,
-                  borderColor: AppTokens.semanticGreen,
+                  backgroundColor: AppTokens.semanticGreenContainer,
+                  border: ShadBorder.all(color: AppTokens.semanticGreen),
                   padding: const EdgeInsets.all(AppTokens.space12),
                   child: const Text(
                     AppText.bannerFullySettled,
@@ -436,18 +427,16 @@ class RecordDetailScreen extends ConsumerWidget {
               const Gap(AppTokens.space12),
 
               // Financials Summary Block (above collateral items; R67-2, R68-1, FIX-FINANCIALS-BREAKDOWN-1)
-              Card(
+              ShadCard(
                 key: const Key('record_detail_financials_summary'),
-                filled: true,
-                fillColor: theme.colorScheme.card,
-                borderColor: theme.colorScheme.border,
+                backgroundColor: theme.colorScheme.card,
                 padding: const EdgeInsets.all(AppTokens.space16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Financials Summary',
-                      style: theme.typography.base.copyWith(
+                      style: theme.textTheme.p.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -463,7 +452,7 @@ class RecordDetailScreen extends ConsumerWidget {
                           record.interestRate,
                           monthlyInterest,
                         ),
-                        style: theme.typography.small,
+                        style: theme.textTheme.small,
                       ),
                     ),
                     _SummaryRow(
@@ -504,35 +493,53 @@ class RecordDetailScreen extends ConsumerWidget {
                 runSpacing: AppTokens.space8,
                 children: [
                   if (record.status.isActive) ...[
-                    PrimaryButton(
+                    ShadButton(
                       key: const Key('record_detail_add_payment_btn'),
-                      size: ButtonSize.small,
+                      size: ShadButtonSize.sm,
                       onPressed: () => PaymentModal.show(
                         context,
                         record: record,
                         today: today,
                       ),
                       leading: const Icon(AppIcons.add, size: 16),
-                      child: const Text(AppText.actionAddPayment),
+                      child: const Flexible(
+                        child: Text(
+                          AppText.actionAddPayment,
+                          softWrap: true,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     ),
-                    OutlineButton(
+                    ShadButton.outline(
                       key: const Key('record_detail_settle_btn'),
-                      size: ButtonSize.small,
+                      size: ShadButtonSize.sm,
                       onPressed: () => SettleDialog.show(
                         context,
                         record: record,
                         today: today,
                       ),
                       leading: const Icon(AppIcons.check, size: 16),
-                      child: const Text(AppText.actionSettle),
+                      child: const Flexible(
+                        child: Text(
+                          AppText.actionSettle,
+                          softWrap: true,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     ),
                   ] else
-                    OutlineButton(
+                    ShadButton.outline(
                       key: const Key('record_detail_reopen_btn'),
-                      size: ButtonSize.small,
+                      size: ShadButtonSize.sm,
                       onPressed: () => _handleReopen(context, ref, record),
                       leading: const Icon(AppIcons.history, size: 16),
-                      child: const Text(AppText.actionReopen),
+                      child: const Flexible(
+                        child: Text(
+                          AppText.actionReopen,
+                          softWrap: true,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -542,23 +549,21 @@ class RecordDetailScreen extends ConsumerWidget {
               if (record.items.isNotEmpty) ...[
                 Text(
                   'Collateral Items (${record.items.length})',
-                  style: theme.typography.base.copyWith(
+                  style: theme.textTheme.p.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 const Gap(AppTokens.space8),
                 for (final item in record.items) ...[
-                  Card(
-                    filled: true,
-                    fillColor: theme.colorScheme.card,
-                    borderColor: theme.colorScheme.border,
+                  ShadCard(
+                    backgroundColor: theme.colorScheme.card,
                     padding: const EdgeInsets.all(AppTokens.space12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           '${item.name} (${item.itemCategory})',
-                          style: theme.typography.small.copyWith(
+                          style: theme.textTheme.small.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -572,7 +577,7 @@ class RecordDetailScreen extends ConsumerWidget {
                         Text(
                           'Value today: ${liveItemValues[item.id] != null ? formatCurrency(liveItemValues[item.id]!) : AppText.emptyValueDash}',
                           key: ValueKey('item_live_value_${item.id}'),
-                          style: theme.typography.small.copyWith(
+                          style: theme.textTheme.small.copyWith(
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -590,9 +595,9 @@ class RecordDetailScreen extends ConsumerWidget {
                         if (custody.activeHoldingsByItemId[item.id]
                             case final holding?) ...[
                           const Gap(AppTokens.space8),
-                          Chip(
+                          ShadButton.outline(
                             key: ValueKey('out_on_pledge_${item.id}'),
-                            style: ButtonVariance.outline,
+                            size: ShadButtonSize.sm,
                             leading: const Icon(AppIcons.lock, size: 16),
                             onPressed: () {
                               final target = AppRoute.recordDetail(
@@ -604,15 +609,21 @@ class RecordDetailScreen extends ConsumerWidget {
                                 openDetail(context, target);
                               }
                             },
-                            child: const Text(AppText.chipOutOnPledge),
+                            child: Flexible(
+                              child: Text(
+                                AppText.chipOutOnPledge,
+                                softWrap: true,
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
                           ),
                         ],
                         if (custody.repledgedSourcesByItemId[item.id]
                             case final source?) ...[
                           const Gap(AppTokens.space8),
-                          Chip(
+                          ShadButton.outline(
                             key: ValueKey('repledged_from_${item.id}'),
-                            style: ButtonVariance.outline,
+                            size: ShadButtonSize.sm,
                             leading: const Icon(AppIcons.link, size: 16),
                             onPressed: () {
                               final target = AppRoute.recordDetail(
@@ -624,10 +635,14 @@ class RecordDetailScreen extends ConsumerWidget {
                                 openDetail(context, target);
                               }
                             },
-                            child: Text(
-                              AppText.formatRepledgedFrom(
-                                source.sourceTransactionId,
-                                source.borrowerName,
+                            child: Flexible(
+                              child: Text(
+                                AppText.formatRepledgedFrom(
+                                  source.sourceTransactionId,
+                                  source.borrowerName,
+                                ),
+                                softWrap: true,
+                                textAlign: TextAlign.center,
                               ),
                             ),
                           ),
@@ -638,14 +653,14 @@ class RecordDetailScreen extends ConsumerWidget {
                             spacing: AppTokens.space8,
                             children: [
                               for (int idx = 0; idx < item.images.length; idx++)
-                                Clickable(
+                                InkWell(
                                   key: ValueKey(
                                     'record_detail_item_thumb_${item.id}_$idx',
                                   ),
-                                  mouseCursor: const WidgetStatePropertyAll(
-                                    SystemMouseCursors.click,
+                                  borderRadius: BorderRadius.circular(
+                                    AppTokens.radius8,
                                   ),
-                                  onPressed: () => FullScreenPhotoViewer.show(
+                                  onTap: () => FullScreenPhotoViewer.show(
                                     context,
                                     relativePaths: [
                                       for (final img in item.images) img.file,
@@ -680,7 +695,7 @@ class RecordDetailScreen extends ConsumerWidget {
                 Text(
                   '${AppText.financialsTotalCollateralToday}: ${totalCollateralToday != null ? formatCurrency(totalCollateralToday) : AppText.emptyValueDash}',
                   key: const Key('record_detail_total_collateral_today'),
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -690,7 +705,7 @@ class RecordDetailScreen extends ConsumerWidget {
               // Payments List
               Text(
                 'Payments (${record.payments.length})',
-                style: theme.typography.base.copyWith(
+                style: theme.textTheme.p.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -699,11 +714,9 @@ class RecordDetailScreen extends ConsumerWidget {
                 const Text('No payments recorded yet')
               else
                 for (final p in record.payments) ...[
-                  Card(
+                  ShadCard(
                     key: ValueKey('payment_row_${p.id}'),
-                    filled: true,
-                    fillColor: theme.colorScheme.card,
-                    borderColor: theme.colorScheme.border,
+                    backgroundColor: theme.colorScheme.card,
                     padding: EdgeInsets.zero,
                     child: AppListTile(
                       title: Text(
@@ -717,11 +730,9 @@ class RecordDetailScreen extends ConsumerWidget {
                         ].join('\n'),
                       ),
                       trailing: record.status.isActive
-                          ? Tooltip(
-                              tooltip: const TooltipContainer(
-                                child: Text('Delete payment'),
-                              ).call,
-                              child: IconButton.ghost(
+                          ? ShadTooltip(
+                              builder: (_) => const Text('Delete payment'),
+                              child: ShadIconButton.ghost(
                                 key: ValueKey('delete_payment_btn_${p.id}'),
                                 icon: const Icon(AppIcons.delete, size: 18),
                                 onPressed: () => confirmAndDeletePayment(
@@ -743,7 +754,7 @@ class RecordDetailScreen extends ConsumerWidget {
               // Audit History (newest first)
               Text(
                 'History (${audits.length})',
-                style: theme.typography.base.copyWith(
+                style: theme.textTheme.p.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -752,10 +763,8 @@ class RecordDetailScreen extends ConsumerWidget {
                 const Text('No history entries yet')
               else
                 for (final entry in audits) ...[
-                  Card(
-                    filled: true,
-                    fillColor: theme.colorScheme.card,
-                    borderColor: theme.colorScheme.border,
+                  ShadCard(
+                    backgroundColor: theme.colorScheme.card,
                     padding: EdgeInsets.zero,
                     child: AppListTile(
                       leading: const Icon(AppIcons.history, size: 18),
@@ -778,29 +787,34 @@ class RecordDetailScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      headers: [
-        AppBar(
-          leading: const [AppBackButton()],
-          title: const Text('Record Detail'),
-          trailing: [
-            if (canEdit)
-              Tooltip(
-                tooltip: const TooltipContainer(child: Text('Edit')).call,
-                child: IconButton.ghost(
-                  key: const Key('record_detail_edit_btn'),
-                  onPressed: () => AddEditRecordBottomSheet.show(
-                    context,
-                    recordId: record.id,
-                  ),
-                  icon: const Icon(AppIcons.edit),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Record Detail'),
+        actions: [
+          if (canEdit)
+            ShadTooltip(
+              builder: (_) => const Text('Edit'),
+              child: ShadIconButton.ghost(
+                key: const Key('record_detail_edit_btn'),
+                onPressed: () => AddEditRecordBottomSheet.show(
+                  context,
+                  recordId: record.id,
                 ),
+                icon: const Icon(AppIcons.edit),
               ),
-            if (record != null) _buildOverflowMenu(context, ref, record, today),
-          ],
+            ),
+          if (record != null) _buildOverflowMenu(context, ref, record, today),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: theme.colorScheme.border,
+          ),
         ),
-        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
-      ],
-      child: SafeArea(
+      ),
+      body: SafeArea(
         top: false,
         bottom: false,
         child: buildBody(),
@@ -844,10 +858,10 @@ class _SummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final valueStyle = emphasize
-        ? theme.typography.small.copyWith(fontWeight: FontWeight.w700)
-        : theme.typography.small.copyWith(fontWeight: FontWeight.w600);
+        ? theme.textTheme.small.copyWith(fontWeight: FontWeight.w700)
+        : theme.textTheme.small.copyWith(fontWeight: FontWeight.w600);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -863,9 +877,7 @@ class _SummaryRow extends StatelessWidget {
           if (subtitle != null)
             Text(
               subtitle!,
-              style: theme.typography.xSmall.copyWith(
-                color: theme.colorScheme.mutedForeground,
-              ),
+              style: theme.textTheme.muted,
             ),
         ],
       ),

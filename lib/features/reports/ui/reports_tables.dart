@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/domain/dashboard_stats.dart';
 import '../../../core/domain/enums.dart';
@@ -59,18 +60,15 @@ class _HorizontalReportTableCardState extends State<_HorizontalReportTableCard> 
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final headerBg = theme.colorScheme.muted;
-    final headerStyle = theme.typography.xSmall.copyWith(
+    final headerStyle = theme.textTheme.muted.copyWith(
       fontWeight: FontWeight.w700,
-      color: theme.colorScheme.mutedForeground,
     );
 
-    return Card(
+    return ShadCard(
       key: widget.tableKey,
-      filled: true,
-      fillColor: theme.colorScheme.card,
-      borderColor: theme.colorScheme.border,
+      backgroundColor: theme.colorScheme.card,
       padding: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
@@ -157,38 +155,33 @@ class _ClickableTableRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Clickable(
-      key: rowKey,
-      mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-      decoration: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.hovered) ||
-            states.contains(WidgetState.focused)) {
-          return BoxDecoration(
-            color: theme.colorScheme.muted.withValues(alpha: 0.65),
-          );
-        }
-        return const BoxDecoration(color: Colors.transparent);
-      }),
-      onPressed: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppTokens.space16,
-          vertical: AppTokens.space12,
-        ),
-        child: Row(
-          children: [
-            for (int i = 0; i < columns.length; i++)
-              Expanded(
-                flex: columns[i].flex,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTokens.space4,
+    final theme = ShadTheme.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: rowKey,
+        hoverColor: theme.colorScheme.muted.withValues(alpha: 0.65),
+        focusColor: theme.colorScheme.muted.withValues(alpha: 0.55),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTokens.space16,
+            vertical: AppTokens.space12,
+          ),
+          child: Row(
+            children: [
+              for (int i = 0; i < columns.length; i++)
+                Expanded(
+                  flex: columns[i].flex,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTokens.space4,
+                    ),
+                    child: cells[i],
                   ),
-                  child: cells[i],
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -232,7 +225,7 @@ class ReportsOverviewTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final isNeg = stats.netInterest.isNegative;
     final isPos = stats.netInterest > Money.zero;
     final netColor = isNeg
@@ -245,13 +238,12 @@ class ReportsOverviewTab extends StatelessWidget {
       storageKey: const PageStorageKey<String>('reports_tab_scroll_0'),
       child: ResponsiveCardGrid(
         children: [
-          Card(
+          AppCard(
             key: const Key('reports_overview_borrowers_card'),
-            filled: true,
-            fillColor: theme.colorScheme.card,
-            borderColor: theme.colorScheme.border,
+            backgroundColor: theme.colorScheme.card,
             padding: const EdgeInsets.all(AppTokens.space16),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
@@ -261,7 +253,7 @@ class ReportsOverviewTab extends StatelessWidget {
                     Expanded(
                       child: Text(
                         '${AppText.dashboardBorrowersTitle} (${AppText.dashboardBorrowersSubtitle})',
-                        style: theme.typography.base.copyWith(
+                        style: theme.textTheme.p.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -280,20 +272,19 @@ class ReportsOverviewTab extends StatelessWidget {
                 const Gap(AppTokens.space4),
                 Text(
                   'Total due: ${formatCurrency(stats.totalDueBorrowers)}',
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
             ),
           ),
-          Card(
+          AppCard(
             key: const Key('reports_overview_lenders_card'),
-            filled: true,
-            fillColor: theme.colorScheme.card,
-            borderColor: theme.colorScheme.border,
+            backgroundColor: theme.colorScheme.card,
             padding: const EdgeInsets.all(AppTokens.space16),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
@@ -307,7 +298,7 @@ class ReportsOverviewTab extends StatelessWidget {
                     Expanded(
                       child: Text(
                         '${AppText.dashboardLendersTitle} (${AppText.dashboardLendersSubtitle})',
-                        style: theme.typography.base.copyWith(
+                        style: theme.textTheme.p.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -326,20 +317,19 @@ class ReportsOverviewTab extends StatelessWidget {
                 const Gap(AppTokens.space4),
                 Text(
                   'Total due to lenders: ${formatCurrency(stats.totalDueLenders)}',
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
             ),
           ),
-          Card(
+          AppCard(
             key: const Key('reports_overview_net_interest_card'),
-            filled: true,
-            fillColor: theme.colorScheme.card,
-            borderColor: theme.colorScheme.border,
+            backgroundColor: theme.colorScheme.card,
             padding: const EdgeInsets.all(AppTokens.space16),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
@@ -357,7 +347,7 @@ class ReportsOverviewTab extends StatelessWidget {
                     Expanded(
                       child: Text(
                         AppText.dashboardNetInterestLabel,
-                        style: theme.typography.base.copyWith(
+                        style: theme.textTheme.p.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -368,7 +358,7 @@ class ReportsOverviewTab extends StatelessWidget {
                 Text(
                   formatCurrency(stats.netInterest),
                   key: const Key('reports_overview_net_interest_value'),
-                  style: theme.typography.x2Large.copyWith(
+                  style: theme.textTheme.h3.copyWith(
                     fontWeight: FontWeight.bold,
                     color: netColor,
                   ),
@@ -417,16 +407,14 @@ class ReportsMonthlyTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     return _wrapSubTabScroll(
       context,
       controller: scrollController,
       storageKey: const PageStorageKey<String>('reports_tab_scroll_1'),
       child: earnings.isEmpty
-          ? Card(
-              filled: true,
-              fillColor: theme.colorScheme.card,
-              borderColor: theme.colorScheme.border,
+          ? ShadCard(
+              backgroundColor: theme.colorScheme.card,
               padding: const EdgeInsets.all(AppTokens.space24),
               child: const Center(child: Text(AppText.emptyReports)),
             )
@@ -538,7 +526,7 @@ class ReportsOverdueTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     return _wrapSubTabScroll(
       context,
@@ -570,7 +558,7 @@ class ReportsOverdueTab extends StatelessWidget {
                   Expanded(
                     child: Text(
                       AppText.formatCollateralNotChecked(missingRateCategories),
-                      style: theme.typography.small.copyWith(
+                      style: theme.textTheme.small.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -581,87 +569,80 @@ class ReportsOverdueTab extends StatelessWidget {
             const Gap(AppTokens.space12),
           ],
           if (rows.isEmpty)
-            Card(
-              filled: true,
-              fillColor: theme.colorScheme.card,
-              borderColor: theme.colorScheme.border,
+            ShadCard(
+              backgroundColor: theme.colorScheme.card,
               padding: const EdgeInsets.all(AppTokens.space24),
               child: const Center(child: Text(AppText.emptyOverdue)),
             )
           else
             for (final row in rows) ...[
-              Card(
+              ShadCard(
                 key: ValueKey('overdue_row_${row.record.id}'),
-                filled: true,
-                fillColor: theme.colorScheme.card,
-                borderColor: theme.colorScheme.border,
+                backgroundColor: theme.colorScheme.card,
                 padding: EdgeInsets.zero,
                 clipBehavior: Clip.antiAlias,
-                child: Clickable(
-                  mouseCursor:
-                      const WidgetStatePropertyAll(SystemMouseCursors.click),
-                  decoration: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.hovered) ||
-                        states.contains(WidgetState.focused)) {
-                      return BoxDecoration(
-                        color: theme.colorScheme.muted.withValues(alpha: 0.65),
-                      );
-                    }
-                    return const BoxDecoration(color: Colors.transparent);
-                  }),
-                  onPressed: () =>
-                      context.push(AppRoute.recordDetail(row.record.id).path),
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppTokens.space16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: AppTokens.space8,
-                          runSpacing: AppTokens.space4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              row.partyName.isNotEmpty
-                                  ? '${row.partyName} (${row.partyDisplayId})'
-                                  : row.partyDisplayId,
-                              style: theme.typography.base.copyWith(
-                                fontWeight: FontWeight.w600,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    hoverColor: theme.colorScheme.muted.withValues(alpha: 0.65),
+                    onTap: () => context.push(
+                      AppRoute.recordDetail(row.record.id).path,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppTokens.space16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: AppTokens.space8,
+                            runSpacing: AppTokens.space4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                row.partyName.isNotEmpty
+                                    ? '${row.partyName} (${row.partyDisplayId})'
+                                    : row.partyDisplayId,
+                                style: theme.textTheme.p.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                            SecondaryBadge(
-                              child: Text(
-                                RecordLabels.forType(row.record.type).typeLabel,
+                              ShadBadge.secondary(
+                                child: Text(
+                                  RecordLabels.forType(row.record.type)
+                                      .typeLabel,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                        const Gap(AppTokens.space4),
-                        Wrap(
-                          spacing: AppTokens.space12,
-                          runSpacing: AppTokens.space4,
-                          children: [
-                            Text(row.record.transactionId),
-                            Text(
-                              '${RecordLabels.forType(row.record.type).totalDueLabel}: ${formatCurrency(row.totalDue)}',
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
-                        const Gap(AppTokens.space8),
-                        Wrap(
-                          spacing: AppTokens.space8,
-                          runSpacing: AppTokens.space4,
-                          children: [
-                            for (final reason in row.reasons)
-                              _OverdueReasonBadge(
-                                label: _reasonLabel(reason),
-                                isSevere:
-                                    reason == OverdueReason.collateralBreachedNow,
+                            ],
+                          ),
+                          const Gap(AppTokens.space4),
+                          Wrap(
+                            spacing: AppTokens.space12,
+                            runSpacing: AppTokens.space4,
+                            children: [
+                              Text(row.record.transactionId),
+                              Text(
+                                '${RecordLabels.forType(row.record.type).totalDueLabel}: ${formatCurrency(row.totalDue)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                          ],
-                        ),
-                      ],
+                            ],
+                          ),
+                          const Gap(AppTokens.space8),
+                          Wrap(
+                            spacing: AppTokens.space8,
+                            runSpacing: AppTokens.space4,
+                            children: [
+                              for (final reason in row.reasons)
+                                _OverdueReasonBadge(
+                                  label: _reasonLabel(reason),
+                                  isSevere: reason ==
+                                      OverdueReason.collateralBreachedNow,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -685,7 +666,7 @@ class _OverdueReasonBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final bg = isSevere
         ? AppTokens.semanticRedContainer
         : AppTokens.semanticYellowContainer;
@@ -704,7 +685,7 @@ class _OverdueReasonBadge extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: theme.typography.xSmall.copyWith(
+        style: theme.textTheme.muted.copyWith(
           color: fg,
           fontWeight: FontWeight.w600,
         ),
@@ -739,7 +720,7 @@ class ReportsBorrowersTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     return _wrapSubTabScroll(
       context,
       controller: scrollController,
@@ -756,26 +737,30 @@ class ReportsBorrowersTab extends StatelessWidget {
               children: [
                 Text(
                   '${AppText.tabBorrowers} (${reports.length})',
-                  style: theme.typography.base.copyWith(
+                  style: theme.textTheme.p.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                OutlineButton(
+                ShadButton.outline(
                   key: const Key('reports_export_all_borrowers_btn'),
-                  size: ButtonSize.small,
+                  size: ShadButtonSize.sm,
                   onPressed: onExportAllPdf,
                   leading: const Icon(AppIcons.download, size: 16),
-                  child: const Text(AppText.reportExportAllBorrowersPdf),
+                  child: const Flexible(
+                    child: Text(
+                      AppText.reportExportAllBorrowersPdf,
+                      softWrap: true,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
               ],
             ),
             const Gap(AppTokens.space12),
           ],
           if (reports.isEmpty)
-            Card(
-              filled: true,
-              fillColor: theme.colorScheme.card,
-              borderColor: theme.colorScheme.border,
+            ShadCard(
+              backgroundColor: theme.colorScheme.card,
               padding: const EdgeInsets.all(AppTokens.space24),
               child: const Center(child: Text(AppText.emptyBorrowers)),
             )
@@ -853,7 +838,7 @@ class ReportsLendersTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     return _wrapSubTabScroll(
       context,
       controller: scrollController,
@@ -870,26 +855,30 @@ class ReportsLendersTab extends StatelessWidget {
               children: [
                 Text(
                   '${AppText.tabLenders} (${rows.length})',
-                  style: theme.typography.base.copyWith(
+                  style: theme.textTheme.p.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                OutlineButton(
+                ShadButton.outline(
                   key: const Key('reports_export_all_lenders_btn'),
-                  size: ButtonSize.small,
+                  size: ShadButtonSize.sm,
                   onPressed: onExportAllPdf,
                   leading: const Icon(AppIcons.download, size: 16),
-                  child: const Text(AppText.reportExportAllLendersPdf),
+                  child: const Flexible(
+                    child: Text(
+                      AppText.reportExportAllLendersPdf,
+                      softWrap: true,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
               ],
             ),
             const Gap(AppTokens.space12),
           ],
           if (rows.isEmpty)
-            Card(
-              filled: true,
-              fillColor: theme.colorScheme.card,
-              borderColor: theme.colorScheme.border,
+            ShadCard(
+              backgroundColor: theme.colorScheme.card,
               padding: const EdgeInsets.all(AppTokens.space24),
               child: const Center(child: Text(AppText.emptyLenders)),
             )

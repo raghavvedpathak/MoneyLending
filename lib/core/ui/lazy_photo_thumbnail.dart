@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
 
 import '../domain/photo_store.dart';
 

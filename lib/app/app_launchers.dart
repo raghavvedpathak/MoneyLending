@@ -1,5 +1,4 @@
-import 'package:shadcn_flutter/shadcn_flutter.dart'
-    show MaterialPageRoute, Navigator;
+import 'package:flutter/material.dart';
 
 import '../core/domain/party_option.dart';
 import '../core/navigation/entry_callbacks.dart';

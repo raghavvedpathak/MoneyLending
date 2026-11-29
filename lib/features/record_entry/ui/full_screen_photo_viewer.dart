@@ -1,7 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/platform/platform_providers.dart';
@@ -103,25 +104,22 @@ class _FullScreenPhotoViewerState extends ConsumerState<FullScreenPhotoViewer> {
     return ColoredBox(
       color: AppTokens.mediaBackdrop,
       child: Scaffold(
-        headers: [
-          AppBar(
-            backgroundColor: AppTokens.mediaBackdrop,
-            leading: [
-              IconButton.ghost(
-                icon: const Icon(
-                  AppIcons.close,
-                  color: AppTokens.mediaForeground,
-                ),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
-            title: Text(
-              headerTitle,
-              style: const TextStyle(color: AppTokens.mediaForeground),
+        backgroundColor: AppTokens.mediaBackdrop,
+        appBar: AppBar(
+          backgroundColor: AppTokens.mediaBackdrop,
+          leading: ShadIconButton.ghost(
+            icon: const Icon(
+              AppIcons.close,
+              color: AppTokens.mediaForeground,
             ),
+            onPressed: () => Navigator.of(context).pop(),
           ),
-        ],
-        child: ColoredBox(
+          title: Text(
+            headerTitle,
+            style: const TextStyle(color: AppTokens.mediaForeground),
+          ),
+        ),
+        body: ColoredBox(
           color: AppTokens.mediaBackdrop,
           child: SafeArea(
             child: (appLockEnabled && isLocked)

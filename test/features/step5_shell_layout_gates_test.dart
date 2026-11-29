@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -95,8 +96,9 @@ void main() {
                 viewPadding: systemPadding,
                 viewInsets: viewInsets,
               ),
-              child: ShadcnApp.router(
+              child: ShadApp.router(
                 theme: AppTheme.lightTheme,
+                materialThemeBuilder: AppTheme.buildMaterialTheme,
                 routerConfig: router,
                 builder: (innerCtx, child) {
                   final m = MediaQuery.of(innerCtx);
@@ -406,8 +408,9 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: ShadcnApp.router(
+            child: ShadApp.router(
               theme: AppTheme.lightTheme,
+              materialThemeBuilder: AppTheme.buildMaterialTheme,
               routerConfig: router,
             ),
           ),

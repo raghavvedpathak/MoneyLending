@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -94,8 +95,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadcnApp.router(
+        child: ShadApp.router(
           theme: AppTheme.lightTheme,
+          materialThemeBuilder: AppTheme.buildMaterialTheme,
           routerConfig: router,
         ),
       ),
@@ -460,10 +462,12 @@ void main() {
             '1',
           );
           expect(
-            tester
-                .widget<PrimaryButton>(find.byKey(const Key('record_save_btn')))
-                .onPressed,
-            isNull,
+            tester.widget<ShadButton>(find.byKey(const Key('record_save_btn'))),
+            isA<ShadButton>().having(
+              (b) => b.enabled && b.onPressed != null,
+              'enabled',
+              isFalse,
+            ),
           );
 
           // Party picker shows "+ New lender" -> create institution lender and auto-select
@@ -590,7 +594,7 @@ void main() {
           await tester.tap(find.text(AppText.lendToBorrower));
           await _pumpUntilSettled(tester);
 
-          final rateTf = tester.widget<TextField>(
+          final rateTf = tester.widget<ShadInput>(
             find.byKey(const Key('record_interest_rate_field')),
           );
           expect(rateTf.controller!.text, equals('2.5'));
@@ -612,7 +616,7 @@ void main() {
           // Future start date rejected with "Date cannot be in the future"
           final startField = find.descendant(
             of: find.byType(DateInputField).first,
-            matching: find.byType(TextField),
+            matching: find.byType(ShadInput),
           );
           await tester.ensureVisible(startField);
           await tester.tap(startField);
@@ -627,10 +631,12 @@ void main() {
           );
           expect(find.text(AppText.errorFutureDate), findsOneWidget);
           expect(
-            tester
-                .widget<PrimaryButton>(find.byKey(const Key('record_save_btn')))
-                .onPressed,
-            isNull,
+            tester.widget<ShadButton>(find.byKey(const Key('record_save_btn'))),
+            isA<ShadButton>().having(
+              (b) => b.enabled && b.onPressed != null,
+              'enabled',
+              isFalse,
+            ),
           );
 
           // Enter valid past date 15/08/2026 -> TRAN082601 & FIX-RATE-ASOF-1 fallback hint!
@@ -677,10 +683,12 @@ void main() {
             findsOneWidget,
           );
           expect(
-            tester
-                .widget<PrimaryButton>(find.byKey(const Key('record_save_btn')))
-                .onPressed,
-            isNull,
+            tester.widget<ShadButton>(find.byKey(const Key('record_save_btn'))),
+            isA<ShadButton>().having(
+              (b) => b.enabled && b.onPressed != null,
+              'enabled',
+              isFalse,
+            ),
           );
 
           // Principal > 2 decimals -> "Use at most 2 decimals"
@@ -787,10 +795,12 @@ void main() {
           );
           expect(find.text(AppText.errorUseAtMost2Decimals), findsWidgets);
           expect(
-            tester
-                .widget<PrimaryButton>(find.byKey(const Key('record_save_btn')))
-                .onPressed,
-            isNull,
+            tester.widget<ShadButton>(find.byKey(const Key('record_save_btn'))),
+            isA<ShadButton>().having(
+              (b) => b.enabled && b.onPressed != null,
+              'enabled',
+              isFalse,
+            ),
           );
 
           await scrollAndTap(
@@ -841,7 +851,7 @@ void main() {
           await _pumpUntilSettled(tester);
           await tester.tap(find.text(AppText.lendToBorrower));
           await _pumpUntilSettled(tester);
-          final rateTfZero = tester.widget<TextField>(
+          final rateTfZero = tester.widget<ShadInput>(
             find.byKey(const Key('record_interest_rate_field')),
           );
           expect(rateTfZero.controller!.text, isEmpty);

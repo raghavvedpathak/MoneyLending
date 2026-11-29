@@ -1,5 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../engine/ledger_engine.dart';
 import '../format/format.dart';
@@ -117,16 +118,15 @@ class _MoneyInputFieldState extends State<MoneyInputField> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     return AppFormField(
       label: widget.label,
       errorText: widget.errorText,
-      child: TextField(
+      child: ShadInput(
         controller: _controller,
         focusNode: widget.focusNode,
         enabled: widget.enabled,
-        hintText: widget.hintText,
-        skipInputFeatureFocusTraversal: true,
+        placeholder: widget.hintText != null ? Text(widget.hintText!) : null,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textInputAction: widget.textInputAction,
         onSubmitted: widget.onSubmitted,
@@ -136,18 +136,13 @@ class _MoneyInputFieldState extends State<MoneyInputField> {
                 FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
                 TwoDecimalTextInputFormatter(),
               ],
-        features: [
-          InputFeature.leading(
-            skipFocusTraversal: true,
-            Text(
-              '₹',
-              style: theme.typography.small.copyWith(
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.mutedForeground,
-              ),
-            ),
+        leading: Text(
+          '₹',
+          style: theme.textTheme.small.copyWith(
+            fontWeight: FontWeight.w600,
+            color: theme.colorScheme.mutedForeground,
           ),
-        ],
+        ),
         onChanged: _handleChange,
       ),
     );

@@ -1,6 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../core/navigation/app_route.dart';
 import '../core/navigation/navigation_helpers.dart';
@@ -259,6 +260,95 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
   );
 }
 
+class NavItemSpec {
+  final String label;
+  final IconData icon;
+
+  const NavItemSpec(this.label, this.icon);
+}
+
+class NavigationSidebar extends StatelessWidget {
+  final List<NavItemSpec> items;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+  final Widget header;
+
+  const NavigationSidebar({
+    super.key,
+    required this.items,
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.header,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ShadTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
+        const Gap(AppTokens.space8),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: AppTokens.space8),
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const Gap(AppTokens.space4),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              final isSelected = index == selectedIndex;
+              return Material(
+                color: isSelected
+                    ? theme.colorScheme.accent
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppTokens.radius8),
+                child: InkWell(
+                  onTap: () => onSelected(index),
+                  borderRadius: BorderRadius.circular(AppTokens.radius8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTokens.space12,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          item.icon,
+                          size: AppTokens.iconSizeSmall,
+                          color: isSelected
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.mutedForeground,
+                        ),
+                        const Gap(AppTokens.space12),
+                        Expanded(
+                          child: Text(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.small.copyWith(
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: isSelected
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.foreground,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _AppShellScaffold extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
   final VoidCallback onOpenNewRecord;
@@ -268,82 +358,52 @@ class _AppShellScaffold extends StatelessWidget {
     required this.onOpenNewRecord,
   });
 
-  List<NavigationItem> _navItems() {
-    return const [
-      NavigationItem(
-        key: ValueKey<int>(0),
-        overflow: NavigationOverflow.ellipsis,
-        label: Text(AppText.tabDashboard),
-        child: Icon(AppIcons.dashboard),
-      ),
-      NavigationItem(
-        key: ValueKey<int>(1),
-        overflow: NavigationOverflow.ellipsis,
-        label: Text(AppText.tabLedger),
-        child: Icon(AppIcons.ledger),
-      ),
-      NavigationItem(
-        key: ValueKey<int>(2),
-        overflow: NavigationOverflow.ellipsis,
-        label: Text(AppText.tabBorrowersAndLenders),
-        child: Icon(AppIcons.borrowers),
-      ),
-      NavigationItem(
-        key: ValueKey<int>(3),
-        overflow: NavigationOverflow.ellipsis,
-        label: Text(AppText.tabReports),
-        child: Icon(AppIcons.reports),
-      ),
-      NavigationItem(
-        key: ValueKey<int>(4),
-        overflow: NavigationOverflow.ellipsis,
-        label: Text(AppText.tabSettings),
-        child: Icon(AppIcons.settings),
-      ),
-    ];
-  }
+  static const List<NavItemSpec> _items = [
+    NavItemSpec(AppText.tabDashboard, AppIcons.dashboard),
+    NavItemSpec(AppText.tabLedger, AppIcons.ledger),
+    NavItemSpec(AppText.tabBorrowersAndLenders, AppIcons.borrowers),
+    NavItemSpec(AppText.tabReports, AppIcons.reports),
+    NavItemSpec(AppText.tabSettings, AppIcons.settings),
+  ];
 
-  void _onSelectKey(Key? key) {
-    if (key is ValueKey<int>) {
-      final index = key.value;
-      navigationShell.goBranch(
-        index,
-        initialLocation: index == navigationShell.currentIndex,
-      );
-    }
+  void _onSelectIndex(int index) {
+    navigationShell.goBranch(
+      index,
+      initialLocation: index == navigationShell.currentIndex,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final windowClass = windowClassOf(context);
-    final theme = Theme.of(context);
-    final selectedKey = ValueKey<int>(navigationShell.currentIndex);
+    final theme = ShadTheme.of(context);
+    final selectedIndex = navigationShell.currentIndex;
 
     final Widget shellScaffold;
     if (windowClass.isCompact) {
       shellScaffold = Scaffold(
-        footers: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: theme.colorScheme.card,
-              border: Border(top: BorderSide(color: theme.colorScheme.border)),
-            ),
-            child: NavigationBar(
-              expanded: true,
-              alignment: NavigationBarAlignment.spaceAround,
-              labelType: NavigationLabelType.all,
-              backgroundColor: theme.colorScheme.card,
-              selectedKey: selectedKey,
-              onSelected: _onSelectKey,
-              children: _navItems(),
-            ),
+        body: navigationShell,
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.card,
+            border: Border(top: BorderSide(color: theme.colorScheme.border)),
           ),
-        ],
-        child: navigationShell,
+          child: NavigationBar(
+            selectedIndex: selectedIndex,
+            onDestinationSelected: _onSelectIndex,
+            destinations: [
+              for (final item in _items)
+                NavigationDestination(
+                  icon: Icon(item.icon),
+                  label: item.label,
+                ),
+            ],
+          ),
+        ),
       );
     } else if (windowClass.isExtendedRail) {
       shellScaffold = Scaffold(
-        child: Row(
+        body: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
@@ -359,41 +419,36 @@ class _AppShellScaffold extends StatelessWidget {
                   right: false,
                   bottom: false,
                   child: NavigationSidebar(
-                    backgroundColor: theme.colorScheme.card,
-                    selectedKey: selectedKey,
-                    onSelected: _onSelectKey,
-                    header: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppTokens.space12,
-                            AppTokens.space12,
-                            AppTokens.space12,
-                            AppTokens.space8,
-                          ),
-                          child: Row(
-                            children: [
-                              const AppIconBadge(
-                                icon: AppIcons.lenders,
-                                size: 32,
-                              ),
-                              const Gap(AppTokens.space8),
-                              Expanded(
-                                child: Text(
-                                  AppText.appName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.typography.base.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                    items: _items,
+                    selectedIndex: selectedIndex,
+                    onSelected: _onSelectIndex,
+                    header: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppTokens.space12,
+                        AppTokens.space12,
+                        AppTokens.space12,
+                        AppTokens.space12,
                       ),
-                    ],
-                    children: _navItems(),
+                      child: Row(
+                        children: [
+                          const AppIconBadge(
+                            icon: AppIcons.lenders,
+                            size: 32,
+                          ),
+                          const Gap(AppTokens.space8),
+                          Expanded(
+                            child: Text(
+                              AppText.appName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.p.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -404,7 +459,7 @@ class _AppShellScaffold extends StatelessWidget {
       );
     } else {
       shellScaffold = Scaffold(
-        child: Row(
+        body: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
@@ -420,13 +475,25 @@ class _AppShellScaffold extends StatelessWidget {
                   right: false,
                   bottom: false,
                   child: NavigationRail(
-                    alignment: NavigationRailAlignment.start,
-                    labelType: NavigationLabelType.all,
-                    labelPosition: NavigationLabelPosition.bottom,
+                    labelType: NavigationRailLabelType.all,
                     backgroundColor: theme.colorScheme.card,
-                    selectedKey: selectedKey,
-                    onSelected: _onSelectKey,
-                    children: _navItems(),
+                    selectedIndex: selectedIndex,
+                    onDestinationSelected: _onSelectIndex,
+                    destinations: [
+                      for (final item in _items)
+                        NavigationRailDestination(
+                          icon: Icon(item.icon),
+                          label: SizedBox(
+                            width: 80,
+                            child: Text(
+                              item.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -483,15 +550,20 @@ class _PartiesTabScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     return Scaffold(
-      headers: [
-        AppBar(
-          title: const Text(AppText.tabBorrowersAndLenders),
+      appBar: AppBar(
+        title: const Text(AppText.tabBorrowersAndLenders),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: theme.colorScheme.border,
+          ),
         ),
-        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
-      ],
-      child: SafeArea(
+      ),
+      body: SafeArea(
         top: false,
         bottom: false,
         child: AdaptiveListDetail(
@@ -506,48 +578,40 @@ class _PartiesTabScreen extends StatelessWidget {
                   AppTokens.space12,
                   AppTokens.space4,
                 ),
-                child: Tabs(
+                child: ShadTabs<PartySegment>(
                   key: const Key('parties_segment_control'),
-                  index: segment == PartySegment.borrowers ? 0 : 1,
-                  expand: true,
-                  onChanged: (idx) {
+                  value: segment,
+                  scrollable: MediaQuery.textScalerOf(ctx).scale(13) > 18,
+                  onChanged: (next) {
                     ctx.go(
-                      idx == 1
+                      next == PartySegment.lenders
                           ? AppRoute.borrowersLendersSegment.path
                           : AppRoute.borrowers.path,
                     );
                   },
-                  children: const [
-                    TabItem(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(AppIcons.borrowers, size: 16),
-                          Gap(6),
-                          Flexible(
-                            child: Text(
-                              AppText.tabBorrowers,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
+                  tabs: const [
+                    ShadTab(
+                      value: PartySegment.borrowers,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: AppTokens.space8,
+                        vertical: 6,
+                      ),
+                      leading: Icon(AppIcons.borrowers, size: 16),
+                      child: Text(
+                        AppText.tabBorrowers,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    TabItem(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(AppIcons.lenders, size: 16),
-                          Gap(6),
-                          Flexible(
-                            child: Text(
-                              AppText.tabLenders,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
+                    ShadTab(
+                      value: PartySegment.lenders,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: AppTokens.space8,
+                        vertical: 6,
+                      ),
+                      leading: Icon(AppIcons.lenders, size: 16),
+                      child: Text(
+                        AppText.tabLenders,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],

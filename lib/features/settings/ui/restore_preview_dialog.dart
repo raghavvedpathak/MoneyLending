@@ -1,4 +1,5 @@
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/backup/backup_restore_service.dart';
 import '../../../core/engine/ledger_engine.dart';
@@ -15,7 +16,7 @@ Future<bool> showRestorePreviewDialog(
   final result = await showAppDialog<bool>(
     context: context,
     builder: (ctx) {
-      final theme = Theme.of(ctx);
+      final theme = ShadTheme.of(ctx);
       final hasLost =
           preview.lostRecordCount > 0 || preview.lostPaymentCount > 0;
       final versionStr = preview.sourceVersion != null
@@ -26,10 +27,22 @@ Future<bool> showRestorePreviewDialog(
           ? AppText.emptyValueDash
           : preview.exportedAt!.trim();
 
-      return AlertDialog(
+      return ShadDialog(
         key: const Key('restore_preview_dialog'),
         title: const Text('Confirm Restore'),
-        content: SingleChildScrollView(
+        actions: [
+          ShadButton.ghost(
+            key: const Key('restore_preview_cancel'),
+            onPressed: () => closeAppModal<bool>(ctx, false),
+            child: const Text(AppText.actionCancel),
+          ),
+          ShadButton(
+            key: const Key('restore_preview_confirm'),
+            onPressed: () => closeAppModal<bool>(ctx, true),
+            child: const Text(AppText.actionRestore),
+          ),
+        ],
+        child: SingleChildScrollView(
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               maxWidth: LayoutBreakpoints.maxDialogWidth,
@@ -56,7 +69,7 @@ Future<bool> showRestorePreviewDialog(
                       Expanded(
                         child: Text(
                           AppText.importReplacesAllWarning,
-                          style: theme.typography.small.copyWith(
+                          style: theme.textTheme.small.copyWith(
                             color: AppTokens.semanticRed,
                             fontWeight: FontWeight.w700,
                           ),
@@ -81,7 +94,7 @@ Future<bool> showRestorePreviewDialog(
                 ),
                 Text(
                   'Incoming vs Current Data',
-                  style: theme.typography.small.copyWith(
+                  style: theme.textTheme.small.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -124,7 +137,7 @@ Future<bool> showRestorePreviewDialog(
                       children: [
                         Text(
                           'Data on this device not in backup will be removed:',
-                          style: theme.typography.small.copyWith(
+                          style: theme.textTheme.small.copyWith(
                             color: AppTokens.semanticRed,
                             fontWeight: FontWeight.w700,
                           ),
@@ -132,7 +145,7 @@ Future<bool> showRestorePreviewDialog(
                         const Gap(AppTokens.space4),
                         Text(
                           '${preview.lostRecordCount} record(s) and ${preview.lostPaymentCount} payment(s) will be lost.',
-                          style: theme.typography.small.copyWith(
+                          style: theme.textTheme.small.copyWith(
                             color: AppTokens.semanticRed,
                           ),
                         ),
@@ -140,7 +153,7 @@ Future<bool> showRestorePreviewDialog(
                           const Gap(AppTokens.space4),
                           Text(
                             'Count is approximate because this pre-1.6 backup lacks internal UUIDs.',
-                            style: theme.typography.xSmall.copyWith(
+                            style: theme.textTheme.muted.copyWith(
                               color: AppTokens.semanticRed,
                             ),
                           ),
@@ -153,9 +166,7 @@ Future<bool> showRestorePreviewDialog(
                   const Gap(AppTokens.space8),
                   Text(
                     'Rounded ${preview.roundedValueCount} value(s) from decimal legacy figures.',
-                    style: theme.typography.xSmall.copyWith(
-                      color: theme.colorScheme.mutedForeground,
-                    ),
+                    style: theme.textTheme.muted,
                   ),
                 ],
                 if (preview.resplitActiveRecordCount > 0 ||
@@ -173,8 +184,9 @@ Future<bool> showRestorePreviewDialog(
                       children: [
                         Text(
                           '${preview.resplitActiveRecordCount} active record(s) have payment splits updated to chronological oldest-first rules:',
-                          style: theme.typography.xSmall.copyWith(
+                          style: theme.textTheme.muted.copyWith(
                             fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.foreground,
                           ),
                         ),
                         const Gap(AppTokens.space4),
@@ -186,7 +198,7 @@ Future<bool> showRestorePreviewDialog(
                         ),
                         Text(
                           'Change: ${_formatSignedDelta(preview.deltaTotalDue)}',
-                          style: theme.typography.small.copyWith(
+                          style: theme.textTheme.small.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -198,34 +210,18 @@ Future<bool> showRestorePreviewDialog(
                   const Gap(AppTokens.space8),
                   Text(
                     '${preview.settledSplitMismatchCount} settled record(s) keep their original payment splits untouched.',
-                    style: theme.typography.xSmall.copyWith(
-                      color: theme.colorScheme.mutedForeground,
-                    ),
+                    style: theme.textTheme.muted,
                   ),
                 ],
                 const Gap(AppTokens.space12),
                 Text(
                   'Safety copy folder: ${preview.safetyDirectoryPath}',
-                  style: theme.typography.xSmall.copyWith(
-                    color: theme.colorScheme.mutedForeground,
-                  ),
+                  style: theme.textTheme.muted,
                 ),
               ],
             ),
           ),
         ),
-        actions: [
-          GhostButton(
-            key: const Key('restore_preview_cancel'),
-            onPressed: () => closeAppModal<bool>(ctx, false),
-            child: const Text(AppText.actionCancel),
-          ),
-          PrimaryButton(
-            key: const Key('restore_preview_confirm'),
-            onPressed: () => closeAppModal<bool>(ctx, true),
-            child: const Text(AppText.actionRestore),
-          ),
-        ],
       );
     },
   );
@@ -253,7 +249,7 @@ class _PreviewRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -263,15 +259,13 @@ class _PreviewRow extends StatelessWidget {
             width: 130,
             child: Text(
               label,
-              style: theme.typography.xSmall.copyWith(
-                color: theme.colorScheme.mutedForeground,
-              ),
+              style: theme.textTheme.muted,
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: theme.typography.small.copyWith(
+              style: theme.textTheme.small.copyWith(
                 fontWeight: FontWeight.w500,
               ),
             ),

@@ -1,5 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/app_settings.dart';
@@ -127,65 +128,72 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   Widget build(BuildContext context) {
     final activeSubTab = ref.watch(reportsNotifierProvider);
     final uiState = ref.watch(reportsDataProvider);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
 
     return Scaffold(
-      headers: [
-        AppBar(
-          leading: widget.onBack != null
-              ? [AppBackButton(onPressed: widget.onBack)]
-              : const [],
-          title: const Text(AppText.tabReports),
-        ),
-        Container(
-          color: theme.colorScheme.card,
-          padding: const EdgeInsets.fromLTRB(
-            AppTokens.space16,
-            0,
-            AppTokens.space16,
-            AppTokens.space12,
-          ),
-          alignment: Alignment.centerLeft,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Tabs(
-              key: const Key('reports_subtab_bar'),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTokens.space8,
-                vertical: AppTokens.space6,
+      appBar: AppBar(
+        leading: widget.onBack != null
+            ? AppBackButton(onPressed: widget.onBack)
+            : null,
+        title: const Text(AppText.tabReports),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(52),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                color: theme.colorScheme.card,
+                padding: const EdgeInsets.fromLTRB(
+                  AppTokens.space16,
+                  0,
+                  AppTokens.space16,
+                  AppTokens.space8,
+                ),
+                alignment: Alignment.centerLeft,
+                child: ShadTabs<int>(
+                  key: const Key('reports_subtab_bar'),
+                  scrollable: true,
+                  padding: const EdgeInsets.all(AppTokens.space4),
+                  value: activeSubTab.clamp(0, 4),
+                  onChanged: (index) {
+                    ref.read(reportsNotifierProvider.notifier).setSubTab(index);
+                  },
+                  tabs: const [
+                    ShadTab(
+                      key: Key('reports_tab_overview'),
+                      value: 0,
+                      child: Text(AppText.reportTabOverview),
+                    ),
+                    ShadTab(
+                      key: Key('reports_tab_monthly'),
+                      value: 1,
+                      child: Text(AppText.reportTabMonthly),
+                    ),
+                    ShadTab(
+                      key: Key('reports_tab_overdue'),
+                      value: 2,
+                      child: Text(AppText.reportTabOverdue),
+                    ),
+                    ShadTab(
+                      key: Key('reports_tab_borrowers'),
+                      value: 3,
+                      child: Text(AppText.reportTabBorrowers),
+                    ),
+                    ShadTab(
+                      key: Key('reports_tab_lenders'),
+                      value: 4,
+                      child: Text(AppText.reportTabLenders),
+                    ),
+                  ],
+                ),
               ),
-              index: activeSubTab.clamp(0, 4),
-              onChanged: (index) {
-                ref.read(reportsNotifierProvider.notifier).setSubTab(index);
-              },
-              children: const [
-                TabItem(
-                  key: Key('reports_tab_overview'),
-                  child: Text(AppText.reportTabOverview),
-                ),
-                TabItem(
-                  key: Key('reports_tab_monthly'),
-                  child: Text(AppText.reportTabMonthly),
-                ),
-                TabItem(
-                  key: Key('reports_tab_overdue'),
-                  child: Text(AppText.reportTabOverdue),
-                ),
-                TabItem(
-                  key: Key('reports_tab_borrowers'),
-                  child: Text(AppText.reportTabBorrowers),
-                ),
-                TabItem(
-                  key: Key('reports_tab_lenders'),
-                  child: Text(AppText.reportTabLenders),
-                ),
-              ],
-            ),
+              Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
+            ],
           ),
         ),
-        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
-      ],
-      child: SafeArea(
+      ),
+      body: SafeArea(
         top: false,
         bottom: false,
         child: switch (uiState) {

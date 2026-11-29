@@ -1,7 +1,8 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/audit_entry.dart';
@@ -35,18 +36,23 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
   @override
   Widget build(BuildContext context) {
     final entriesAsync = ref.watch(allAuditEntriesProvider);
-    final theme = Theme.of(context);
+    final theme = ShadTheme.of(context);
     final selectedKey = _actionFilter?.name ?? _allActionsKey;
 
     return Scaffold(
-      headers: [
-        const AppBar(
-          leading: [AppBackButton()],
-          title: Text('Audit Log'),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Audit Log'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: theme.colorScheme.border,
+          ),
         ),
-        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
-      ],
-      child: SafeArea(
+      ),
+      body: SafeArea(
         top: false,
         bottom: false,
         child: ContentFrame(
@@ -62,52 +68,47 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TextField(
+                    ShadInput(
                       key: const Key('audit_log_search_field'),
                       controller: _searchController,
-                      hintText: 'Filter by record or party ID',
-                      features: [
-                        const InputFeature.leading(
-                          Icon(AppIcons.search, size: AppTokens.iconSizeSmall),
-                        ),
-                        if (_searchQuery.isNotEmpty)
-                          InputFeature.trailing(
-                            IconButton.ghost(
-                              density: ButtonDensity.iconDense,
-                              icon: const Icon(AppIcons.close, size: 16),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            ),
-                          ),
-                      ],
+                      placeholder: const Text('Filter by record or party ID'),
+                      leading: const Icon(
+                        AppIcons.search,
+                        size: AppTokens.iconSizeSmall,
+                      ),
+                      trailing: _searchQuery.isNotEmpty
+                          ? ExcludeFocus(
+                              child: ShadIconButton.ghost(
+                                width: 28,
+                                height: 28,
+                                padding: EdgeInsets.zero,
+                                icon: const Icon(AppIcons.close, size: 16),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                              ),
+                            )
+                          : null,
                       onChanged: (v) => setState(() => _searchQuery = v),
                     ),
                     const Gap(AppTokens.space8),
                     AppFormField(
                       label: 'Action filter',
-                      child: Select<String>(
+                      child: AppSelect<String>(
                         key: const Key('audit_log_action_dropdown'),
                         value: selectedKey,
-                        itemBuilder: (_, val) => Text(
-                          val == _allActionsKey ? 'All actions' : val,
-                        ),
-                        popup: (_) => SelectPopup<String>(
-                          items: SelectItemList(
-                            children: [
-                              const SelectItemButton<String>(
-                                value: _allActionsKey,
-                                child: Text('All actions'),
-                              ),
-                              for (final action in AuditAction.values)
-                                SelectItemButton<String>(
-                                  value: action.name,
-                                  child: Text(action.name),
-                                ),
-                            ],
+                        options: [
+                          const AppSelectOption<String>(
+                            value: _allActionsKey,
+                            label: 'All actions',
                           ),
-                        ),
+                          for (final action in AuditAction.values)
+                            AppSelectOption<String>(
+                              value: action.name,
+                              label: action.name,
+                            ),
+                        ],
                         onChanged: (val) {
                           if (val == null || val == _allActionsKey) {
                             setState(() => _actionFilter = null);
