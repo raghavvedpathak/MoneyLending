@@ -126,7 +126,7 @@ class _MoneyLendingAppState extends ConsumerState<MoneyLendingApp>
           title: 'Money Lending',
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
-          themeMode: ThemeMode.light,
+          themeMode: ThemeMode.system,
           materialThemeBuilder: AppTheme.buildMaterialTheme,
           routerConfig: router,
           debugShowCheckedModeBanner: false,

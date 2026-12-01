@@ -383,6 +383,13 @@ class _AppShellScaffold extends StatelessWidget {
           decoration: BoxDecoration(
             color: theme.colorScheme.card,
             border: Border(top: BorderSide(color: theme.colorScheme.border)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0D0F172A),
+                blurRadius: 16,
+                offset: Offset(0, -3),
+              ),
+            ],
           ),
           child: NavigationBar(
             selectedIndex: selectedIndex,

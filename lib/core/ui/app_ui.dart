@@ -108,15 +108,31 @@ abstract final class AppTokens {
   static const double space32 = 32.0;
 
   // Radii
-  static const double radius8 = 8.0;
-  static const double radius12 = 12.0;
-  static const double radius16 = 16.0;
-  static const double radius24 = 24.0;
+  static const double radius8 = 10.0;
+  static const double radius12 = 16.0;
+  static const double radius16 = 20.0;
+  static const double radius24 = 28.0;
 
   // Elevations
   static const double elevation0 = 0.0;
-  static const double elevation1 = 0.0;
-  static const double elevation2 = 1.0;
+  static const double elevation1 = 2.0;
+  static const double elevation2 = 6.0;
+
+  // Soft Ambient Card Shadows
+  static const List<BoxShadow> cardShadows = [
+    BoxShadow(
+      color: Color(0x0A0F172A),
+      blurRadius: 14,
+      offset: Offset(0, 4),
+    ),
+  ];
+  static const List<BoxShadow> cardShadowsDark = [
+    BoxShadow(
+      color: Color(0x33000000),
+      blurRadius: 16,
+      offset: Offset(0, 6),
+    ),
+  ];
 
   // Touch Target & Icons
   static const double minTouchTarget = 48.0;
@@ -137,32 +153,32 @@ abstract final class AppTokens {
     FontFeature.tabularFigures(),
   ];
 
-  // Primary Financial Palette (Modern Crisp Slate + Royal Indigo + Gold)
-  static const Color primaryNavy = Color(0xFF0F172A);
-  static const Color primaryNavyLight = Color(0xFF1E3A8A);
-  static const Color primaryTint = Color(0xFFEFF6FF);
-  static const Color accentGold = Color(0xFFB45309);
+  // Primary Financial Palette (Modern Fintech Royal Indigo + Emerald + Warm Gold)
+  static const Color primaryNavy = Color(0xFF3730A3);
+  static const Color primaryNavyLight = Color(0xFF4F46E5);
+  static const Color primaryTint = Color(0xFFEEF2FF);
+  static const Color accentGold = Color(0xFFD97706);
   static const Color accentGoldLight = Color(0xFFFEF3C7);
-  static const Color surfaceLight = Color(0xFFF4F6FA);
+  static const Color surfaceLight = Color(0xFFF3F6FC);
   static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color surfaceSubtle = Color(0xFFF8FAFC);
-  static const Color borderSubtle = Color(0xFFE2E8F0);
+  static const Color surfaceSubtle = Color(0xFFF4F6FB);
+  static const Color borderSubtle = Color(0xFFE6EAF2);
   static const Color borderStrong = Color(0xFFCBD5E1);
   static const Color textPrimary = Color(0xFF0F172A);
   static const Color textMuted = Color(0xFF64748B);
 
   // Dark Surface Palette
-  static const Color surfaceDark = Color(0xFF0B1120);
-  static const Color cardDark = Color(0xFF1E293B);
-  static const Color borderDark = Color(0xFF334155);
+  static const Color surfaceDark = Color(0xFF0B0F1A);
+  static const Color cardDark = Color(0xFF141B2D);
+  static const Color borderDark = Color(0xFF232E47);
   static const Color textMutedDark = Color(0xFF94A3B8);
 
   // Semantic Colors
-  static const Color semanticGreen = Color(0xFF15803D);
-  static const Color semanticGreenContainer = Color(0xFFDCFCE7);
-  static const Color semanticRed = Color(0xFFB91C1C);
+  static const Color semanticGreen = Color(0xFF059669);
+  static const Color semanticGreenContainer = Color(0xFFD1FAE5);
+  static const Color semanticRed = Color(0xFFDC2626);
   static const Color semanticRedContainer = Color(0xFFFEE2E2);
-  static const Color semanticYellow = Color(0xFFB45309);
+  static const Color semanticYellow = Color(0xFFD97706);
   static const Color semanticYellowContainer = Color(0xFFFEF3C7);
 
   // Media Viewer Lightbox Colors
@@ -283,7 +299,7 @@ abstract final class AppTheme {
     popoverForeground: AppTokens.textPrimary,
     primary: AppTokens.primaryNavy,
     primaryForeground: AppTokens.surfaceWhite,
-    secondary: Color(0xFFF1F5F9),
+    secondary: Color(0xFFEDF2F9),
     secondaryForeground: AppTokens.textPrimary,
     muted: Color(0xFFF1F5F9),
     mutedForeground: AppTokens.textMuted,
@@ -304,19 +320,19 @@ abstract final class AppTheme {
     cardForeground: Color(0xFFF8FAFC),
     popover: AppTokens.cardDark,
     popoverForeground: Color(0xFFF8FAFC),
-    primary: Color(0xFFF8FAFC),
-    primaryForeground: AppTokens.primaryNavy,
-    secondary: Color(0xFF1E293B),
+    primary: Color(0xFF6366F1),
+    primaryForeground: Color(0xFFFFFFFF),
+    secondary: Color(0xFF1E2942),
     secondaryForeground: Color(0xFFF8FAFC),
-    muted: Color(0xFF1E293B),
+    muted: Color(0xFF1B2438),
     mutedForeground: AppTokens.textMutedDark,
-    accent: Color(0xFF1E293B),
-    accentForeground: Color(0xFFF8FAFC),
-    destructive: Color(0xFF991B1B),
-    destructiveForeground: Color(0xFFF8FAFC),
+    accent: Color(0xFF1E294A),
+    accentForeground: Color(0xFFC7D2FE),
+    destructive: Color(0xFFEF4444),
+    destructiveForeground: Color(0xFFFFFFFF),
     border: AppTokens.borderDark,
     input: AppTokens.borderDark,
-    ring: Color(0xFFCBD5E1),
+    ring: Color(0xFF818CF8),
   );
 
   static ShadTextTheme _textTheme(ShadColorScheme colors) {
@@ -387,19 +403,19 @@ abstract final class AppTheme {
   static const ShadButtonSizesTheme _buttonSizesTheme = ShadButtonSizesTheme(
     regular: ShadButtonSizeTheme(
       height: 0,
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 11),
     ),
     sm: ShadButtonSizeTheme(
       height: 0,
-      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     ),
     lg: ShadButtonSizeTheme(
       height: 0,
-      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      padding: EdgeInsets.symmetric(horizontal: 22, vertical: 13),
     ),
     icon: ShadButtonSizeTheme(
-      height: 36,
-      width: 36,
+      height: 40,
+      width: 40,
       padding: EdgeInsets.zero,
     ),
   );
@@ -408,35 +424,39 @@ abstract final class AppTheme {
     Brightness brightness,
     ShadColorScheme colorScheme,
   ) {
-    final radius = BorderRadius.circular(AppTokens.radius12);
+    final isDark = brightness == Brightness.dark;
+    final cardRadius = BorderRadius.circular(AppTokens.radius12);
+    final controlRadius = BorderRadius.circular(12);
+    final inputFill = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+
     return ShadThemeData(
       brightness: brightness,
       colorScheme: colorScheme,
-      radius: radius,
+      radius: controlRadius,
       textTheme: _textTheme(colorScheme),
       buttonSizesTheme: _buttonSizesTheme,
       cardTheme: ShadCardTheme(
         backgroundColor: colorScheme.card,
-        radius: radius,
+        radius: cardRadius,
         padding: const EdgeInsets.all(AppTokens.space16),
         border: ShadBorder.all(
           color: colorScheme.border,
           width: 1,
         ),
-        shadows: const [],
+        shadows: isDark ? AppTokens.cardShadowsDark : AppTokens.cardShadows,
       ),
       inputTheme: ShadInputTheme(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         decoration: ShadDecoration(
-          color: colorScheme.card,
+          color: inputFill,
           border: ShadBorder.all(
-            color: colorScheme.input,
+            color: colorScheme.border,
             width: 1,
             radius: BorderRadius.circular(AppTokens.radius8),
           ),
           focusedBorder: ShadBorder.all(
             color: colorScheme.ring,
-            width: 1.5,
+            width: 1.8,
             radius: BorderRadius.circular(AppTokens.radius8),
           ),
         ),
@@ -504,8 +524,10 @@ abstract final class AppTheme {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
-        titleTextStyle: shad.textTheme.large.copyWith(
-          fontWeight: FontWeight.w600,
+        titleTextStyle: shad.textTheme.h3.copyWith(
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
           color: colors.foreground,
         ),
       ),
@@ -518,13 +540,14 @@ abstract final class AppTheme {
         backgroundColor: colors.card,
         surfaceTintColor: Colors.transparent,
         indicatorColor: colors.accent,
+        indicatorShape: const StadiumBorder(),
         elevation: 0,
-        height: 68,
+        height: 70,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
-            size: 20,
+            size: 22,
             color: selected ? colors.primary : colors.mutedForeground,
           );
         }),
@@ -532,7 +555,7 @@ abstract final class AppTheme {
           final selected = states.contains(WidgetState.selected);
           return shad.textTheme.muted.copyWith(
             fontSize: 11,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             color: selected ? colors.primary : colors.mutedForeground,
           );
         }),
@@ -582,6 +605,7 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = ShadTheme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final radius = borderRadius ?? BorderRadius.circular(AppTokens.radius12);
     return Container(
       clipBehavior: clipBehavior,
@@ -593,6 +617,7 @@ class AppCard extends StatelessWidget {
           color: borderColor ?? theme.colorScheme.border,
           width: 1,
         ),
+        boxShadow: isDark ? AppTokens.cardShadowsDark : AppTokens.cardShadows,
       ),
       child: child,
     );
@@ -770,12 +795,12 @@ class AppListTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: radius,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: AppTokens.minTouchTarget),
+          constraints: const BoxConstraints(minHeight: 52),
           child: Padding(
             padding: padding ??
                 const EdgeInsets.symmetric(
                   horizontal: AppTokens.space12,
-                  vertical: AppTokens.space8,
+                  vertical: 10,
                 ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -999,7 +1024,7 @@ Future<T?> showAdaptiveModal<T>({
       context: context,
       side: ShadSheetSide.bottom,
       isDismissible: isDismissible,
-      barrierColor: const Color.fromRGBO(0, 0, 0, 0.55),
+      barrierColor: const Color.fromRGBO(15, 23, 42, 0.45),
       builder: (modalContext) {
         final theme = ShadTheme.of(modalContext);
         final maxH = MediaQuery.sizeOf(modalContext).height * 0.92;
@@ -1017,6 +1042,13 @@ Future<T?> showAdaptiveModal<T>({
               border: Border(
                 top: BorderSide(color: theme.colorScheme.border),
               ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x260F172A),
+                  blurRadius: 24,
+                  offset: Offset(0, -6),
+                ),
+              ],
             ),
             child: SafeArea(
               top: false,
@@ -1024,13 +1056,14 @@ Future<T?> showAdaptiveModal<T>({
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.only(top: AppTokens.space8),
+                    padding: const EdgeInsets.only(top: AppTokens.space12),
                     child: Container(
-                      width: 36,
+                      width: 44,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.border,
-                        borderRadius: BorderRadius.circular(2),
+                        color: theme.colorScheme.mutedForeground
+                            .withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(99),
                       ),
                     ),
                   ),
@@ -1465,9 +1498,25 @@ class AppStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return isActive
-        ? ShadBadge.outline(child: Text(activeLabel))
-        : ShadBadge.secondary(child: Text(settledLabel));
+    final theme = ShadTheme.of(context);
+    if (!isActive) {
+      return ShadBadge.secondary(child: Text(settledLabel));
+    }
+    final isDark = theme.brightness == Brightness.dark;
+    return ShadBadge.outline(
+      backgroundColor: isDark
+          ? const Color(0xFF064E3B)
+          : AppTokens.semanticGreenContainer,
+      foregroundColor:
+          isDark ? const Color(0xFF6EE7B7) : AppTokens.semanticGreen,
+      child: Text(
+        activeLabel,
+        style: TextStyle(
+          color: isDark ? const Color(0xFF6EE7B7) : AppTokens.semanticGreen,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
   }
 }
 

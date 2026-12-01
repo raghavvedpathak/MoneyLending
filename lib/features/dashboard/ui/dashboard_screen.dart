@@ -949,13 +949,14 @@ class _SummaryCardsGrid extends StatelessWidget {
                         vertical: AppTokens.space8,
                       ),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.muted,
+                        color: theme.colorScheme.accent,
                         borderRadius: BorderRadius.circular(AppTokens.radius8),
                       ),
                       child: Text(
                         'Total due: ${formatCurrency(stats.totalDueBorrowers)}',
                         style: theme.textTheme.small.copyWith(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.accentForeground,
                         ),
                       ),
                     ),
@@ -1025,13 +1026,18 @@ class _SummaryCardsGrid extends StatelessWidget {
                         vertical: AppTokens.space8,
                       ),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.muted,
+                        color: theme.brightness == Brightness.dark
+                            ? theme.colorScheme.muted
+                            : AppTokens.accentGoldLight,
                         borderRadius: BorderRadius.circular(AppTokens.radius8),
                       ),
                       child: Text(
                         'Total due to lenders: ${formatCurrency(stats.totalDueLenders)}',
                         style: theme.textTheme.small.copyWith(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
+                          color: theme.brightness == Brightness.dark
+                              ? theme.colorScheme.foreground
+                              : AppTokens.accentGold,
                         ),
                       ),
                     ),
