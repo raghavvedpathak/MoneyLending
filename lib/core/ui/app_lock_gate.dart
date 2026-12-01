@@ -9,7 +9,6 @@ import '../clock/clock.dart';
 import '../data/providers/repository_providers.dart';
 import '../security/app_lock_controller.dart';
 import '../security/pin_hasher.dart';
-import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Top-level security gate rendered above the navigator when App Lock is engaged
@@ -111,17 +110,37 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
     }
   }
 
-  Future<void> _confirmForgotPinReset() async {
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (_) => const _ForgotPinResetDialog(),
+  Future<void> _confirmForgotPinReset(BuildContext dialogParentContext) async {
+    if (_busy) return;
+    final confirmed = await showTypedConfirmDialog(
+      dialogParentContext,
+      title: AppText.resetAppTitle,
+      message: AppText.resetAppConfirmMessage,
+      requiredWord: 'RESET',
+      confirmLabel: AppText.resetAppTitle,
+      inputFieldKey: const Key('lock_gate_reset_confirm_field'),
+      confirmButtonKey: const Key('lock_gate_reset_confirm_button'),
+      useRootNavigator: false,
     );
 
-    if (confirmed == true && mounted) {
-      await ref.read(settingsRepositoryProvider).resetApp();
+    if (!confirmed || !mounted) return;
+    setState(() {
+      _busy = true;
+      _errorText = null;
+    });
+    try {
+      await ref.read(backupCoordinatorProvider).runExclusive(
+            () => ref.read(settingsRepositoryProvider).resetApp(),
+          );
+      await ref.read(appLockControllerProvider.notifier).initializeOnStartup();
       _pinController.clear();
+    } catch (e) {
       if (mounted) {
-        setState(() => _errorText = null);
+        setState(() => _errorText = 'Reset app failed: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
       }
     }
   }
@@ -280,17 +299,22 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
                                     ),
                                   ],
                                   const Gap(AppTokens.space12),
-                                  ShadButton.ghost(
-                                    key: const Key(
-                                      'lock_gate_forgot_pin_reset',
-                                    ),
-                                    enabled: !_busy,
-                                    onPressed: _confirmForgotPinReset,
-                                    child: const Flexible(
-                                      child: Text(
-                                        'Forgot PIN? Reset app',
-                                        softWrap: true,
-                                        textAlign: TextAlign.center,
+                                  Builder(
+                                    builder: (dialogParentContext) =>
+                                        ShadButton.ghost(
+                                      key: const Key(
+                                        'lock_gate_forgot_pin_reset',
+                                      ),
+                                      enabled: !_busy,
+                                      onPressed: () => _confirmForgotPinReset(
+                                        dialogParentContext,
+                                      ),
+                                      child: const Flexible(
+                                        child: Text(
+                                          'Forgot PIN? Reset app',
+                                          softWrap: true,
+                                          textAlign: TextAlign.center,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -308,62 +332,6 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ForgotPinResetDialog extends StatefulWidget {
-  const _ForgotPinResetDialog();
-
-  @override
-  State<_ForgotPinResetDialog> createState() => _ForgotPinResetDialogState();
-}
-
-class _ForgotPinResetDialogState extends State<_ForgotPinResetDialog> {
-  final TextEditingController _ctrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final matches = _ctrl.text.trim() == 'RESET';
-    return ShadDialog.alert(
-      title: const Text(AppText.resetAppTitle),
-      actions: [
-        ShadButton.ghost(
-          onPressed: () => closeAppModal<bool>(context, false),
-          child: const Text(AppText.actionCancel),
-        ),
-        ShadButton.destructive(
-          key: const Key('lock_gate_reset_confirm_button'),
-          enabled: matches,
-          onPressed: () => closeAppModal<bool>(context, true),
-          child: const Text(AppText.resetAppTitle),
-        ),
-      ],
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(AppText.resetAppConfirmMessage),
-            const Gap(AppTokens.space12),
-            AppFormField(
-              label: 'Type RESET to confirm',
-              child: ShadInput(
-                key: const Key('lock_gate_reset_confirm_field'),
-                controller: _ctrl,
-                autofocus: true,
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -5,7 +5,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../clock/clock.dart';
 import '../data/backup/backup_coordinator.dart';
 import '../data/providers/repository_providers.dart';
-import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Shows an in-app warning banner when backups need attention (§Step 10, D39):

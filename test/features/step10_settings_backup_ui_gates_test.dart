@@ -19,8 +19,6 @@ import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
 import 'package:money_lending/core/security/app_lock_controller.dart';
-import 'package:money_lending/core/ui/app_lock_gate.dart';
-import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/features/settings/ui/settings_screen.dart';
 import 'package:path/path.dart' as p;
@@ -651,6 +649,64 @@ void main() {
         await tester.pumpAndSettle();
         expect(fakeLockSvc.biometricCalls, equals(1));
         expect(find.byKey(const Key('app_lock_gate_screen')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'AppLockGate Forgot PIN Reset clears PIN/data and immediately unlocks UI',
+      (tester) async {
+        final container = await pumpSettingsHarness(
+          tester,
+          home: const Scaffold(
+            body: Center(child: Text('Unlocked Home')),
+          ),
+        );
+        await container
+            .read(appLockControllerProvider.notifier)
+            .enableWithPin(pin: '2468');
+        container.read(appLockControllerProvider.notifier).lockNow();
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('app_lock_gate_screen')), findsOneWidget);
+        expect(find.text('Unlocked Home'), findsNothing);
+
+        final forgotBtn = find.byKey(const Key('lock_gate_forgot_pin_reset'));
+        await tester.ensureVisible(forgotBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(forgotBtn);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('lock_gate_reset_confirm_field')),
+          'RESET',
+        );
+        await tester.pumpAndSettle();
+        final confirmBtn =
+            find.byKey(const Key('lock_gate_reset_confirm_button'));
+        expect(tester.widget<ShadButton>(confirmBtn).enabled, isTrue);
+        await tester.ensureVisible(confirmBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(confirmBtn);
+        await tester.pumpAndSettle();
+        for (int i = 0;
+            i < 20 && container.read(appLockControllerProvider).isLocked;
+            i++) {
+          await tester.runAsync(() async {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          });
+          await tester.pumpAndSettle();
+        }
+
+        expect(confirmBtn, findsNothing);
+        expect(find.textContaining('Reset app failed'), findsNothing);
+        expect(await fakePinStore.read(PinStorageKeys.pinHash), isNull);
+        final postSettings =
+            await container.read(settingsRepositoryProvider).getSettingsOnce();
+        expect(postSettings.appLockEnabled, isFalse);
+        expect(container.read(appLockControllerProvider).isLocked, isFalse);
+        expect(container.read(appLockControllerProvider).enabled, isFalse);
+        expect(find.byKey(const Key('app_lock_gate_screen')), findsNothing);
+        expect(find.text('Unlocked Home'), findsOneWidget);
       },
     );
   });

@@ -8,7 +8,6 @@ import '../engine/ledger_engine.dart';
 import '../format/format.dart';
 import '../navigation/app_route.dart';
 import '../navigation/navigation_helpers.dart';
-import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Live item category picker backed by `watchCurrentRates()` (§Step 5).

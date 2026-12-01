@@ -12,7 +12,6 @@ import 'core/data/providers/repository_providers.dart';
 import 'core/pdf/temp_share_cleanup.dart';
 import 'core/platform/platform_providers.dart';
 import 'core/security/app_lock_controller.dart';
-import 'core/ui/app_lock_gate.dart';
 import 'core/ui/app_ui.dart';
 import 'platform/windows/windows_close_backup_hook.dart';
 

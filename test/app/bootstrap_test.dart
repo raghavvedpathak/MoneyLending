@@ -9,7 +9,6 @@ import 'package:money_lending/core/clock/clock.dart';
 import 'package:money_lending/core/data/database/database.dart' show AppDatabase;
 import 'package:money_lending/core/data/providers/repository_providers.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
-import 'package:money_lending/core/ui/ui_state.dart';
 import 'package:money_lending/features/dashboard/ui/dashboard_screen.dart';
 import 'package:money_lending/features/reports/providers/reports_provider.dart';
 import 'package:money_lending/features/reports/ui/reports_screen.dart';

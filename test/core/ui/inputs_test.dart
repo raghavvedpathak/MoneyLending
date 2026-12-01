@@ -4,10 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/clock/clock.dart';
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
-import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
-import 'package:money_lending/core/ui/date_input_field.dart';
-import 'package:money_lending/core/ui/money_input_field.dart';
 
 void main() {
   group('§1.7 UI Inputs: MoneyInputField and DateInputField', () {

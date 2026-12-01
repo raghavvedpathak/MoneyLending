@@ -7,7 +7,6 @@ import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/enums.dart';
 import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/party.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 
 /// Modal dialog/sheet to create or edit a Lender (D63, G.6 Gate 13, §Step 6).

@@ -29,7 +29,6 @@ import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/media/photo_pipeline.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
-import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/features/record_entry/ui/add_edit_record_sheet.dart';
 import 'package:money_lending/features/record_entry/ui/full_screen_photo_viewer.dart';

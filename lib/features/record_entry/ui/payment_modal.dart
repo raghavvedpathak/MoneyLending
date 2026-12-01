@@ -11,10 +11,7 @@ import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/payment.dart';
 import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
-import '../../../core/ui/date_input_field.dart';
-import '../../../core/ui/money_input_field.dart';
 import 'payment_delete_helper.dart';
 
 /// Add Payment / Refund dialog/sheet (§Step 7, R614-6, R614-7, D58).

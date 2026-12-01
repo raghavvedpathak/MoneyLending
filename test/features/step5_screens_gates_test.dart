@@ -23,9 +23,7 @@ import 'package:money_lending/core/domain/risk.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
-import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
-import 'package:money_lending/core/ui/item_category_picker.dart';
 import 'package:path/path.dart' as p;
 
 Uint8List _testPng({int r = 20, int g = 140, int b = 220}) {

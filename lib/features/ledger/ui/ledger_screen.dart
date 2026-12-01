@@ -12,10 +12,7 @@ import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
-import '../../../core/ui/adaptive_list_detail.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
-import '../../../core/ui/new_record_launcher.dart';
 
 enum LedgerTypeFilter { all, borrower, lender }
 
@@ -358,9 +355,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                       ),
                     ],
                   ),
-                  trailing: isActive
-                      ? const ShadBadge.outline(child: Text('Active'))
-                      : const ShadBadge.secondary(child: Text('Settled')),
+                  trailing: AppStatusBadge(isActive: isActive),
                   onTap: () =>
                       openDetail(context, AppRoute.recordDetail(rec.id)),
                 );

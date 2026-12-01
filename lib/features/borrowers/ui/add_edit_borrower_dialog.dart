@@ -11,9 +11,7 @@ import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/photo_store.dart';
 import '../../../core/platform/platform_providers.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
-import '../../../core/ui/lazy_photo_thumbnail.dart';
 
 /// Modal dialog/sheet to create or edit a Borrower (D30–D33, §Step 5).
 ///

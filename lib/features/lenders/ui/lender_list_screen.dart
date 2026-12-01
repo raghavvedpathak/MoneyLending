@@ -6,7 +6,6 @@ import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/enums.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import 'add_edit_lender_dialog.dart';
 

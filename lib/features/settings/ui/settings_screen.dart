@@ -19,10 +19,7 @@ import '../../../core/navigation/navigation_helpers.dart';
 import '../../../core/platform/platform_providers.dart';
 import '../../../core/security/app_lock_controller.dart';
 import '../../../core/security/pin_hasher.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
-import '../../../core/ui/backup_reminder_banner.dart';
-import 'danger_confirm_dialog.dart';
 import 'restore_preview_dialog.dart';
 
 /// Settings tab root screen (§Step 10: Business Info, Backup/Restore, App Lock,

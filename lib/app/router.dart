@@ -5,11 +5,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../core/navigation/app_route.dart';
 import '../core/navigation/navigation_helpers.dart';
-import '../core/ui/adaptive_list_detail.dart';
-import '../core/ui/app_text.dart';
 import '../core/ui/app_ui.dart';
-import '../core/ui/backup_reminder_banner.dart';
-import '../core/ui/new_record_launcher.dart';
 import '../features/borrowers/ui/borrower_detail_screen.dart';
 import '../features/borrowers/ui/borrower_list_screen.dart';
 import '../features/dashboard/ui/dashboard_screen.dart';

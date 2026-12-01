@@ -4,7 +4,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../../core/data/backup/backup_restore_service.dart';
 import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 
 /// Displays the full D39 / D60 pre-restore confirmation summary before

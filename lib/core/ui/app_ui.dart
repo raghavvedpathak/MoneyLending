@@ -3,6 +3,24 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'app_text.dart';
+
+export 'adaptive_card_grid.dart';
+export 'adaptive_list_detail.dart';
+export 'app_lock_gate.dart';
+export 'app_text.dart';
+export 'backup_reminder_banner.dart';
+export 'date_input_field.dart';
+export 'item_category_picker.dart';
+export 'lazy_photo_thumbnail.dart';
+export 'money_input_field.dart';
+export 'new_record_launcher.dart';
+export 'party/borrower_picker.dart';
+export 'party/lender_picker.dart';
+export 'party/party_picker_base.dart';
+export 'pdf_export_helper.dart';
+export 'ui_state.dart';
+
 // ============================================================================
 // LAYOUT SPACER (Drop-in Gap matching Flex direction)
 // ============================================================================
@@ -386,20 +404,23 @@ abstract final class AppTheme {
     ),
   );
 
-  static ShadThemeData get lightTheme {
+  static ShadThemeData _buildShadTheme(
+    Brightness brightness,
+    ShadColorScheme colorScheme,
+  ) {
     final radius = BorderRadius.circular(AppTokens.radius12);
     return ShadThemeData(
-      brightness: Brightness.light,
-      colorScheme: _lightColorScheme,
+      brightness: brightness,
+      colorScheme: colorScheme,
       radius: radius,
-      textTheme: _textTheme(_lightColorScheme),
+      textTheme: _textTheme(colorScheme),
       buttonSizesTheme: _buttonSizesTheme,
       cardTheme: ShadCardTheme(
-        backgroundColor: _lightColorScheme.card,
+        backgroundColor: colorScheme.card,
         radius: radius,
         padding: const EdgeInsets.all(AppTokens.space16),
         border: ShadBorder.all(
-          color: _lightColorScheme.border,
+          color: colorScheme.border,
           width: 1,
         ),
         shadows: const [],
@@ -407,14 +428,14 @@ abstract final class AppTheme {
       inputTheme: ShadInputTheme(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: ShadDecoration(
-          color: _lightColorScheme.card,
+          color: colorScheme.card,
           border: ShadBorder.all(
-            color: _lightColorScheme.input,
+            color: colorScheme.input,
             width: 1,
             radius: BorderRadius.circular(AppTokens.radius8),
           ),
           focusedBorder: ShadBorder.all(
-            color: _lightColorScheme.ring,
+            color: colorScheme.ring,
             width: 1.5,
             radius: BorderRadius.circular(AppTokens.radius8),
           ),
@@ -422,7 +443,7 @@ abstract final class AppTheme {
       ),
       primaryDialogTheme: ShadDialogTheme(
         radius: BorderRadius.circular(AppTokens.radius16),
-        backgroundColor: _lightColorScheme.card,
+        backgroundColor: colorScheme.card,
         padding: const EdgeInsets.all(AppTokens.space24),
         constraints: const BoxConstraints(
           maxWidth: LayoutBreakpoints.maxDialogWidth,
@@ -430,12 +451,12 @@ abstract final class AppTheme {
       ),
       alertDialogTheme: ShadDialogTheme(
         radius: BorderRadius.circular(AppTokens.radius16),
-        backgroundColor: _lightColorScheme.card,
+        backgroundColor: colorScheme.card,
         padding: const EdgeInsets.all(AppTokens.space24),
         constraints: const BoxConstraints(maxWidth: 460),
       ),
       sheetTheme: ShadSheetTheme(
-        backgroundColor: _lightColorScheme.card,
+        backgroundColor: colorScheme.card,
         radius: const BorderRadius.vertical(
           top: Radius.circular(AppTokens.radius24),
         ),
@@ -443,26 +464,11 @@ abstract final class AppTheme {
     );
   }
 
-  static ShadThemeData get darkTheme {
-    final radius = BorderRadius.circular(AppTokens.radius12);
-    return ShadThemeData(
-      brightness: Brightness.dark,
-      colorScheme: _darkColorScheme,
-      radius: radius,
-      textTheme: _textTheme(_darkColorScheme),
-      buttonSizesTheme: _buttonSizesTheme,
-      cardTheme: ShadCardTheme(
-        backgroundColor: _darkColorScheme.card,
-        radius: radius,
-        padding: const EdgeInsets.all(AppTokens.space16),
-        border: ShadBorder.all(
-          color: _darkColorScheme.border,
-          width: 1,
-        ),
-        shadows: const [],
-      ),
-    );
-  }
+  static ShadThemeData get lightTheme =>
+      _buildShadTheme(Brightness.light, _lightColorScheme);
+
+  static ShadThemeData get darkTheme =>
+      _buildShadTheme(Brightness.dark, _darkColorScheme);
 
   static ThemeData buildMaterialTheme(BuildContext context, ThemeData base) {
     final shad = ShadTheme.of(context);
@@ -610,8 +616,9 @@ class AppIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = backgroundColor ?? AppTokens.primaryTint;
-    final fg = foregroundColor ?? AppTokens.primaryNavy;
+    final theme = ShadTheme.of(context);
+    final bg = backgroundColor ?? theme.colorScheme.accent;
+    final fg = foregroundColor ?? theme.colorScheme.primary;
     return Container(
       width: size,
       height: size,
@@ -703,7 +710,7 @@ class AppFormField extends StatelessWidget {
             style: theme.textTheme.small.copyWith(
               fontWeight: FontWeight.w500,
               color: hasError
-                  ? AppTokens.semanticRed
+                  ? theme.colorScheme.destructive
                   : theme.colorScheme.foreground,
             ),
           ),
@@ -715,7 +722,7 @@ class AppFormField extends StatelessWidget {
           Text(
             errorText!,
             style: theme.textTheme.muted.copyWith(
-              color: AppTokens.semanticRed,
+              color: theme.colorScheme.destructive,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -1141,7 +1148,7 @@ Future<DateTime?> showAppDatePicker({
             actions: [
               ShadButton.ghost(
                 onPressed: () => closeAppModal<DateTime?>(ctx),
-                child: const Text('Cancel'),
+                child: const Text(AppText.actionCancel),
               ),
               ShadButton(
                 onPressed: () => closeAppModal<DateTime?>(ctx, selected),
@@ -1315,7 +1322,7 @@ class _AppOverflowMenuState extends State<AppOverflowMenu> {
                   key: item.key,
                   mainAxisAlignment: MainAxisAlignment.start,
                   foregroundColor: item.destructive
-                      ? AppTokens.semanticRed
+                      ? theme.colorScheme.destructive
                       : theme.colorScheme.foreground,
                   leading: item.icon != null
                       ? Icon(item.icon, size: 16)
@@ -1439,6 +1446,124 @@ class _AppSelectState<T> extends State<AppSelect<T>> {
           onChanged: isEnabled ? widget.onChanged : null,
         );
       },
+    );
+  }
+}
+
+/// Consistent status badge for Active vs Settled records across lists & detail views.
+class AppStatusBadge extends StatelessWidget {
+  final bool isActive;
+  final String activeLabel;
+  final String settledLabel;
+
+  const AppStatusBadge({
+    super.key,
+    required this.isActive,
+    this.activeLabel = 'Active',
+    this.settledLabel = 'Settled',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return isActive
+        ? ShadBadge.outline(child: Text(activeLabel))
+        : ShadBadge.secondary(child: Text(settledLabel));
+  }
+}
+
+/// Central confirmation dialog requiring an exact typed word (`DELETE` or `RESET`)
+/// before executing destructive actions (§Step 10).
+Future<bool> showTypedConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String requiredWord,
+  required String confirmLabel,
+  Key? confirmButtonKey,
+  Key? inputFieldKey,
+  bool useRootNavigator = true,
+}) async {
+  final result = await showAppDialog<bool>(
+    context: context,
+    useRootNavigator: useRootNavigator,
+    builder: (dialogCtx) => _TypedConfirmDialog(
+      title: title,
+      message: message,
+      requiredWord: requiredWord,
+      confirmLabel: confirmLabel,
+      confirmButtonKey: confirmButtonKey,
+      inputFieldKey: inputFieldKey,
+    ),
+  );
+  return result == true;
+}
+
+class _TypedConfirmDialog extends StatefulWidget {
+  final String title;
+  final String message;
+  final String requiredWord;
+  final String confirmLabel;
+  final Key? confirmButtonKey;
+  final Key? inputFieldKey;
+
+  const _TypedConfirmDialog({
+    required this.title,
+    required this.message,
+    required this.requiredWord,
+    required this.confirmLabel,
+    this.confirmButtonKey,
+    this.inputFieldKey,
+  });
+
+  @override
+  State<_TypedConfirmDialog> createState() => _TypedConfirmDialogState();
+}
+
+class _TypedConfirmDialogState extends State<_TypedConfirmDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final matches = _controller.text.trim() == widget.requiredWord;
+    return ShadDialog.alert(
+      title: Text(widget.title),
+      actions: [
+        ShadButton.ghost(
+          onPressed: () => closeAppModal<bool>(context, false),
+          child: const Text(AppText.actionCancel),
+        ),
+        ShadButton.destructive(
+          key: widget.confirmButtonKey ?? const Key('typed_confirm_button'),
+          enabled: matches,
+          onPressed: () => closeAppModal<bool>(context, true),
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.message),
+            const Gap(AppTokens.space16),
+            AppFormField(
+              label: 'Type ${widget.requiredWord} to confirm',
+              child: ShadInput(
+                key: widget.inputFieldKey ?? const Key('typed_confirm_input'),
+                controller: _controller,
+                autofocus: true,
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

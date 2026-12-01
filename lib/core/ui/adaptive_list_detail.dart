@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Shared two-pane adaptive list + detail container (R64-5, D47, §Step 5).

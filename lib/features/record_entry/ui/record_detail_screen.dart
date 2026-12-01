@@ -18,9 +18,7 @@ import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
-import '../../../core/ui/lazy_photo_thumbnail.dart';
 import '../providers/record_detail_provider.dart';
 import 'add_edit_record_sheet.dart';
 import 'full_screen_photo_viewer.dart';
@@ -351,10 +349,7 @@ class RecordDetailScreen extends ConsumerWidget {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        if (isActive)
-                          const ShadBadge.outline(child: Text('Active'))
-                        else
-                          const ShadBadge.secondary(child: Text('Settled')),
+                        AppStatusBadge(isActive: isActive),
                         Text(partyLabel),
                       ],
                     ),

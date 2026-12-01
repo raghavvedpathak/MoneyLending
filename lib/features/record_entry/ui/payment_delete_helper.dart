@@ -8,7 +8,6 @@ import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/payment.dart';
 import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 
 /// Shared R619-1 / D58 / R63-11 payment deletion flow used by both

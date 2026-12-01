@@ -4,10 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/app_settings.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
-import '../../../core/ui/pdf_export_helper.dart';
-import '../../../core/ui/ui_state.dart';
 import '../providers/reports_provider.dart';
 import 'reports_tables.dart';
 

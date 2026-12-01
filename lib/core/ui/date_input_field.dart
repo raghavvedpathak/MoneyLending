@@ -4,7 +4,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../clock/clock.dart';
 import '../domain/date_only.dart';
 import '../format/format.dart';
-import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Formatter that auto-masks pure digits to DD/MM/YYYY or preserves user-entered separators.

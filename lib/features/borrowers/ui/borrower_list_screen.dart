@@ -7,9 +7,7 @@ import '../../../core/domain/party.dart';
 import '../../../core/domain/photo_store.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
-import '../../../core/ui/lazy_photo_thumbnail.dart';
 import 'add_edit_borrower_dialog.dart';
 
 /// Borrowers list pane (or full screen in Compact/Medium) (§Step 5, D30–D33).

@@ -12,12 +12,7 @@ import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
-import '../../../core/ui/adaptive_card_grid.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
-import '../../../core/ui/money_input_field.dart';
-import '../../../core/ui/new_record_launcher.dart';
-import '../../../core/ui/ui_state.dart';
 import '../providers/dashboard_provider.dart';
 
 /// Dashboard tab screen (v1-37 §10.1 tab 1, §Step 5).

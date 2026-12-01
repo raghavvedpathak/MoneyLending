@@ -15,9 +15,7 @@ import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
-import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
-import '../../../core/ui/pdf_export_helper.dart';
 import '../providers/lender_detail_provider.dart';
 import 'add_edit_lender_dialog.dart';
 
@@ -339,12 +337,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              if (isActive)
-                                const ShadBadge.outline(child: Text('Active'))
-                              else
-                                const ShadBadge.secondary(
-                                  child: Text('Settled'),
-                                ),
+                              AppStatusBadge(isActive: isActive),
                             ],
                           ),
                           subtitle: Column(

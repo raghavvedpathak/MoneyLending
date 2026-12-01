@@ -18,7 +18,6 @@ import 'package:money_lending/core/domain/record_type.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
-import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/core/ui/pdf_text_rasterizer.dart';
 import 'package:money_lending/features/borrowers/ui/borrower_detail_screen.dart';
