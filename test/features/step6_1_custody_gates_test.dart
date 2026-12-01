@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -144,9 +143,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadApp.router(
+        child: MaterialApp.router(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           routerConfig: router,
         ),
       ),
@@ -518,8 +517,8 @@ void main() {
           await tester.ensureVisible(necklaceTileFinder);
           await _pumpUntilSettled(tester);
 
-          final bangleTile = tester.widget<ShadCheckbox>(bangleTileFinder);
-          final necklaceTile = tester.widget<ShadCheckbox>(necklaceTileFinder);
+          final bangleTile = tester.widget<AppCheckbox>(bangleTileFinder);
+          final necklaceTile = tester.widget<AppCheckbox>(necklaceTileFinder);
           expect(bangleTile.enabled, isFalse);
           expect(bangleTile.value, isFalse);
           expect(necklaceTile.enabled, isTrue);
@@ -529,11 +528,11 @@ void main() {
           final expectedTooltip = '${lender1.name} (${l1Rec.transactionId})';
           final tooltipFinder = find.ancestor(
             of: bangleTileFinder,
-            matching: find.byType(ShadTooltip),
+            matching: find.byType(AppTooltip),
           );
           expect(tooltipFinder, findsOneWidget);
           final builtTooltip = tester
-              .widget<ShadTooltip>(tooltipFinder)
+              .widget<AppTooltip>(tooltipFinder)
               .builder(tester.element(tooltipFinder));
           expect(builtTooltip, isA<Text>());
           expect((builtTooltip as Text).data, expectedTooltip);

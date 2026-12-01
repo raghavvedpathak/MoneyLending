@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/app/app_launchers.dart';
@@ -177,9 +176,9 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: ShadApp.router(
+            child: MaterialApp.router(
               theme: AppTheme.lightTheme,
-              materialThemeBuilder: AppTheme.buildMaterialTheme,
+              darkTheme: AppTheme.darkTheme,
               routerConfig: router,
             ),
           ),
@@ -308,9 +307,9 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: ShadApp.router(
+            child: MaterialApp.router(
               theme: AppTheme.lightTheme,
-              materialThemeBuilder: AppTheme.buildMaterialTheme,
+              darkTheme: AppTheme.darkTheme,
               routerConfig: router,
             ),
           ),

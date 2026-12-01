@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
@@ -50,7 +49,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
     final isCompact = windowClassOf(context).isCompact;
 
     return Scaffold(
@@ -59,8 +58,8 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: AppTokens.space12),
-            child: ShadButton(
-              size: ShadButtonSize.sm,
+            child: AppButton.tonal(
+              size: AppButtonSize.sm,
               leading: const Icon(AppIcons.add, size: 16),
               onPressed: () => showNewRecordTypeMenuAndSheet(context),
               child: Text(isCompact ? 'New' : AppText.actionNewRecord),
@@ -72,7 +71,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           child: Divider(
             height: 1,
             thickness: 1,
-            color: theme.colorScheme.border,
+            color: theme.colorScheme.outlineVariant,
           ),
         ),
       ),
@@ -95,17 +94,13 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     required bool selected,
     required VoidCallback onPressed,
   }) {
-    return selected
-        ? ShadButton(
-            size: ShadButtonSize.sm,
-            onPressed: onPressed,
-            child: Text(label),
-          )
-        : ShadButton.outline(
-            size: ShadButtonSize.sm,
-            onPressed: onPressed,
-            child: Text(label),
-          );
+    return FilterChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onPressed(),
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+    );
   }
 
   Widget _buildListPane(BuildContext context) {
@@ -113,7 +108,8 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     final borrowersAsync = ref.watch(borrowersProvider);
     final lendersAsync = ref.watch(lendersProvider);
     final today = ref.watch(todayProvider);
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final semantic = context.appColors;
 
     if (recordsAsync.isLoading ||
         borrowersAsync.isLoading ||
@@ -196,7 +192,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ShadInput(
+                AppInput(
                   key: const Key('ledger_search_field'),
                   controller: _searchController,
                   placeholder: const Text('Search party, ID, or TRAN ID'),
@@ -206,7 +202,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                   ),
                   trailing: _searchQuery.isNotEmpty
                       ? ExcludeFocus(
-                          child: ShadIconButton.ghost(
+                          child: AppIconButton.ghost(
                             width: 28,
                             height: 28,
                             padding: EdgeInsets.zero,
@@ -222,8 +218,9 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                 ),
                 const Gap(AppTokens.space8),
                 Wrap(
-                  spacing: AppTokens.space8,
+                  spacing: AppTokens.space6,
                   runSpacing: AppTokens.space6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _buildFilterChip(
                       label: 'All types',
@@ -240,16 +237,10 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     _buildFilterChip(
                       label: AppText.tabLenders,
                       selected: _typeFilter == LedgerTypeFilter.lender,
-                      onPressed: () =>
-                          setState(() => _typeFilter = LedgerTypeFilter.lender),
+                      onPressed: () => setState(
+                          () => _typeFilter = LedgerTypeFilter.lender),
                     ),
-                  ],
-                ),
-                const Gap(AppTokens.space6),
-                Wrap(
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space6,
-                  children: [
+                    const SizedBox(width: AppTokens.space6),
                     _buildFilterChip(
                       label: 'All statuses',
                       selected: _statusFilter == LedgerStatusFilter.all,
@@ -274,10 +265,6 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
             ),
           ),
         ),
-        SliverToBoxAdapter(
-          child:
-              Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
-        ),
         if (filtered.isEmpty)
           const SliverFillRemaining(
             hasScrollBody: false,
@@ -290,20 +277,20 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           )
         else
           SliverPadding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.paddingOf(context).bottom + AppTokens.space16,
+            padding: EdgeInsets.fromLTRB(
+              AppTokens.space12,
+              AppTokens.space4,
+              AppTokens.space12,
+              MediaQuery.paddingOf(context).bottom + AppTokens.space16,
             ),
             sliver: SliverList.separated(
               itemCount: filtered.length,
-              separatorBuilder: (_, _) => Divider(
-                height: 1,
-                thickness: 1,
-                color: theme.colorScheme.border,
-              ),
+              separatorBuilder: (_, _) => const Gap(AppTokens.space8),
               itemBuilder: (context, index) {
                 final rec = filtered[index];
                 final isSelected = rec.id == widget.selectedRecordId;
-                final party = rec.type == RecordType.borrower
+                final isBorrower = rec.type == RecordType.borrower;
+                final party = isBorrower
                     ? borrowers[rec.borrowerId]
                     : lenders[rec.lenderId];
                 final partyName = party is Borrower
@@ -317,47 +304,75 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                 final fin = calculateRecordFinancials(rec, today);
                 final isActive = rec.status == RecordStatus.active;
 
-                return AppListTile(
-                  key: ValueKey('ledger_row_${rec.id}'),
-                  selected: isSelected,
-                  title: Wrap(
-                    spacing: AppTokens.space8,
-                    runSpacing: AppTokens.space4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        rec.transactionId,
-                        style: theme.textTheme.small.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(partyName),
-                      Text(
-                        partyDisplayId,
-                        style: theme.textTheme.muted,
-                      ),
-                    ],
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Gap(AppTokens.space4),
-                      Wrap(
-                        spacing: AppTokens.space12,
-                        runSpacing: AppTokens.space4,
-                        children: [
-                          Text(
-                            'Principal: ${formatCurrency(rec.principalAmount)}',
+                return AppCard(
+                  padding: EdgeInsets.zero,
+                  borderColor: isSelected ? theme.colorScheme.primary : null,
+                  child: AppListTile(
+                    key: ValueKey('ledger_row_${rec.id}'),
+                    selected: isSelected,
+                    leading: AppIconBadge(
+                      icon: isBorrower
+                          ? AppIcons.borrowers
+                          : AppIcons.lenders,
+                      backgroundColor: isBorrower
+                          ? theme.colorScheme.primaryContainer
+                          : semantic.amberContainer,
+                      foregroundColor: isBorrower
+                          ? theme.colorScheme.onPrimaryContainer
+                          : semantic.amber,
+                    ),
+                    title: Wrap(
+                      spacing: AppTokens.space6,
+                      runSpacing: AppTokens.space4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(partyName),
+                        Text(
+                          rec.transactionId,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
-                          Text(formatDate(rec.startDate)),
-                          Text('Due: ${formatCurrency(fin.totalDue)}'),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Gap(2),
+                        Wrap(
+                          spacing: AppTokens.space6,
+                          runSpacing: 2,
+                          children: [
+                            Text(partyDisplayId),
+                            const Text('·'),
+                            Text(formatDate(rec.startDate)),
+                          ],
+                        ),
+                        const Gap(4),
+                        Wrap(
+                          spacing: AppTokens.space8,
+                          runSpacing: 2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'Due: ${formatCurrency(fin.totalDue)}',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                            Text(
+                              '(Principal: ${formatCurrency(rec.principalAmount)})',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    trailing: AppStatusBadge(isActive: isActive),
+                    onTap: () =>
+                        openDetail(context, AppRoute.recordDetail(rec.id)),
                   ),
-                  trailing: AppStatusBadge(isActive: isActive),
-                  onTap: () =>
-                      openDetail(context, AppRoute.recordDetail(rec.id)),
                 );
               },
             ),

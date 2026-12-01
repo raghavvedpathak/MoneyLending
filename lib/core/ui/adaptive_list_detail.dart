@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'app_ui.dart';
 
@@ -59,7 +58,7 @@ class _AdaptiveListDetailState extends State<AdaptiveListDetail> {
       return widget.listBuilder(context);
     }
 
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
     final selectedId = widget.selectedId;
     return Row(
       children: [
@@ -67,14 +66,18 @@ class _AdaptiveListDetailState extends State<AdaptiveListDetail> {
           width: LayoutBreakpoints.listPaneWidth,
           child: widget.listBuilder(context),
         ),
-        VerticalDivider(thickness: 1, width: 1, color: theme.colorScheme.border),
+        VerticalDivider(
+          thickness: 1,
+          width: 1,
+          color: theme.colorScheme.outlineVariant,
+        ),
         Expanded(
           child: selectedId == null
               ? Center(
                   child: Text(
                     widget.emptyDetailMessage,
-                    style: theme.textTheme.p.copyWith(
-                      color: theme.colorScheme.mutedForeground,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 )

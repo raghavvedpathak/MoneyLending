@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../domain/record_type.dart';
 import '../navigation/entry_callbacks.dart';
@@ -14,7 +13,7 @@ Future<void> showNewRecordTypeMenuAndSheet(
   final chosen = await showAdaptiveModal<RecordType>(
     context: context,
     builder: (modalContext) {
-      final theme = ShadTheme.of(modalContext);
+      final theme = Theme.of(modalContext);
       return SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppTokens.space16),
@@ -24,8 +23,8 @@ Future<void> showNewRecordTypeMenuAndSheet(
             children: [
               Text(
                 AppText.actionNewRecord,
-                style: theme.textTheme.large.copyWith(
-                  fontWeight: FontWeight.w600,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const Gap(AppTokens.space12),
@@ -82,7 +81,7 @@ Future<void> showNewRecordFixedTypeSheet(
   return showAdaptiveModal<void>(
     context: context,
     builder: (modalContext) {
-      final theme = ShadTheme.of(modalContext);
+      final theme = Theme.of(modalContext);
       return SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppTokens.space24),
@@ -95,12 +94,12 @@ Future<void> showNewRecordFixedTypeSheet(
                   Expanded(
                     child: Text(
                       'New Record — ${labels.typeLabel}',
-                      style: theme.textTheme.large.copyWith(
-                        fontWeight: FontWeight.w600,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                  ShadIconButton.ghost(
+                  AppIconButton.ghost(
                     onPressed: () => closeAppModal<void>(modalContext),
                     icon: const Icon(AppIcons.close),
                   ),
@@ -109,7 +108,7 @@ Future<void> showNewRecordFixedTypeSheet(
               const Gap(AppTokens.space12),
               Align(
                 alignment: Alignment.centerLeft,
-                child: ShadBadge.secondary(
+                child: AppBadge.secondary(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -128,12 +127,12 @@ Future<void> showNewRecordFixedTypeSheet(
               const Gap(AppTokens.space16),
               Text(
                 '${labels.dateLabel} · ${labels.amountLabel}',
-                style: theme.textTheme.p,
+                style: theme.textTheme.bodyMedium,
               ),
               const Gap(AppTokens.space24),
               Align(
                 alignment: Alignment.centerRight,
-                child: ShadButton.ghost(
+                child: AppButton.ghost(
                   onPressed: () => closeAppModal<void>(modalContext),
                   child: const Text(AppText.actionCancel),
                 ),

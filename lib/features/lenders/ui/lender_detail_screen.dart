@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
@@ -75,18 +74,18 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
   ) async {
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (dialogCtx) => ShadDialog.alert(
+      builder: (dialogCtx) => AppDialog.alert(
         title: const Text(AppText.actionDeleteLender),
         description: Text(
           AppText.formatConfirmDeleteParty(lender.name, lender.displayId),
         ),
         actions: [
-          ShadButton.ghost(
+          AppButton.ghost(
             key: const Key('delete_party_cancel_btn'),
             onPressed: () => closeAppModal<bool>(dialogCtx, false),
             child: const Text(AppText.actionCancel),
           ),
-          ShadButton.destructive(
+          AppButton.destructive(
             key: const Key('delete_party_confirm_btn'),
             onPressed: () => closeAppModal<bool>(dialogCtx, true),
             child: const Text(AppText.actionDelete),
@@ -108,11 +107,11 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
       if (!context.mounted) return;
       await showAppDialog<void>(
         context: context,
-        builder: (dialogCtx) => ShadDialog.alert(
+        builder: (dialogCtx) => AppDialog.alert(
           title: const Text('Cannot delete lender'),
           description: Text(AppText.formatLenderHasRecords(e.recordCount)),
           actions: [
-            ShadButton(
+            AppButton(
               onPressed: () => closeAppModal<void>(dialogCtx),
               child: const Text('OK'),
             ),
@@ -123,11 +122,11 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
       if (!context.mounted) return;
       await showAppDialog<void>(
         context: context,
-        builder: (dialogCtx) => ShadDialog.alert(
+        builder: (dialogCtx) => AppDialog.alert(
           title: const Text('Error'),
           description: Text(e.toString()),
           actions: [
-            ShadButton(
+            AppButton(
               onPressed: () => closeAppModal<void>(dialogCtx),
               child: const Text('OK'),
             ),
@@ -171,7 +170,8 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
   Widget build(BuildContext context) {
     final detailAsync = ref.watch(lenderDetailDataProvider(widget.lenderId));
     final today = ref.watch(todayProvider);
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final semantic = context.appColors;
 
     final lender = detailAsync.asData?.value.lender;
     final partyRecords =
@@ -243,16 +243,14 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                               children: [
                                 Text(
                                   l.name,
-                                  style: theme.textTheme.h3.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                  style: theme.textTheme.headlineSmall,
                                 ),
-                                ShadBadge.secondary(child: Text(typeLabel)),
+                                AppBadge.secondary(child: Text(typeLabel)),
                               ],
                             ),
                             Text(
                               l.displayId,
-                              style: theme.textTheme.muted,
+                              style: theme.textTheme.bodySmall,
                             ),
                             if (l.institutionDetails != null &&
                                 l.institutionDetails!.trim().isNotEmpty)
@@ -265,9 +263,9 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            ShadButton(
+                            AppButton.tonal(
                               key: ValueKey('lender_detail_edit_${l.id}'),
-                              size: ShadButtonSize.sm,
+                              size: AppButtonSize.sm,
                               leading: const Icon(AppIcons.edit, size: 16),
                               onPressed: () =>
                                   AddEditLenderDialog.show(context, lender: l),
@@ -284,12 +282,12 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
               ),
               const Gap(AppTokens.space16),
 
-              ShadCard(
-                backgroundColor: theme.colorScheme.muted,
-                padding: const EdgeInsets.all(AppTokens.space12),
+              AppCard(
+                tonal: true,
+                padding: const EdgeInsets.all(AppTokens.space16),
                 child: Wrap(
                   spacing: AppTokens.space16,
-                  runSpacing: AppTokens.space4,
+                  runSpacing: AppTokens.space6,
                   children: [
                     Text('Active records: $activeCount'),
                     Text(
@@ -297,7 +295,9 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                     ),
                     Text(
                       'Total due to lender today: ${formatCurrency(Money(activeDuePaise))}',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ],
                 ),
@@ -306,9 +306,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
 
               Text(
                 'Records (${data.records.length})',
-                style: theme.textTheme.p.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: theme.textTheme.titleMedium,
               ),
               const Gap(AppTokens.space8),
               if (data.records.isEmpty)
@@ -322,8 +320,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                       final profitState =
                           data.profitByRecordId[rec.id] ?? const NoProfit();
                       final isActive = rec.status == RecordStatus.active;
-                      return ShadCard(
-                        backgroundColor: theme.colorScheme.card,
+                      return AppCard(
                         padding: EdgeInsets.zero,
                         child: AppListTile(
                           key: ValueKey('lender_record_row_${rec.id}'),
@@ -352,8 +349,8 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                               if (fin.overpaymentAmount > Money.zero)
                                 Text(
                                   '${labels.refundBannerLabel}: ${formatCurrency(fin.overpaymentAmount)}',
-                                  style: const TextStyle(
-                                    color: AppTokens.semanticRed,
+                                  style: TextStyle(
+                                    color: semantic.red,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -409,7 +406,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
           child: Divider(
             height: 1,
             thickness: 1,
-            color: theme.colorScheme.border,
+            color: theme.colorScheme.outlineVariant,
           ),
         ),
       ),

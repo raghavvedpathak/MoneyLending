@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -105,9 +104,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadApp.router(
+        child: MaterialApp.router(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           routerConfig: router,
         ),
       ),
@@ -400,10 +399,10 @@ void main() {
         final contactText = tester.widget<Text>(find.text(AppText.contactBorrowerNow));
         expect(contactText.style?.fontWeight, equals(FontWeight.bold));
         expect(contactText.style?.color, equals(AppTokens.semanticRed));
-        final alertCard = tester.widget<ShadCard>(
+        final alertCard = tester.widget<AppCard>(
           find.descendant(
             of: find.byKey(ValueKey('alert_card_${rec.id}')),
-            matching: find.byType(ShadCard),
+            matching: find.byType(AppCard),
           ),
         );
         expect(alertCard.backgroundColor, equals(AppTokens.semanticRedContainer));
@@ -773,9 +772,9 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: ShadApp(
+            child: MaterialApp(
               theme: AppTheme.lightTheme,
-              materialThemeBuilder: AppTheme.buildMaterialTheme,
+              darkTheme: AppTheme.darkTheme,
               home: const Scaffold(
                 body: Padding(
                   padding: EdgeInsets.all(16),
@@ -823,9 +822,9 @@ void main() {
           await tester.pumpWidget(
             UncontrolledProviderScope(
               container: emptyContainer,
-              child: ShadApp.router(
+              child: MaterialApp.router(
                 theme: AppTheme.lightTheme,
-                materialThemeBuilder: AppTheme.buildMaterialTheme,
+                darkTheme: AppTheme.darkTheme,
                 routerConfig: emptyRouter,
               ),
             ),

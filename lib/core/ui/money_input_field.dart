@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../engine/ledger_engine.dart';
 import '../format/format.dart';
@@ -118,11 +117,11 @@ class _MoneyInputFieldState extends State<MoneyInputField> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
     return AppFormField(
       label: widget.label,
       errorText: widget.errorText,
-      child: ShadInput(
+      child: AppInput(
         controller: _controller,
         focusNode: widget.focusNode,
         enabled: widget.enabled,
@@ -138,9 +137,9 @@ class _MoneyInputFieldState extends State<MoneyInputField> {
               ],
         leading: Text(
           '₹',
-          style: theme.textTheme.small.copyWith(
-            fontWeight: FontWeight.w600,
-            color: theme.colorScheme.mutedForeground,
+          style: theme.textTheme.labelMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
         onChanged: _handleChange,

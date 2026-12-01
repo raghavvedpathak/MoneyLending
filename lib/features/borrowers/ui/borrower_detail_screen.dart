@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
@@ -77,18 +76,18 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
   ) async {
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (dialogCtx) => ShadDialog.alert(
+      builder: (dialogCtx) => AppDialog.alert(
         title: const Text(AppText.actionDeleteBorrower),
         description: Text(
           AppText.formatConfirmDeleteParty(borrower.name, borrower.displayId),
         ),
         actions: [
-          ShadButton.ghost(
+          AppButton.ghost(
             key: const Key('delete_party_cancel_btn'),
             onPressed: () => closeAppModal<bool>(dialogCtx, false),
             child: const Text(AppText.actionCancel),
           ),
-          ShadButton.destructive(
+          AppButton.destructive(
             key: const Key('delete_party_confirm_btn'),
             onPressed: () => closeAppModal<bool>(dialogCtx, true),
             child: const Text(AppText.actionDelete),
@@ -110,11 +109,11 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
       if (!context.mounted) return;
       await showAppDialog<void>(
         context: context,
-        builder: (dialogCtx) => ShadDialog.alert(
+        builder: (dialogCtx) => AppDialog.alert(
           title: const Text('Cannot delete borrower'),
           description: Text(AppText.formatBorrowerHasRecords(e.recordCount)),
           actions: [
-            ShadButton(
+            AppButton(
               onPressed: () => closeAppModal<void>(dialogCtx),
               child: const Text('OK'),
             ),
@@ -125,11 +124,11 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
       if (!context.mounted) return;
       await showAppDialog<void>(
         context: context,
-        builder: (dialogCtx) => ShadDialog.alert(
+        builder: (dialogCtx) => AppDialog.alert(
           title: const Text('Error'),
           description: Text(e.toString()),
           actions: [
-            ShadButton(
+            AppButton(
               onPressed: () => closeAppModal<void>(dialogCtx),
               child: const Text('OK'),
             ),
@@ -175,7 +174,8 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
     final recordsAsync = ref.watch(recordsByBorrowerProvider(widget.borrowerId));
     final photoStore = ref.watch(photoStoreProvider);
     final today = ref.watch(todayProvider);
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final semantic = context.appColors;
 
     final borrower = borrowerAsync.asData?.value;
     final allPartyRecords = List<LedgerRecord>.from(
@@ -268,13 +268,11 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                           children: [
                             Text(
                               borrower.name,
-                              style: theme.textTheme.h3.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
+                              style: theme.textTheme.headlineSmall,
                             ),
                             Text(
                               borrower.displayId,
-                              style: theme.textTheme.muted,
+                              style: theme.textTheme.bodySmall,
                             ),
                             if (borrower.phone.trim().isNotEmpty)
                               Text(borrower.phone),
@@ -286,11 +284,11 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            ShadButton(
+                            AppButton.tonal(
                               key: ValueKey(
                                 'borrower_detail_edit_${borrower.id}',
                               ),
-                              size: ShadButtonSize.sm,
+                              size: AppButtonSize.sm,
                               leading: const Icon(AppIcons.edit, size: 16),
                               onPressed: () => AddEditBorrowerDialog.show(
                                 context,
@@ -314,12 +312,12 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
               ),
               const Gap(AppTokens.space16),
 
-              ShadCard(
-                backgroundColor: theme.colorScheme.muted,
-                padding: const EdgeInsets.all(AppTokens.space12),
+              AppCard(
+                tonal: true,
+                padding: const EdgeInsets.all(AppTokens.space16),
                 child: Wrap(
                   spacing: AppTokens.space16,
-                  runSpacing: AppTokens.space4,
+                  runSpacing: AppTokens.space6,
                   children: [
                     Text('Active records: $activeCount'),
                     Text(
@@ -327,7 +325,9 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                     ),
                     Text(
                       'Total due today: ${formatCurrency(Money(activeTotalDuePaise))}',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ],
                 ),
@@ -336,9 +336,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
 
               Text(
                 'Records (${records.length})',
-                style: theme.textTheme.p.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: theme.textTheme.titleMedium,
               ),
               const Gap(AppTokens.space8),
               if (records.isEmpty)
@@ -350,8 +348,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                       final labels = RecordLabels.forType(rec.type);
                       final fin = calculateRecordFinancials(rec, today);
                       final isActive = rec.status == RecordStatus.active;
-                      return ShadCard(
-                        backgroundColor: theme.colorScheme.card,
+                      return AppCard(
                         padding: EdgeInsets.zero,
                         child: AppListTile(
                           key: ValueKey('borrower_record_row_${rec.id}'),
@@ -380,8 +377,8 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                               if (fin.overpaymentAmount > Money.zero)
                                 Text(
                                   '${labels.refundBannerLabel}: ${formatCurrency(fin.overpaymentAmount)}',
-                                  style: const TextStyle(
-                                    color: AppTokens.semanticRed,
+                                  style: TextStyle(
+                                    color: semantic.red,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -419,7 +416,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
           child: Divider(
             height: 1,
             thickness: 1,
-            color: theme.colorScheme.border,
+            color: theme.colorScheme.outlineVariant,
           ),
         ),
       ),

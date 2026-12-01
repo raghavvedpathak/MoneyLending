@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'app_text.dart';
 
@@ -94,7 +93,7 @@ class _RenderGap extends RenderBox {
 }
 
 // ============================================================================
-// DESIGN TOKENS & TYPOGRAPHY
+// DESIGN TOKENS & EXPRESSIVE MATERIAL 3 PALETTE
 // ============================================================================
 
 abstract final class AppTokens {
@@ -107,22 +106,22 @@ abstract final class AppTokens {
   static const double space24 = 24.0;
   static const double space32 = 32.0;
 
-  // Radii
-  static const double radius8 = 10.0;
-  static const double radius12 = 16.0;
-  static const double radius16 = 20.0;
+  // Radii (Expressive Material 3 rounded hierarchy)
+  static const double radius8 = 12.0;
+  static const double radius12 = 18.0;
+  static const double radius16 = 24.0;
   static const double radius24 = 28.0;
 
   // Elevations
   static const double elevation0 = 0.0;
-  static const double elevation1 = 2.0;
-  static const double elevation2 = 6.0;
+  static const double elevation1 = 1.0;
+  static const double elevation2 = 3.0;
 
   // Soft Ambient Card Shadows
   static const List<BoxShadow> cardShadows = [
     BoxShadow(
       color: Color(0x0A0F172A),
-      blurRadius: 14,
+      blurRadius: 16,
       offset: Offset(0, 4),
     ),
   ];
@@ -131,6 +130,20 @@ abstract final class AppTokens {
       color: Color(0x33000000),
       blurRadius: 16,
       offset: Offset(0, 6),
+    ),
+  ];
+  static const List<BoxShadow> navDockShadows = [
+    BoxShadow(
+      color: Color(0x0D0F172A),
+      blurRadius: 16,
+      offset: Offset(0, -3),
+    ),
+  ];
+  static const List<BoxShadow> navDockShadowsDark = [
+    BoxShadow(
+      color: Color(0x40000000),
+      blurRadius: 16,
+      offset: Offset(0, -3),
     ),
   ];
 
@@ -153,24 +166,26 @@ abstract final class AppTokens {
     FontFeature.tabularFigures(),
   ];
 
-  // Primary Financial Palette (Modern Fintech Royal Indigo + Emerald + Warm Gold)
-  static const Color primaryNavy = Color(0xFF3730A3);
-  static const Color primaryNavyLight = Color(0xFF4F46E5);
-  static const Color primaryTint = Color(0xFFEEF2FF);
-  static const Color accentGold = Color(0xFFD97706);
+  // Google Pay / Groww Inspired Expressive Fintech Palette
+  static const Color primaryNavy = Color(0xFF1A56DB); // Deep Vivid Cobalt/Indigo
+  static const Color primaryNavyLight = Color(0xFF3B82F6);
+  static const Color primaryTint = Color(0xFFE8F0FE); // Crisp GPay-style blue tint
+  static const Color accentGold = Color(0xFFB45309);
   static const Color accentGoldLight = Color(0xFFFEF3C7);
-  static const Color surfaceLight = Color(0xFFF3F6FC);
+  static const Color surfaceLight = Color(0xFFF3F6FB);
   static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color surfaceSubtle = Color(0xFFF4F6FB);
-  static const Color borderSubtle = Color(0xFFE6EAF2);
+  static const Color surfaceSubtle = Color(0xFFF6F8FC);
+  static const Color surfaceTonal = Color(0xFFEEF2F9);
+  static const Color borderSubtle = Color(0xFFE3E8F2);
   static const Color borderStrong = Color(0xFFCBD5E1);
   static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textMuted = Color(0xFF64748B);
+  static const Color textMuted = Color(0xFF5F6C80);
 
-  // Dark Surface Palette
-  static const Color surfaceDark = Color(0xFF0B0F1A);
-  static const Color cardDark = Color(0xFF141B2D);
-  static const Color borderDark = Color(0xFF232E47);
+  // Dark Surface Palette (Material 3 Expressive Dark)
+  static const Color surfaceDark = Color(0xFF0D111A);
+  static const Color cardDark = Color(0xFF161D2B);
+  static const Color cardDarkElevated = Color(0xFF1E2738);
+  static const Color borderDark = Color(0xFF283347);
   static const Color textMutedDark = Color(0xFF94A3B8);
 
   // Semantic Colors
@@ -236,354 +251,536 @@ WindowClass windowClassOf(BuildContext context) {
 }
 
 // ============================================================================
-// ICONS (AppIcons: The only place icons are chosen)
+// ICONS (AppIcons: Native Material 3 Rounded Iconography)
 // ============================================================================
 
 abstract final class AppIcons {
-  static const IconData dashboard = LucideIcons.layoutDashboard;
-  static const IconData ledger = LucideIcons.bookOpen;
-  static const IconData borrowers = LucideIcons.users;
-  static const IconData lenders = LucideIcons.landmark;
-  static const IconData reports = LucideIcons.chartColumn;
-  static const IconData settings = LucideIcons.settings;
+  static const IconData dashboard = Icons.space_dashboard_rounded;
+  static const IconData ledger = Icons.receipt_long_rounded;
+  static const IconData borrowers = Icons.people_alt_rounded;
+  static const IconData lenders = Icons.account_balance_rounded;
+  static const IconData reports = Icons.insights_rounded;
+  static const IconData settings = Icons.tune_rounded;
 
-  static const IconData add = LucideIcons.plus;
-  static const IconData edit = LucideIcons.pencil;
-  static const IconData delete = LucideIcons.trash2;
-  static const IconData close = LucideIcons.x;
-  static const IconData check = LucideIcons.check;
-  static const IconData search = LucideIcons.search;
-  static const IconData calendar = LucideIcons.calendar;
-  static const IconData pdf = LucideIcons.fileText;
-  static const IconData share = LucideIcons.share2;
-  static const IconData download = LucideIcons.download;
-  static const IconData warning = LucideIcons.triangleAlert;
-  static const IconData lock = LucideIcons.lock;
-  static const IconData camera = LucideIcons.camera;
-  static const IconData photo = LucideIcons.image;
-  static const IconData person = LucideIcons.user;
-  static const IconData arrowForward = LucideIcons.chevronRight;
-  static const IconData arrowBack = LucideIcons.arrowLeft;
-  static const IconData category = LucideIcons.tags;
-  static const IconData trendingUp = LucideIcons.trendingUp;
-  static const IconData trendingDown = LucideIcons.trendingDown;
-  static const IconData errorOutline = LucideIcons.circleAlert;
-  static const IconData history = LucideIcons.history;
-  static const IconData openInNew = LucideIcons.externalLink;
-  static const IconData link = LucideIcons.link;
-  static const IconData folder = LucideIcons.folder;
-  static const IconData backup = LucideIcons.cloudUpload;
-  static const IconData restore = LucideIcons.rotateCcw;
-  static const IconData fileUpload = LucideIcons.fileUp;
-  static const IconData notifications = LucideIcons.bell;
-  static const IconData fingerprint = LucideIcons.fingerprintPattern;
-  static const IconData visibility = LucideIcons.eye;
-  static const IconData visibilityOff = LucideIcons.eyeOff;
-  static const IconData security = LucideIcons.shield;
-  static const IconData moreVert = LucideIcons.ellipsisVertical;
-  static const IconData chevronDown = LucideIcons.chevronDown;
+  static const IconData add = Icons.add_rounded;
+  static const IconData edit = Icons.edit_rounded;
+  static const IconData delete = Icons.delete_outline_rounded;
+  static const IconData close = Icons.close_rounded;
+  static const IconData check = Icons.check_rounded;
+  static const IconData search = Icons.search_rounded;
+  static const IconData calendar = Icons.calendar_today_rounded;
+  static const IconData pdf = Icons.picture_as_pdf_rounded;
+  static const IconData share = Icons.share_rounded;
+  static const IconData download = Icons.download_rounded;
+  static const IconData warning = Icons.warning_amber_rounded;
+  static const IconData lock = Icons.lock_outline_rounded;
+  static const IconData camera = Icons.photo_camera_rounded;
+  static const IconData photo = Icons.photo_library_rounded;
+  static const IconData person = Icons.person_rounded;
+  static const IconData arrowForward = Icons.chevron_right_rounded;
+  static const IconData arrowBack = Icons.arrow_back_rounded;
+  static const IconData category = Icons.category_rounded;
+  static const IconData trendingUp = Icons.trending_up_rounded;
+  static const IconData trendingDown = Icons.trending_down_rounded;
+  static const IconData errorOutline = Icons.error_outline_rounded;
+  static const IconData history = Icons.history_rounded;
+  static const IconData openInNew = Icons.open_in_new_rounded;
+  static const IconData link = Icons.link_rounded;
+  static const IconData folder = Icons.folder_open_rounded;
+  static const IconData backup = Icons.cloud_upload_rounded;
+  static const IconData restore = Icons.restore_rounded;
+  static const IconData fileUpload = Icons.upload_file_rounded;
+  static const IconData notifications = Icons.notifications_none_rounded;
+  static const IconData fingerprint = Icons.fingerprint_rounded;
+  static const IconData visibility = Icons.visibility_rounded;
+  static const IconData visibilityOff = Icons.visibility_off_rounded;
+  static const IconData security = Icons.verified_user_rounded;
+  static const IconData moreVert = Icons.more_vert_rounded;
+  static const IconData chevronDown = Icons.keyboard_arrow_down_rounded;
 }
 
 // ============================================================================
-// THEME (Central shadcn_ui ThemeData + synced Material ThemeData definitions)
+// MATERIAL 3 EXPRESSIVE THEME & SEMANTIC THEME EXTENSION
 // ============================================================================
 
+@immutable
+class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
+  final Color green;
+  final Color greenContainer;
+  final Color red;
+  final Color redContainer;
+  final Color amber;
+  final Color amberContainer;
+  final Color tonalSurface;
+  final Color borderSubtle;
+
+  const AppSemanticColors({
+    required this.green,
+    required this.greenContainer,
+    required this.red,
+    required this.redContainer,
+    required this.amber,
+    required this.amberContainer,
+    required this.tonalSurface,
+    required this.borderSubtle,
+  });
+
+  static const AppSemanticColors light = AppSemanticColors(
+    green: AppTokens.semanticGreen,
+    greenContainer: AppTokens.semanticGreenContainer,
+    red: AppTokens.semanticRed,
+    redContainer: AppTokens.semanticRedContainer,
+    amber: AppTokens.accentGold,
+    amberContainer: AppTokens.accentGoldLight,
+    tonalSurface: AppTokens.surfaceTonal,
+    borderSubtle: AppTokens.borderSubtle,
+  );
+
+  static const AppSemanticColors dark = AppSemanticColors(
+    green: Color(0xFF34D399),
+    greenContainer: Color(0xFF064E3B),
+    red: Color(0xFFF87171),
+    redContainer: Color(0xFF450A0A),
+    amber: Color(0xFFFBBF24),
+    amberContainer: Color(0xFF451A03),
+    tonalSurface: AppTokens.cardDarkElevated,
+    borderSubtle: AppTokens.borderDark,
+  );
+
+  @override
+  AppSemanticColors copyWith({
+    Color? green,
+    Color? greenContainer,
+    Color? red,
+    Color? redContainer,
+    Color? amber,
+    Color? amberContainer,
+    Color? tonalSurface,
+    Color? borderSubtle,
+  }) {
+    return AppSemanticColors(
+      green: green ?? this.green,
+      greenContainer: greenContainer ?? this.greenContainer,
+      red: red ?? this.red,
+      redContainer: redContainer ?? this.redContainer,
+      amber: amber ?? this.amber,
+      amberContainer: amberContainer ?? this.amberContainer,
+      tonalSurface: tonalSurface ?? this.tonalSurface,
+      borderSubtle: borderSubtle ?? this.borderSubtle,
+    );
+  }
+
+  @override
+  AppSemanticColors lerp(covariant ThemeExtension<AppSemanticColors>? other, double t) {
+    if (other is! AppSemanticColors) return this;
+    return AppSemanticColors(
+      green: Color.lerp(green, other.green, t) ?? green,
+      greenContainer: Color.lerp(greenContainer, other.greenContainer, t) ?? greenContainer,
+      red: Color.lerp(red, other.red, t) ?? red,
+      redContainer: Color.lerp(redContainer, other.redContainer, t) ?? redContainer,
+      amber: Color.lerp(amber, other.amber, t) ?? amber,
+      amberContainer: Color.lerp(amberContainer, other.amberContainer, t) ?? amberContainer,
+      tonalSurface: Color.lerp(tonalSurface, other.tonalSurface, t) ?? tonalSurface,
+      borderSubtle: Color.lerp(borderSubtle, other.borderSubtle, t) ?? borderSubtle,
+    );
+  }
+}
+
+extension AppThemeBuildContextX on BuildContext {
+  AppSemanticColors get appColors =>
+      Theme.of(this).extension<AppSemanticColors>() ?? AppSemanticColors.light;
+}
+
 abstract final class AppTheme {
-  static const ShadSlateColorScheme _lightColorScheme =
-      ShadSlateColorScheme.light(
-    background: AppTokens.surfaceSubtle,
-    foreground: AppTokens.textPrimary,
-    card: AppTokens.surfaceWhite,
-    cardForeground: AppTokens.textPrimary,
-    popover: AppTokens.surfaceWhite,
-    popoverForeground: AppTokens.textPrimary,
+  static const ColorScheme _lightColorScheme = ColorScheme(
+    brightness: Brightness.light,
     primary: AppTokens.primaryNavy,
-    primaryForeground: AppTokens.surfaceWhite,
-    secondary: Color(0xFFEDF2F9),
-    secondaryForeground: AppTokens.textPrimary,
-    muted: Color(0xFFF1F5F9),
-    mutedForeground: AppTokens.textMuted,
-    accent: AppTokens.primaryTint,
-    accentForeground: AppTokens.primaryNavy,
-    destructive: AppTokens.semanticRed,
-    destructiveForeground: AppTokens.surfaceWhite,
-    border: AppTokens.borderSubtle,
-    input: AppTokens.borderStrong,
-    ring: AppTokens.primaryNavyLight,
+    onPrimary: Colors.white,
+    primaryContainer: AppTokens.primaryTint,
+    onPrimaryContainer: Color(0xFF1E3A8A),
+    secondary: Color(0xFF0D9488),
+    onSecondary: Colors.white,
+    secondaryContainer: Color(0xFFCCFBF1),
+    onSecondaryContainer: Color(0xFF134E4A),
+    tertiary: AppTokens.accentGold,
+    onTertiary: Colors.white,
+    tertiaryContainer: AppTokens.accentGoldLight,
+    onTertiaryContainer: Color(0xFF78350F),
+    error: AppTokens.semanticRed,
+    onError: Colors.white,
+    errorContainer: AppTokens.semanticRedContainer,
+    onErrorContainer: Color(0xFF7F1D1D),
+    surface: AppTokens.surfaceSubtle,
+    onSurface: AppTokens.textPrimary,
+    onSurfaceVariant: AppTokens.textMuted,
+    outline: AppTokens.borderStrong,
+    outlineVariant: AppTokens.borderSubtle,
+    shadow: Color(0x140F172A),
+    scrim: Color(0x730F172A),
+    surfaceContainerLowest: AppTokens.surfaceWhite,
+    surfaceContainerLow: Color(0xFFF9FAFD),
+    surfaceContainer: AppTokens.surfaceTonal,
+    surfaceContainerHigh: Color(0xFFE7ECF6),
+    surfaceContainerHighest: Color(0xFFDDE4F0),
+    inverseSurface: AppTokens.textPrimary,
+    onInverseSurface: Colors.white,
+    inversePrimary: Color(0xFF93C5FD),
   );
 
-  static const ShadSlateColorScheme _darkColorScheme =
-      ShadSlateColorScheme.dark(
-    background: AppTokens.surfaceDark,
-    foreground: Color(0xFFF8FAFC),
-    card: AppTokens.cardDark,
-    cardForeground: Color(0xFFF8FAFC),
-    popover: AppTokens.cardDark,
-    popoverForeground: Color(0xFFF8FAFC),
-    primary: Color(0xFF6366F1),
-    primaryForeground: Color(0xFFFFFFFF),
-    secondary: Color(0xFF1E2942),
-    secondaryForeground: Color(0xFFF8FAFC),
-    muted: Color(0xFF1B2438),
-    mutedForeground: AppTokens.textMutedDark,
-    accent: Color(0xFF1E294A),
-    accentForeground: Color(0xFFC7D2FE),
-    destructive: Color(0xFFEF4444),
-    destructiveForeground: Color(0xFFFFFFFF),
-    border: AppTokens.borderDark,
-    input: AppTokens.borderDark,
-    ring: Color(0xFF818CF8),
+  static const ColorScheme _darkColorScheme = ColorScheme(
+    brightness: Brightness.dark,
+    primary: Color(0xFF60A5FA),
+    onPrimary: Color(0xFF0A1931),
+    primaryContainer: Color(0xFF1E3A5F),
+    onPrimaryContainer: Color(0xFFDBEAFE),
+    secondary: Color(0xFF2DD4BF),
+    onSecondary: Color(0xFF042F2E),
+    secondaryContainer: Color(0xFF115E59),
+    onSecondaryContainer: Color(0xFFCCFBF1),
+    tertiary: Color(0xFFFBBF24),
+    onTertiary: Color(0xFF451A03),
+    tertiaryContainer: Color(0xFF451A03),
+    onTertiaryContainer: Color(0xFFFEF3C7),
+    error: Color(0xFFF87171),
+    onError: Color(0xFF450A0A),
+    errorContainer: Color(0xFF450A0A),
+    onErrorContainer: Color(0xFFFEE2E2),
+    surface: AppTokens.surfaceDark,
+    onSurface: Color(0xFFF1F5F9),
+    onSurfaceVariant: AppTokens.textMutedDark,
+    outline: Color(0xFF3E4C63),
+    outlineVariant: AppTokens.borderDark,
+    shadow: Color(0x66000000),
+    scrim: Color(0x99000000),
+    surfaceContainerLowest: Color(0xFF090C14),
+    surfaceContainerLow: AppTokens.cardDark,
+    surfaceContainer: AppTokens.cardDarkElevated,
+    surfaceContainerHigh: Color(0xFF232E42),
+    surfaceContainerHighest: Color(0xFF2D3A52),
+    inverseSurface: Color(0xFFF1F5F9),
+    onInverseSurface: AppTokens.textPrimary,
+    inversePrimary: AppTokens.primaryNavy,
   );
 
-  static ShadTextTheme _textTheme(ShadColorScheme colors) {
-    return ShadTextTheme(
-      family: AppTokens.fontSans,
-      h1Large: TextStyle(
-        fontFamily: AppTokens.fontSans,
-        fontFamilyFallback: AppTokens.fontFallbacks,
-        fontFeatures: AppTokens.tabularFigures,
-        fontSize: 32,
+  static TextTheme _buildTextTheme(ColorScheme colors) {
+    const baseStyle = TextStyle(
+      fontFamily: AppTokens.fontSans,
+      fontFamilyFallback: AppTokens.fontFallbacks,
+      fontFeatures: AppTokens.tabularFigures,
+    );
+    return TextTheme(
+      displaySmall: baseStyle.copyWith(
+        fontSize: 30,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.6,
-        color: colors.foreground,
+        color: colors.onSurface,
       ),
-      h3: TextStyle(
-        fontFamily: AppTokens.fontSans,
-        fontFamilyFallback: AppTokens.fontFallbacks,
-        fontFeatures: AppTokens.tabularFigures,
+      headlineMedium: baseStyle.copyWith(
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.4,
+        color: colors.onSurface,
+      ),
+      headlineSmall: baseStyle.copyWith(
         fontSize: 20,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
+        color: colors.onSurface,
+      ),
+      titleLarge: baseStyle.copyWith(
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
         letterSpacing: -0.2,
-        color: colors.foreground,
+        color: colors.onSurface,
       ),
-      h4: TextStyle(
-        fontFamily: AppTokens.fontSans,
-        fontFamilyFallback: AppTokens.fontFallbacks,
-        fontFeatures: AppTokens.tabularFigures,
-        fontSize: 17,
-        fontWeight: FontWeight.w600,
-        color: colors.foreground,
-      ),
-      large: TextStyle(
-        fontFamily: AppTokens.fontSans,
-        fontFamilyFallback: AppTokens.fontFallbacks,
-        fontFeatures: AppTokens.tabularFigures,
+      titleMedium: baseStyle.copyWith(
         fontSize: 16,
         fontWeight: FontWeight.w600,
-        color: colors.foreground,
+        color: colors.onSurface,
       ),
-      p: TextStyle(
-        fontFamily: AppTokens.fontSans,
-        fontFamilyFallback: AppTokens.fontFallbacks,
-        fontFeatures: AppTokens.tabularFigures,
+      titleSmall: baseStyle.copyWith(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: colors.onSurface,
+      ),
+      bodyLarge: baseStyle.copyWith(
+        fontSize: 15,
+        fontWeight: FontWeight.w400,
+        height: 1.45,
+        color: colors.onSurface,
+      ),
+      bodyMedium: baseStyle.copyWith(
         fontSize: 14,
         fontWeight: FontWeight.w400,
         height: 1.45,
-        color: colors.foreground,
+        color: colors.onSurface,
       ),
-      small: TextStyle(
-        fontFamily: AppTokens.fontSans,
-        fontFamilyFallback: AppTokens.fontFallbacks,
-        fontFeatures: AppTokens.tabularFigures,
-        fontSize: 13,
-        fontWeight: FontWeight.w500,
-        color: colors.foreground,
-      ),
-      muted: TextStyle(
-        fontFamily: AppTokens.fontSans,
-        fontFamilyFallback: AppTokens.fontFallbacks,
-        fontFeatures: AppTokens.tabularFigures,
+      bodySmall: baseStyle.copyWith(
         fontSize: 12,
         fontWeight: FontWeight.w400,
-        color: colors.mutedForeground,
+        color: colors.onSurfaceVariant,
+      ),
+      labelLarge: baseStyle.copyWith(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: colors.onSurface,
+      ),
+      labelMedium: baseStyle.copyWith(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: colors.onSurface,
+      ),
+      labelSmall: baseStyle.copyWith(
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        color: colors.onSurfaceVariant,
       ),
     );
   }
 
-  static const ShadButtonSizesTheme _buttonSizesTheme = ShadButtonSizesTheme(
-    regular: ShadButtonSizeTheme(
-      height: 0,
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-    ),
-    sm: ShadButtonSizeTheme(
-      height: 0,
-      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    ),
-    lg: ShadButtonSizeTheme(
-      height: 0,
-      padding: EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-    ),
-    icon: ShadButtonSizeTheme(
-      height: 40,
-      width: 40,
-      padding: EdgeInsets.zero,
-    ),
-  );
-
-  static ShadThemeData _buildShadTheme(
-    Brightness brightness,
-    ShadColorScheme colorScheme,
+  static ThemeData _buildTheme(
+    ColorScheme colorScheme,
+    AppSemanticColors semantic,
   ) {
-    final isDark = brightness == Brightness.dark;
-    final cardRadius = BorderRadius.circular(AppTokens.radius12);
-    final controlRadius = BorderRadius.circular(12);
-    final inputFill = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final textTheme = _buildTextTheme(colorScheme);
+    final isDark = colorScheme.brightness == Brightness.dark;
+    final inputFill = isDark
+        ? colorScheme.surfaceContainerHigh
+        : colorScheme.surfaceContainer;
 
-    return ShadThemeData(
-      brightness: brightness,
+    return ThemeData(
+      useMaterial3: true,
+      brightness: colorScheme.brightness,
       colorScheme: colorScheme,
-      radius: controlRadius,
-      textTheme: _textTheme(colorScheme),
-      buttonSizesTheme: _buttonSizesTheme,
-      cardTheme: ShadCardTheme(
-        backgroundColor: colorScheme.card,
-        radius: cardRadius,
-        padding: const EdgeInsets.all(AppTokens.space16),
-        border: ShadBorder.all(
-          color: colorScheme.border,
-          width: 1,
-        ),
-        shadows: isDark ? AppTokens.cardShadowsDark : AppTokens.cardShadows,
-      ),
-      inputTheme: ShadInputTheme(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: ShadDecoration(
-          color: inputFill,
-          border: ShadBorder.all(
-            color: colorScheme.border,
-            width: 1,
-            radius: BorderRadius.circular(AppTokens.radius8),
-          ),
-          focusedBorder: ShadBorder.all(
-            color: colorScheme.ring,
-            width: 1.8,
-            radius: BorderRadius.circular(AppTokens.radius8),
-          ),
-        ),
-      ),
-      primaryDialogTheme: ShadDialogTheme(
-        radius: BorderRadius.circular(AppTokens.radius16),
-        backgroundColor: colorScheme.card,
-        padding: const EdgeInsets.all(AppTokens.space24),
-        constraints: const BoxConstraints(
-          maxWidth: LayoutBreakpoints.maxDialogWidth,
-        ),
-      ),
-      alertDialogTheme: ShadDialogTheme(
-        radius: BorderRadius.circular(AppTokens.radius16),
-        backgroundColor: colorScheme.card,
-        padding: const EdgeInsets.all(AppTokens.space24),
-        constraints: const BoxConstraints(maxWidth: 460),
-      ),
-      sheetTheme: ShadSheetTheme(
-        backgroundColor: colorScheme.card,
-        radius: const BorderRadius.vertical(
-          top: Radius.circular(AppTokens.radius24),
-        ),
-      ),
-    );
-  }
-
-  static ShadThemeData get lightTheme =>
-      _buildShadTheme(Brightness.light, _lightColorScheme);
-
-  static ShadThemeData get darkTheme =>
-      _buildShadTheme(Brightness.dark, _darkColorScheme);
-
-  static ThemeData buildMaterialTheme(BuildContext context, ThemeData base) {
-    final shad = ShadTheme.of(context);
-    final colors = shad.colorScheme;
-    final baseText = base.textTheme.apply(
       fontFamily: AppTokens.fontSans,
       fontFamilyFallback: AppTokens.fontFallbacks,
-      bodyColor: colors.foreground,
-      displayColor: colors.foreground,
-    );
-    return base.copyWith(
-      scaffoldBackgroundColor: colors.background,
-      canvasColor: colors.card,
-      cardColor: colors.card,
-      dividerColor: colors.border,
-      colorScheme: base.colorScheme.copyWith(
-        brightness: shad.brightness,
-        primary: colors.primary,
-        onPrimary: colors.primaryForeground,
-        secondary: colors.accent,
-        onSecondary: colors.accentForeground,
-        surface: colors.card,
-        onSurface: colors.foreground,
-        error: colors.destructive,
-        onError: colors.destructiveForeground,
-        outline: colors.border,
-      ),
-      textTheme: baseText,
+      textTheme: textTheme,
+      scaffoldBackgroundColor: colorScheme.surface,
+      canvasColor: colorScheme.surfaceContainerLowest,
+      cardColor: colorScheme.surfaceContainerLowest,
+      dividerColor: colorScheme.outlineVariant,
+      extensions: [semantic],
       appBarTheme: AppBarTheme(
-        backgroundColor: colors.card,
-        foregroundColor: colors.foreground,
+        backgroundColor: colorScheme.surface,
+        foregroundColor: colorScheme.onSurface,
         elevation: 0,
-        scrolledUnderElevation: 0,
+        scrolledUnderElevation: 1,
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
-        titleTextStyle: shad.textTheme.h3.copyWith(
-          fontSize: 19,
+        titleTextStyle: textTheme.titleLarge?.copyWith(
+          fontSize: 20,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.3,
-          color: colors.foreground,
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: colors.border,
+        color: colorScheme.outlineVariant,
         thickness: 1,
         space: 1,
       ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: colors.card,
+      cardTheme: CardThemeData(
+        color: isDark
+            ? colorScheme.surfaceContainerLow
+            : colorScheme.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: colors.accent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radius12),
+          side: BorderSide(color: colorScheme.outlineVariant),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          minimumSize: const Size(0, 44),
+          textStyle: textTheme.labelLarge,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          minimumSize: const Size(0, 44),
+          side: BorderSide(color: colorScheme.outlineVariant),
+          textStyle: textTheme.labelLarge,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          minimumSize: const Size(0, 40),
+          textStyle: textTheme.labelLarge,
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: colorScheme.primary,
+        foregroundColor: colorScheme.onPrimary,
+        elevation: 3,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: inputFill,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
+        hintStyle: textTheme.bodyMedium?.copyWith(
+          color: colorScheme.onSurfaceVariant,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: colorScheme.outlineVariant),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: colorScheme.outlineVariant),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+          ),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: colorScheme.primary, width: 1.8),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: colorScheme.error, width: 1.5),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: colorScheme.error, width: 1.8),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: const StadiumBorder(),
+        side: BorderSide(color: colorScheme.outlineVariant),
+        backgroundColor: colorScheme.surfaceContainerLowest,
+        selectedColor: colorScheme.primaryContainer,
+        labelStyle: textTheme.labelMedium,
+        secondaryLabelStyle: textTheme.labelMedium?.copyWith(
+          color: colorScheme.onPrimaryContainer,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: isDark
+            ? colorScheme.surfaceContainerLow
+            : colorScheme.surfaceContainerLowest,
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radius24),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: isDark
+            ? colorScheme.surfaceContainerLow
+            : colorScheme.surfaceContainerLowest,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppTokens.radius24),
+          ),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colorScheme.onPrimary;
+          }
+          return colorScheme.outline;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colorScheme.primary;
+          }
+          return colorScheme.surfaceContainerHighest;
+        }),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: isDark
+            ? colorScheme.surfaceContainerLow
+            : colorScheme.surfaceContainerLowest,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: colorScheme.primaryContainer,
         indicatorShape: const StadiumBorder(),
         elevation: 0,
-        height: 70,
+        height: 72,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
             size: 22,
-            color: selected ? colors.primary : colors.mutedForeground,
+            color: selected
+                ? colorScheme.onPrimaryContainer
+                : colorScheme.onSurfaceVariant,
           );
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
-          return shad.textTheme.muted.copyWith(
-            fontSize: 11,
+          return textTheme.labelSmall?.copyWith(
+            fontSize: 11.5,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? colors.primary : colors.mutedForeground,
+            color: selected
+                ? colorScheme.primary
+                : colorScheme.onSurfaceVariant,
           );
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: colors.card,
-        indicatorColor: colors.accent,
-        selectedIconTheme: IconThemeData(color: colors.primary, size: 20),
-        unselectedIconTheme:
-            IconThemeData(color: colors.mutedForeground, size: 20),
-        selectedLabelTextStyle: shad.textTheme.muted.copyWith(
-          fontWeight: FontWeight.w600,
-          color: colors.primary,
+        backgroundColor: isDark
+            ? colorScheme.surfaceContainerLow
+            : colorScheme.surfaceContainerLowest,
+        indicatorColor: colorScheme.primaryContainer,
+        indicatorShape: const StadiumBorder(),
+        selectedIconTheme: IconThemeData(
+          color: colorScheme.onPrimaryContainer,
+          size: 22,
         ),
-        unselectedLabelTextStyle: shad.textTheme.muted.copyWith(
-          color: colors.mutedForeground,
+        unselectedIconTheme: IconThemeData(
+          color: colorScheme.onSurfaceVariant,
+          size: 22,
+        ),
+        selectedLabelTextStyle: textTheme.labelSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: colorScheme.primary,
+        ),
+        unselectedLabelTextStyle: textTheme.labelSmall?.copyWith(
+          color: colorScheme.onSurfaceVariant,
         ),
       ),
     );
   }
+
+  static ThemeData get lightTheme =>
+      _buildTheme(_lightColorScheme, AppSemanticColors.light);
+
+  static ThemeData get darkTheme =>
+      _buildTheme(_darkColorScheme, AppSemanticColors.dark);
 }
 
 // ============================================================================
-// SHARED UI BUILDING BLOCKS
+// EXPRESSIVE MATERIAL 3 SHARED UI COMPONENTS
 // ============================================================================
 
-/// Direct surface card without nested [Flexible] wrappers so [IntrinsicHeight]
-/// grid rows measure wrapped text heights accurately without vertical overflow.
+/// Tonal / soft-elevated Material 3 surface card without rigid desktop borders.
 class AppCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
@@ -591,6 +788,8 @@ class AppCard extends StatelessWidget {
   final Color? borderColor;
   final BorderRadius? borderRadius;
   final Clip clipBehavior;
+  final bool tonal;
+  final VoidCallback? onTap;
 
   const AppCard({
     super.key,
@@ -600,26 +799,810 @@ class AppCard extends StatelessWidget {
     this.borderColor,
     this.borderRadius,
     this.clipBehavior = Clip.antiAlias,
+    this.tonal = false,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final radius = borderRadius ?? BorderRadius.circular(AppTokens.radius12);
+    final bg = backgroundColor ??
+        (tonal
+            ? colors.surfaceContainer
+            : (isDark
+                ? colors.surfaceContainerLow
+                : colors.surfaceContainerLowest));
+
+    Widget content = child;
+    if (padding != null) {
+      content = Padding(padding: padding!, child: content);
+    }
+
+    if (onTap != null) {
+      content = Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: content,
+        ),
+      );
+    }
+
     return Container(
       clipBehavior: clipBehavior,
-      padding: padding,
       decoration: BoxDecoration(
-        color: backgroundColor ?? theme.colorScheme.card,
+        color: bg,
         borderRadius: radius,
-        border: Border.all(
-          color: borderColor ?? theme.colorScheme.border,
-          width: 1,
-        ),
-        boxShadow: isDark ? AppTokens.cardShadowsDark : AppTokens.cardShadows,
+        border: borderColor != null
+            ? Border.all(color: borderColor!, width: 1)
+            : (isDark
+                ? Border.all(color: colors.outlineVariant.withValues(alpha: 0.7))
+                : Border.all(color: colors.outlineVariant.withValues(alpha: 0.65))),
+        boxShadow: (backgroundColor != null || tonal)
+            ? null
+            : (isDark ? AppTokens.cardShadowsDark : AppTokens.cardShadows),
       ),
-      child: child,
+      child: content,
+    );
+  }
+}
+
+enum AppButtonVariant { primary, tonal, outline, ghost, destructive }
+
+enum AppButtonSize { sm, regular, lg }
+
+/// Expressive Material 3 pill button supporting primary, tonal, outline, ghost & destructive styles.
+class AppButton extends StatelessWidget {
+  final Widget child;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onPressed;
+  final bool enabled;
+  final AppButtonVariant variant;
+  final AppButtonSize size;
+  final Color? foregroundColor;
+  final Color? backgroundColor;
+  final MainAxisAlignment mainAxisAlignment;
+
+  const AppButton({
+    super.key,
+    required this.child,
+    this.leading,
+    this.trailing,
+    this.onPressed,
+    this.enabled = true,
+    this.variant = AppButtonVariant.primary,
+    this.size = AppButtonSize.regular,
+    this.foregroundColor,
+    this.backgroundColor,
+    this.mainAxisAlignment = MainAxisAlignment.center,
+  });
+
+  const AppButton.tonal({
+    super.key,
+    required this.child,
+    this.leading,
+    this.trailing,
+    this.onPressed,
+    this.enabled = true,
+    this.size = AppButtonSize.regular,
+    this.foregroundColor,
+    this.backgroundColor,
+    this.mainAxisAlignment = MainAxisAlignment.center,
+  }) : variant = AppButtonVariant.tonal;
+
+  const AppButton.outline({
+    super.key,
+    required this.child,
+    this.leading,
+    this.trailing,
+    this.onPressed,
+    this.enabled = true,
+    this.size = AppButtonSize.regular,
+    this.foregroundColor,
+    this.backgroundColor,
+    this.mainAxisAlignment = MainAxisAlignment.center,
+  }) : variant = AppButtonVariant.outline;
+
+  const AppButton.ghost({
+    super.key,
+    required this.child,
+    this.leading,
+    this.trailing,
+    this.onPressed,
+    this.enabled = true,
+    this.size = AppButtonSize.regular,
+    this.foregroundColor,
+    this.backgroundColor,
+    this.mainAxisAlignment = MainAxisAlignment.center,
+  }) : variant = AppButtonVariant.ghost;
+
+  const AppButton.destructive({
+    super.key,
+    required this.child,
+    this.leading,
+    this.trailing,
+    this.onPressed,
+    this.enabled = true,
+    this.size = AppButtonSize.regular,
+    this.foregroundColor,
+    this.backgroundColor,
+    this.mainAxisAlignment = MainAxisAlignment.center,
+  }) : variant = AppButtonVariant.destructive;
+
+  bool get isEnabled => enabled && onPressed != null;
+
+  EdgeInsetsGeometry get _padding => switch (size) {
+        AppButtonSize.sm =>
+          const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        AppButtonSize.regular =>
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        AppButtonSize.lg =>
+          const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
+      };
+
+  double get _minHeight => switch (size) {
+        AppButtonSize.sm => 36,
+        AppButtonSize.regular => 44,
+        AppButtonSize.lg => 50,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final effectivePressed = enabled ? onPressed : null;
+
+    final inner = Row(
+      mainAxisSize: mainAxisAlignment == MainAxisAlignment.start
+          ? MainAxisSize.max
+          : MainAxisSize.min,
+      mainAxisAlignment: mainAxisAlignment,
+      children: [
+        if (leading != null) ...[
+          leading!,
+          const Gap(AppTokens.space8),
+        ],
+        Flexible(child: child),
+        if (trailing != null) ...[
+          const Gap(AppTokens.space8),
+          trailing!,
+        ],
+      ],
+    );
+
+    final baseShape = const StadiumBorder();
+
+    return switch (variant) {
+      AppButtonVariant.primary => FilledButton(
+          onPressed: effectivePressed,
+          style: FilledButton.styleFrom(
+            shape: baseShape,
+            padding: _padding,
+            minimumSize: Size(0, _minHeight),
+            backgroundColor: backgroundColor ?? colors.primary,
+            foregroundColor: foregroundColor ?? colors.onPrimary,
+          ),
+          child: inner,
+        ),
+      AppButtonVariant.tonal => FilledButton.tonal(
+          onPressed: effectivePressed,
+          style: FilledButton.styleFrom(
+            shape: baseShape,
+            padding: _padding,
+            minimumSize: Size(0, _minHeight),
+            backgroundColor: backgroundColor ?? colors.primaryContainer,
+            foregroundColor: foregroundColor ?? colors.onPrimaryContainer,
+          ),
+          child: inner,
+        ),
+      AppButtonVariant.destructive => FilledButton(
+          onPressed: effectivePressed,
+          style: FilledButton.styleFrom(
+            shape: baseShape,
+            padding: _padding,
+            minimumSize: Size(0, _minHeight),
+            backgroundColor: backgroundColor ?? colors.error,
+            foregroundColor: foregroundColor ?? colors.onError,
+          ),
+          child: inner,
+        ),
+      AppButtonVariant.outline => OutlinedButton(
+          onPressed: effectivePressed,
+          style: OutlinedButton.styleFrom(
+            shape: baseShape,
+            padding: _padding,
+            minimumSize: Size(0, _minHeight),
+            backgroundColor: backgroundColor,
+            foregroundColor: foregroundColor ?? colors.onSurface,
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+          child: inner,
+        ),
+      AppButtonVariant.ghost => TextButton(
+          onPressed: effectivePressed,
+          style: TextButton.styleFrom(
+            shape: baseShape,
+            padding: _padding,
+            minimumSize: Size(0, _minHeight),
+            backgroundColor: backgroundColor,
+            foregroundColor: foregroundColor ?? colors.onSurface,
+          ),
+          child: inner,
+        ),
+    };
+  }
+}
+
+enum _AppIconButtonVariant { ghost, tonal, outline }
+
+/// Expressive Material 3 icon button supporting ghost, tonal, and outline variants.
+class AppIconButton extends StatelessWidget {
+  final Widget icon;
+  final VoidCallback? onPressed;
+  final bool enabled;
+  final String? tooltip;
+  final double? width;
+  final double? height;
+  final EdgeInsetsGeometry? padding;
+  final _AppIconButtonVariant _variant;
+
+  const AppIconButton.ghost({
+    super.key,
+    required this.icon,
+    this.onPressed,
+    this.enabled = true,
+    this.tooltip,
+    this.width,
+    this.height,
+    this.padding,
+  }) : _variant = _AppIconButtonVariant.ghost;
+
+  const AppIconButton.tonal({
+    super.key,
+    required this.icon,
+    this.onPressed,
+    this.enabled = true,
+    this.tooltip,
+    this.width,
+    this.height,
+    this.padding,
+  }) : _variant = _AppIconButtonVariant.tonal;
+
+  const AppIconButton.outline({
+    super.key,
+    required this.icon,
+    this.onPressed,
+    this.enabled = true,
+    this.tooltip,
+    this.width,
+    this.height,
+    this.padding,
+  }) : _variant = _AppIconButtonVariant.outline;
+
+  @override
+  Widget build(BuildContext context) {
+    final effectivePressed = enabled ? onPressed : null;
+    final colors = Theme.of(context).colorScheme;
+    final sizeConstraints = (width != null || height != null)
+        ? BoxConstraints.tightFor(width: width ?? 40, height: height ?? 40)
+        : const BoxConstraints(minWidth: 40, minHeight: 40);
+
+    final style = IconButton.styleFrom(
+      padding: padding ?? const EdgeInsets.all(6),
+      minimumSize: Size(width ?? 36, height ?? 36),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+
+    final Widget btn = switch (_variant) {
+      _AppIconButtonVariant.ghost => IconButton(
+          onPressed: effectivePressed,
+          icon: icon,
+          tooltip: tooltip,
+          style: style,
+          constraints: sizeConstraints,
+        ),
+      _AppIconButtonVariant.tonal => IconButton.filledTonal(
+          onPressed: effectivePressed,
+          icon: icon,
+          tooltip: tooltip,
+          style: style.copyWith(
+            backgroundColor: WidgetStatePropertyAll(colors.primaryContainer),
+            foregroundColor: WidgetStatePropertyAll(colors.onPrimaryContainer),
+          ),
+          constraints: sizeConstraints,
+        ),
+      _AppIconButtonVariant.outline => IconButton.outlined(
+          onPressed: effectivePressed,
+          icon: icon,
+          tooltip: tooltip,
+          style: style,
+          constraints: sizeConstraints,
+        ),
+    };
+    return btn;
+  }
+}
+
+/// Filled rounded Material 3 text input with optional leading & trailing slots.
+class AppInput extends StatelessWidget {
+  final TextEditingController? controller;
+  final FocusNode? focusNode;
+  final Widget? placeholder;
+  final Widget? leading;
+  final Widget? trailing;
+  final bool enabled;
+  final bool readOnly;
+  final bool obscureText;
+  final bool autofocus;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final TextCapitalization textCapitalization;
+  final List<TextInputFormatter>? inputFormatters;
+  final int? maxLines;
+  final int? minLines;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry? padding;
+
+  const AppInput({
+    super.key,
+    this.controller,
+    this.focusNode,
+    this.placeholder,
+    this.leading,
+    this.trailing,
+    this.enabled = true,
+    this.readOnly = false,
+    this.obscureText = false,
+    this.autofocus = false,
+    this.keyboardType,
+    this.textInputAction,
+    this.textCapitalization = TextCapitalization.none,
+    this.inputFormatters,
+    this.maxLines = 1,
+    this.minLines,
+    this.onChanged,
+    this.onSubmitted,
+    this.onTap,
+    this.padding,
+  });
+
+  String? _extractHintText() {
+    final p = placeholder;
+    if (p is Text) return p.data;
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hintText = _extractHintText();
+    return TextField(
+      controller: controller,
+      focusNode: focusNode,
+      enabled: enabled,
+      readOnly: readOnly,
+      obscureText: obscureText,
+      autofocus: autofocus,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      textCapitalization: textCapitalization,
+      inputFormatters: inputFormatters,
+      maxLines: obscureText ? 1 : maxLines,
+      minLines: minLines,
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+      onTap: onTap,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: enabled
+            ? theme.colorScheme.onSurface
+            : theme.colorScheme.onSurfaceVariant,
+      ),
+      decoration: InputDecoration(
+        hintText: hintText,
+        hint: hintText == null ? placeholder : null,
+        contentPadding: padding,
+        prefixIcon: leading != null
+            ? Padding(
+                padding: const EdgeInsets.only(left: 12, right: 8),
+                child: leading,
+              )
+            : null,
+        prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        suffixIcon: trailing != null
+            ? Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: trailing,
+              )
+            : null,
+        suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+      ),
+    );
+  }
+}
+
+/// Material 3 Switch wrapper preserving clean styling and accessibility.
+class AppSwitch extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final bool enabled;
+
+  const AppSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Switch(
+      value: value,
+      onChanged: enabled ? onChanged : null,
+    );
+  }
+}
+
+/// Material 3 Checkbox wrapper preserving clean tap target and optional label.
+class AppCheckbox extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final bool enabled;
+  final Widget? label;
+
+  const AppCheckbox({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+    this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cb = Checkbox(
+      value: value,
+      onChanged: enabled && onChanged != null
+          ? (v) => onChanged!(v ?? false)
+          : null,
+      visualDensity: VisualDensity.compact,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+    );
+    if (label == null) return cb;
+    return InkWell(
+      onTap: enabled && onChanged != null ? () => onChanged!(!value) : null,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            cb,
+            const Gap(6),
+            Flexible(child: label!),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+enum _AppBadgeVariant { tonal, outline, secondary }
+
+/// Expressive Material 3 pill badge for statuses, counts, and categories.
+class AppBadge extends StatelessWidget {
+  final Widget child;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+  final _AppBadgeVariant _variant;
+
+  const AppBadge({
+    super.key,
+    required this.child,
+    this.backgroundColor,
+    this.foregroundColor,
+  }) : _variant = _AppBadgeVariant.tonal;
+
+  const AppBadge.secondary({
+    super.key,
+    required this.child,
+    this.backgroundColor,
+    this.foregroundColor,
+  }) : _variant = _AppBadgeVariant.secondary;
+
+  const AppBadge.outline({
+    super.key,
+    required this.child,
+    this.backgroundColor,
+    this.foregroundColor,
+  }) : _variant = _AppBadgeVariant.outline;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    final Color bg = backgroundColor ??
+        switch (_variant) {
+          _AppBadgeVariant.tonal => colors.primaryContainer,
+          _AppBadgeVariant.secondary => colors.surfaceContainer,
+          _AppBadgeVariant.outline => Colors.transparent,
+        };
+    final Color fg = foregroundColor ??
+        switch (_variant) {
+          _AppBadgeVariant.tonal => colors.onPrimaryContainer,
+          _AppBadgeVariant.secondary => colors.onSurfaceVariant,
+          _AppBadgeVariant.outline => colors.onSurface,
+        };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999.0),
+        border: _variant == _AppBadgeVariant.outline
+            ? Border.all(color: colors.outlineVariant)
+            : null,
+      ),
+      child: DefaultTextStyle.merge(
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: fg,
+          fontWeight: FontWeight.w600,
+        ),
+        child: IconTheme(
+          data: IconThemeData(color: fg, size: 14),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Consistent status badge for Active vs Settled records across lists & detail views.
+class AppStatusBadge extends StatelessWidget {
+  final bool isActive;
+  final String activeLabel;
+  final String settledLabel;
+
+  const AppStatusBadge({
+    super.key,
+    required this.isActive,
+    this.activeLabel = 'Active',
+    this.settledLabel = 'Settled',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = context.appColors;
+    if (!isActive) {
+      return AppBadge.secondary(child: Text(settledLabel));
+    }
+    return AppBadge(
+      backgroundColor: semantic.greenContainer,
+      foregroundColor: semantic.green,
+      child: Text(activeLabel),
+    );
+  }
+}
+
+/// Material 3 Tooltip wrapper.
+class AppTooltip extends StatelessWidget {
+  final WidgetBuilder builder;
+  final Widget child;
+
+  const AppTooltip({
+    super.key,
+    required this.builder,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final built = builder(context);
+    final msg = built is Text ? (built.data ?? '') : '';
+    if (msg.isEmpty) return child;
+    return Tooltip(message: msg, child: child);
+  }
+}
+
+/// Tab descriptor for [AppTabs].
+class AppTab<T> {
+  final T value;
+  final Widget child;
+  final Widget? leading;
+  final EdgeInsetsGeometry? padding;
+  final Key? key;
+
+  const AppTab({
+    this.key,
+    required this.value,
+    required this.child,
+    this.leading,
+    this.padding,
+  });
+}
+
+/// Expressive Material 3 pill segmented tab bar with smooth horizontal scroll on mobile.
+class AppTabs<T> extends StatelessWidget {
+  final T value;
+  final List<AppTab<T>> tabs;
+  final ValueChanged<T> onChanged;
+  final bool scrollable;
+  final EdgeInsetsGeometry? padding;
+
+  const AppTabs({
+    super.key,
+    required this.value,
+    required this.tabs,
+    required this.onChanged,
+    this.scrollable = false,
+    this.padding,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final row = Row(
+      mainAxisSize: scrollable ? MainAxisSize.min : MainAxisSize.max,
+      children: [
+        for (int i = 0; i < tabs.length; i++) ...[
+          if (i > 0) const Gap(AppTokens.space6),
+          Builder(
+            builder: (ctx) {
+              final tab = tabs[i];
+              final selected = tab.value == value;
+              final fg = selected
+                  ? colors.onPrimaryContainer
+                  : colors.onSurfaceVariant;
+              final item = InkWell(
+                key: tab.key,
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => onChanged(tab.value),
+                child: AnimatedContainer(
+                  duration: AppTokens.durationShort,
+                  padding: tab.padding ??
+                      const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                  decoration: ShapeDecoration(
+                    color: selected
+                        ? colors.primaryContainer
+                        : colors.surfaceContainer,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: DefaultTextStyle.merge(
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: fg,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                    child: IconTheme(
+                      data: IconThemeData(color: fg, size: 16),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (tab.leading != null) ...[
+                            tab.leading!,
+                            const Gap(AppTokens.space6),
+                          ],
+                          Flexible(child: tab.child),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+              return scrollable ? item : Expanded(child: item);
+            },
+          ),
+        ],
+      ],
+    );
+
+    final padded = Padding(
+      padding: padding ?? EdgeInsets.zero,
+      child: scrollable
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: row,
+            )
+          : row,
+    );
+    return padded;
+  }
+}
+
+/// Material 3 rounded Dialog / AlertDialog wrapper with Wrap-safe actions.
+class AppDialog extends StatelessWidget {
+  final Widget? title;
+  final Widget? description;
+  final Widget? child;
+  final List<Widget> actions;
+  final BoxConstraints? constraints;
+  final bool isAlert;
+
+  const AppDialog({
+    super.key,
+    this.title,
+    this.description,
+    this.child,
+    this.actions = const [],
+    this.constraints,
+  }) : isAlert = false;
+
+  const AppDialog.alert({
+    super.key,
+    this.title,
+    this.description,
+    this.child,
+    this.actions = const [],
+    this.constraints,
+  }) : isAlert = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final maxW = constraints?.maxWidth ??
+        (isAlert ? 460.0 : LayoutBreakpoints.maxDialogWidth);
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radius24),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: maxW,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.90,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppTokens.space24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (title != null) ...[
+                DefaultTextStyle.merge(
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                  child: title!,
+                ),
+                const Gap(AppTokens.space8),
+              ],
+              if (description != null) ...[
+                DefaultTextStyle.merge(
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  child: description!,
+                ),
+                const Gap(AppTokens.space12),
+              ],
+              if (child != null)
+                Flexible(child: child!),
+              if (actions.isNotEmpty) ...[
+                const Gap(AppTokens.space16),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: AppTokens.space8,
+                  runSpacing: AppTokens.space8,
+                  children: actions,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -636,20 +1619,20 @@ class AppIconBadge extends StatelessWidget {
     required this.icon,
     this.backgroundColor,
     this.foregroundColor,
-    this.size = 36,
+    this.size = 40,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
-    final bg = backgroundColor ?? theme.colorScheme.accent;
-    final fg = foregroundColor ?? theme.colorScheme.primary;
+    final colors = Theme.of(context).colorScheme;
+    final bg = backgroundColor ?? colors.primaryContainer;
+    final fg = foregroundColor ?? colors.onPrimaryContainer;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        borderRadius: BorderRadius.circular(AppTokens.radius8),
       ),
       child: Icon(icon, size: size * 0.52, color: fg),
     );
@@ -671,7 +1654,7 @@ class AppSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTokens.space8),
       child: Row(
@@ -683,17 +1666,16 @@ class AppSectionHeader extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: theme.textTheme.small.copyWith(
-                    color: theme.colorScheme.mutedForeground,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.3,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    letterSpacing: 0.2,
                   ),
                 ),
                 if (subtitle != null) ...[
                   const Gap(2),
                   Text(
                     subtitle!,
-                    style: theme.textTheme.muted,
+                    style: theme.textTheme.bodySmall,
                   ),
                 ],
               ],
@@ -706,7 +1688,7 @@ class AppSectionHeader extends StatelessWidget {
   }
 }
 
-/// Modern shadcn-style labeled form field container with optional helper & validation error.
+/// Clean labeled form field container with optional helper & validation error.
 class AppFormField extends StatelessWidget {
   final String? label;
   final String? helperText;
@@ -723,7 +1705,8 @@ class AppFormField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final hasError = errorText != null && errorText!.trim().isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -732,11 +1715,8 @@ class AppFormField extends StatelessWidget {
         if (label != null && label!.trim().isNotEmpty) ...[
           Text(
             label!,
-            style: theme.textTheme.small.copyWith(
-              fontWeight: FontWeight.w500,
-              color: hasError
-                  ? theme.colorScheme.destructive
-                  : theme.colorScheme.foreground,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: hasError ? colors.error : colors.onSurface,
             ),
           ),
           const Gap(6),
@@ -746,8 +1726,8 @@ class AppFormField extends StatelessWidget {
           const Gap(4),
           Text(
             errorText!,
-            style: theme.textTheme.muted.copyWith(
-              color: theme.colorScheme.destructive,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.error,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -755,7 +1735,7 @@ class AppFormField extends StatelessWidget {
           const Gap(4),
           Text(
             helperText!,
-            style: theme.textTheme.muted,
+            style: theme.textTheme.bodySmall,
           ),
         ],
       ],
@@ -763,7 +1743,7 @@ class AppFormField extends StatelessWidget {
   }
 }
 
-/// Clean interactive row for lists, menus, and settings with crisp shadcn selection & ripple.
+/// Clean Material 3 interactive row for lists, menus, and settings.
 class AppListTile extends StatelessWidget {
   final Widget? leading;
   final Widget title;
@@ -786,16 +1766,17 @@ class AppListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final radius = BorderRadius.circular(AppTokens.radius12);
     return Material(
-      color: selected ? theme.colorScheme.accent : Colors.transparent,
+      color: selected ? colors.primaryContainer.withValues(alpha: 0.45) : Colors.transparent,
       borderRadius: radius,
       child: InkWell(
         onTap: onTap,
         borderRadius: radius,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
+          constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
             padding: padding ??
                 const EdgeInsets.symmetric(
@@ -815,18 +1796,18 @@ class AppListTile extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       DefaultTextStyle.merge(
-                        style: theme.textTheme.p.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: theme.colorScheme.foreground,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface,
                         ),
                         child: title,
                       ),
                       if (subtitle != null) ...[
                         const Gap(2),
                         DefaultTextStyle.merge(
-                          style: theme.textTheme.small.copyWith(
-                            fontWeight: FontWeight.w400,
-                            color: theme.colorScheme.mutedForeground,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 13,
+                            color: colors.onSurfaceVariant,
                           ),
                           child: subtitle!,
                         ),
@@ -847,7 +1828,7 @@ class AppListTile extends StatelessWidget {
   }
 }
 
-/// Accessible back button meeting >= 44-48px touch target guidelines.
+/// Accessible back button meeting >= 48px touch target guidelines.
 class AppBackButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final String? tooltip;
@@ -860,23 +1841,17 @@ class AppBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final btn = ShadIconButton.ghost(
+    return AppIconButton.ghost(
       width: AppTokens.minTouchTarget,
       height: AppTokens.minTouchTarget,
+      tooltip: tooltip,
       onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
-      icon: const Icon(AppIcons.arrowBack, size: AppTokens.iconSizeSmall),
+      icon: const Icon(AppIcons.arrowBack, size: AppTokens.iconSizeMedium),
     );
-    if (tooltip != null && tooltip!.isNotEmpty) {
-      return ShadTooltip(
-        builder: (_) => Text(tooltip!),
-        child: btn,
-      );
-    }
-    return btn;
   }
 }
 
-/// Clean circular avatar pill replacing Material CircleAvatar cleanly.
+/// Clean circular avatar pill using Material 3 tonal colors.
 class AppCircleAvatar extends StatelessWidget {
   final Widget child;
   final Color? backgroundColor;
@@ -893,9 +1868,10 @@ class AppCircleAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
-    final bg = backgroundColor ?? theme.colorScheme.accent;
-    final fg = foregroundColor ?? theme.colorScheme.primary;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bg = backgroundColor ?? colors.primaryContainer;
+    final fg = foregroundColor ?? colors.onPrimaryContainer;
     return Container(
       width: radius * 2,
       height: radius * 2,
@@ -905,9 +1881,9 @@ class AppCircleAvatar extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: DefaultTextStyle.merge(
-        style: theme.textTheme.small.copyWith(
+        style: theme.textTheme.titleSmall?.copyWith(
           color: fg,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
         child: IconTheme(
           data: IconThemeData(color: fg, size: radius),
@@ -948,7 +1924,7 @@ class ContentFrame extends StatelessWidget {
 /// Handle for a programmatically closable modal dialog overlay (e.g. progress spinner).
 class AppDialogHandle<T> {
   final NavigatorState _navigator;
-  final ShadDialogRoute<T?> _route;
+  final DialogRoute<T?> _route;
   bool _closed = false;
 
   AppDialogHandle._(this._navigator, this._route);
@@ -964,7 +1940,7 @@ class AppDialogHandle<T> {
   }
 }
 
-/// Opens a centered modal dialog and returns its handle for programmatic closing.
+/// Opens a centered Material 3 dialog overlay and returns its handle for programmatic closing.
 AppDialogHandle<T> openAppDialogOverlay<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -972,34 +1948,29 @@ AppDialogHandle<T> openAppDialogOverlay<T>({
   bool useRootNavigator = true,
 }) {
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
-  final route = ShadDialogRoute<T?>(
+  final route = DialogRoute<T?>(
+    context: context,
     barrierDismissible: barrierDismissible,
-    barrierColor: const Color.fromRGBO(0, 0, 0, 0.55),
-    pageBuilder: (dialogCtx) => Material(
-      type: MaterialType.transparency,
-      child: builder(dialogCtx),
-    ),
+    barrierColor: const Color(0x730F172A),
+    builder: (dialogCtx) => builder(dialogCtx),
   );
   navigator.push<T?>(route);
   return AppDialogHandle<T>._(navigator, route);
 }
 
-/// Shows a centered modal dialog via shadcn_ui's [showShadDialog].
+/// Shows a centered Material 3 modal dialog.
 Future<T?> showAppDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
   bool useRootNavigator = true,
 }) {
-  return showShadDialog<T>(
+  return showDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
     useRootNavigator: useRootNavigator,
-    barrierColor: const Color.fromRGBO(0, 0, 0, 0.55),
-    builder: (dialogCtx) => Material(
-      type: MaterialType.transparency,
-      child: builder(dialogCtx),
-    ),
+    barrierColor: const Color(0x730F172A),
+    builder: builder,
   );
 }
 
@@ -1020,57 +1991,28 @@ Future<T?> showAdaptiveModal<T>({
   final windowClass = windowClassOf(context);
 
   if (windowClass.isCompact) {
-    return showShadSheet<T>(
+    return showModalBottomSheet<T>(
       context: context,
-      side: ShadSheetSide.bottom,
+      isScrollControlled: true,
+      useSafeArea: true,
       isDismissible: isDismissible,
-      barrierColor: const Color.fromRGBO(15, 23, 42, 0.45),
+      enableDrag: enableDrag,
+      showDragHandle: true,
+      backgroundColor: backgroundColor,
+      barrierColor: const Color(0x730F172A),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppTokens.radius24),
+        ),
+      ),
       builder: (modalContext) {
-        final theme = ShadTheme.of(modalContext);
-        final maxH = MediaQuery.sizeOf(modalContext).height * 0.92;
-        return Material(
-          type: MaterialType.transparency,
-          child: Container(
-            key: const Key('adaptive_modal_sheet_surface'),
-            width: double.infinity,
-            constraints: BoxConstraints(maxHeight: maxH),
-            decoration: BoxDecoration(
-              color: backgroundColor ?? theme.colorScheme.card,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(AppTokens.radius24),
-              ),
-              border: Border(
-                top: BorderSide(color: theme.colorScheme.border),
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x260F172A),
-                  blurRadius: 24,
-                  offset: Offset(0, -6),
-                ),
-              ],
-            ),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppTokens.space12),
-                    child: Container(
-                      width: 44,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.mutedForeground
-                            .withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                  ),
-                  Flexible(child: builder(modalContext)),
-                ],
-              ),
-            ),
+        final maxH = MediaQuery.sizeOf(modalContext).height * 0.90;
+        return ConstrainedBox(
+          key: const Key('adaptive_modal_sheet_surface'),
+          constraints: BoxConstraints(maxHeight: maxH),
+          child: SafeArea(
+            top: false,
+            child: builder(modalContext),
           ),
         );
       },
@@ -1080,34 +2022,30 @@ Future<T?> showAdaptiveModal<T>({
       context: context,
       barrierDismissible: isDismissible,
       builder: (dialogContext) {
-        final theme = ShadTheme.of(dialogContext);
         final maxH = MediaQuery.sizeOf(dialogContext).height * 0.90;
-        return Center(
+        final theme = Theme.of(dialogContext);
+        final surfaceColor = backgroundColor ??
+            theme.dialogTheme.backgroundColor ??
+            theme.colorScheme.surfaceContainerLowest;
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: LayoutBreakpoints.maxDialogWidth,
               maxHeight: maxH,
             ),
-            child: ShadCard(
+            child: Material(
               key: const Key('adaptive_modal_dialog_surface'),
-              backgroundColor: backgroundColor ?? theme.colorScheme.card,
-              padding: EdgeInsets.zero,
-              radius: BorderRadius.circular(AppTokens.radius16),
-              border: ShadBorder.all(
-                color: theme.colorScheme.border,
-                width: 1,
+              color: surfaceColor,
+              elevation: 6,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppTokens.radius24),
               ),
-              shadows: const [
-                BoxShadow(
-                  color: Color(0x1F0F172A),
-                  blurRadius: 24,
-                  offset: Offset(0, 12),
-                ),
-              ],
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppTokens.radius16),
-                child: builder(dialogContext),
-              ),
+              child: builder(dialogContext),
             ),
           ),
         );
@@ -1116,7 +2054,7 @@ Future<T?> showAdaptiveModal<T>({
   }
 }
 
-/// Displays a sleek shadcn toast notification via [ShadToaster].
+/// Displays a sleek floating Material 3 SnackBar toast notification.
 void showAppToast(
   BuildContext context, {
   required String message,
@@ -1124,37 +2062,48 @@ void showAppToast(
   Key? key,
   Duration duration = const Duration(seconds: 4),
 }) {
-  final toaster = ShadToaster.maybeOf(context);
-  if (toaster == null) return;
-  final theme = ShadTheme.of(context);
-  toaster.show(
-    isError
-        ? ShadToast.destructive(
-            key: key,
-            duration: duration,
-            description: Text(message),
-          )
-        : ShadToast(
-            key: key,
-            duration: duration,
-            backgroundColor: theme.colorScheme.card,
-            description: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  AppIcons.check,
-                  size: AppTokens.iconSizeSmall,
-                  color: AppTokens.semanticGreen,
-                ),
-                const Gap(AppTokens.space8),
-                Flexible(child: Text(message)),
-              ],
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  final theme = Theme.of(context);
+  final semantic = context.appColors;
+
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      key: key,
+      duration: duration,
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: isError
+          ? theme.colorScheme.errorContainer
+          : theme.colorScheme.inverseSurface,
+      content: Row(
+        children: [
+          Icon(
+            isError ? AppIcons.errorOutline : AppIcons.check,
+            size: AppTokens.iconSizeSmall,
+            color: isError
+                ? theme.colorScheme.onErrorContainer
+                : semantic.green,
+          ),
+          const Gap(AppTokens.space8),
+          Expanded(
+            child: Text(
+              message,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: isError
+                    ? theme.colorScheme.onErrorContainer
+                    : theme.colorScheme.onInverseSurface,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
+        ],
+      ),
+    ),
   );
 }
 
-/// Opens a crisp shadcn calendar dialog for selecting a single date.
+/// Opens native Material 3 calendar date picker dialog.
 Future<DateTime?> showAppDatePicker({
   required BuildContext context,
   required DateTime initialDate,
@@ -1171,45 +2120,13 @@ Future<DateTime?> showAppDatePicker({
   if (selected.isBefore(firstDay)) selected = firstDay;
   if (selected.isAfter(lastDay)) selected = lastDay;
 
-  return showAppDialog<DateTime>(
+  return showDatePicker(
     context: context,
-    builder: (dialogContext) {
-      return StatefulBuilder(
-        builder: (ctx, setState) {
-          return ShadDialog(
-            title: const Text('Select date'),
-            actions: [
-              ShadButton.ghost(
-                onPressed: () => closeAppModal<DateTime?>(ctx),
-                child: const Text(AppText.actionCancel),
-              ),
-              ShadButton(
-                onPressed: () => closeAppModal<DateTime?>(ctx, selected),
-                child: const Text('Confirm'),
-              ),
-            ],
-            child: SingleChildScrollView(
-              child: ShadCalendar(
-                selected: selected,
-                initialMonth: DateTime(selected.year, selected.month),
-                fromMonth: DateTime(firstDay.year, firstDay.month),
-                toMonth: DateTime(lastDay.year, lastDay.month),
-                captionLayout: ShadCalendarCaptionLayout.dropdown,
-                selectableDayPredicate: (date) {
-                  final d = DateTime(date.year, date.month, date.day);
-                  return !d.isBefore(firstDay) && !d.isAfter(lastDay);
-                },
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() => selected = val);
-                  }
-                },
-              ),
-            ),
-          );
-        },
-      );
-    },
+    initialDate: selected,
+    firstDate: firstDay,
+    lastDate: lastDay,
+    cancelText: AppText.actionCancel,
+    confirmText: 'Confirm',
   );
 }
 
@@ -1313,8 +2230,8 @@ class AppOverflowItem {
   });
 }
 
-/// Crisp shadcn popover menu for AppBar / detail pane overflow actions.
-class AppOverflowMenu extends StatefulWidget {
+/// Native Material 3 overflow menu for AppBar / detail pane actions.
+class AppOverflowMenu extends StatelessWidget {
   final Key? buttonKey;
   final List<AppOverflowItem> items;
 
@@ -1325,64 +2242,55 @@ class AppOverflowMenu extends StatefulWidget {
   });
 
   @override
-  State<AppOverflowMenu> createState() => _AppOverflowMenuState();
-}
-
-class _AppOverflowMenuState extends State<AppOverflowMenu> {
-  final ShadPopoverController _controller = ShadPopoverController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
-    return ShadPopover(
-      controller: _controller,
-      padding: const EdgeInsets.all(AppTokens.space4),
-      popover: (popCtx) => ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 196, maxWidth: 300),
-        child: IntrinsicWidth(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final item in widget.items)
-                ShadButton.ghost(
-                  key: item.key,
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  foregroundColor: item.destructive
-                      ? theme.colorScheme.destructive
-                      : theme.colorScheme.foreground,
-                  leading: item.icon != null
-                      ? Icon(item.icon, size: 16)
-                      : null,
-                  onPressed: () {
-                    _controller.hide();
-                    item.onPressed();
-                  },
-                  child: Flexible(
-                    child: Text(item.label, softWrap: true),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return PopupMenuButton<int>(
+      key: buttonKey,
+      icon: const Icon(AppIcons.moreVert, size: AppTokens.iconSizeMedium),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+      ),
+      onSelected: (index) => items[index].onPressed(),
+      itemBuilder: (ctx) => [
+        for (int i = 0; i < items.length; i++)
+          PopupMenuItem<int>(
+            key: items[i].key,
+            value: i,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (items[i].icon != null) ...[
+                  Icon(
+                    items[i].icon,
+                    size: 18,
+                    color: items[i].destructive
+                        ? colors.error
+                        : colors.onSurfaceVariant,
+                  ),
+                  const Gap(AppTokens.space12),
+                ],
+                Flexible(
+                  child: Text(
+                    items[i].label,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: items[i].destructive
+                          ? colors.error
+                          : colors.onSurface,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
-      child: ShadIconButton.ghost(
-        key: widget.buttonKey,
-        icon: const Icon(AppIcons.moreVert, size: AppTokens.iconSizeSmall),
-        onPressed: _controller.toggle,
-      ),
+      ],
     );
   }
 }
 
-/// Safe, modal-friendly dropdown selector powered by [ShadSelect].
-class AppSelect<T> extends StatefulWidget {
+/// Safe, modal-friendly Material 3 selector using an adaptive picker modal.
+class AppSelect<T> extends StatelessWidget {
   final T? value;
   final List<AppSelectOption<T>> options;
   final String placeholder;
@@ -1400,120 +2308,99 @@ class AppSelect<T> extends StatefulWidget {
     this.focusNode,
   });
 
-  @override
-  State<AppSelect<T>> createState() => _AppSelectState<T>();
-}
+  Future<void> _openPicker(BuildContext context) async {
+    final enabledOptions = options.where((o) => o.enabled).toList();
+    if (enabledOptions.isEmpty) return;
 
-class _AppSelectState<T> extends State<AppSelect<T>> {
-  late final ShadSelectController<T> _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = ShadSelectController<T>(
-      initialValue: widget.value != null ? {widget.value as T} : <T>{},
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant AppSelect<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.value != oldWidget.value) {
-      final desired = widget.value != null ? {widget.value as T} : <T>{};
-      if (!_setsEqual(_controller.value, desired)) {
-        _controller.value = desired;
-      }
-    }
-  }
-
-  bool _setsEqual(Set<T> a, Set<T> b) {
-    return a.length == b.length && a.containsAll(b);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isEnabled = widget.enabled && widget.onChanged != null;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.hasBoundedWidth && constraints.maxWidth.isFinite
-            ? constraints.maxWidth
-            : null;
-        return ShadSelect<T>(
-          controller: _controller,
-          focusNode: widget.focusNode,
-          enabled: isEnabled,
-          minWidth: width,
-          maxWidth: width ?? double.infinity,
-          maxHeight: 280,
-          placeholder: Text(
-            widget.placeholder,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+    final chosen = await showAdaptiveModal<T>(
+      context: context,
+      builder: (modalCtx) {
+        final theme = Theme.of(modalCtx);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppTokens.space16,
+            AppTokens.space8,
+            AppTokens.space16,
+            AppTokens.space16,
           ),
-          selectedOptionBuilder: (ctx, selectedValue) {
-            final label = widget.options
-                    .where((o) => o.value == selectedValue)
-                    .map((o) => o.label)
-                    .firstOrNull ??
-                selectedValue.toString();
-            return Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            );
-          },
-          options: [
-            for (final opt in widget.options)
-              if (opt.enabled)
-                ShadOption<T>(
-                  value: opt.value,
-                  child: Text(opt.label, overflow: TextOverflow.ellipsis),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space8,
+                  vertical: AppTokens.space8,
                 ),
-          ],
-          onChanged: isEnabled ? widget.onChanged : null,
+                child: Text(
+                  placeholder,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              for (final opt in enabledOptions)
+                AppListTile(
+                  selected: opt.value == value,
+                  title: Text(opt.label),
+                  trailing: opt.value == value
+                      ? Icon(
+                          AppIcons.check,
+                          size: 18,
+                          color: theme.colorScheme.primary,
+                        )
+                      : null,
+                  onTap: () => closeAppModal<T>(modalCtx, opt.value),
+                ),
+            ],
+          ),
         );
       },
     );
+
+    if (chosen != null) {
+      onChanged?.call(chosen);
+    }
   }
-}
-
-/// Consistent status badge for Active vs Settled records across lists & detail views.
-class AppStatusBadge extends StatelessWidget {
-  final bool isActive;
-  final String activeLabel;
-  final String settledLabel;
-
-  const AppStatusBadge({
-    super.key,
-    required this.isActive,
-    this.activeLabel = 'Active',
-    this.settledLabel = 'Settled',
-  });
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
-    if (!isActive) {
-      return ShadBadge.secondary(child: Text(settledLabel));
-    }
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isEnabled = enabled && onChanged != null;
     final isDark = theme.brightness == Brightness.dark;
-    return ShadBadge.outline(
-      backgroundColor: isDark
-          ? const Color(0xFF064E3B)
-          : AppTokens.semanticGreenContainer,
-      foregroundColor:
-          isDark ? const Color(0xFF6EE7B7) : AppTokens.semanticGreen,
-      child: Text(
-        activeLabel,
-        style: TextStyle(
-          color: isDark ? const Color(0xFF6EE7B7) : AppTokens.semanticGreen,
-          fontWeight: FontWeight.w600,
+    final selectedLabel = options
+        .where((o) => o.value == value)
+        .map((o) => o.label)
+        .firstOrNull;
+
+    return InkWell(
+      focusNode: focusNode,
+      onTap: isEnabled ? () => _openPicker(context) : null,
+      borderRadius: BorderRadius.circular(14),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          enabled: isEnabled,
+          fillColor: isDark
+              ? colors.surfaceContainerHigh
+              : colors.surfaceContainer,
+          suffixIcon: Icon(
+            AppIcons.chevronDown,
+            size: AppTokens.iconSizeMedium,
+            color: isEnabled
+                ? colors.onSurfaceVariant
+                : colors.onSurfaceVariant.withValues(alpha: 0.5),
+          ),
+        ),
+        child: Text(
+          selectedLabel ?? placeholder,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: selectedLabel == null
+                ? colors.onSurfaceVariant
+                : (isEnabled
+                    ? colors.onSurface
+                    : colors.onSurfaceVariant),
+          ),
         ),
       ),
     );
@@ -1580,14 +2467,14 @@ class _TypedConfirmDialogState extends State<_TypedConfirmDialog> {
   @override
   Widget build(BuildContext context) {
     final matches = _controller.text.trim() == widget.requiredWord;
-    return ShadDialog.alert(
+    return AppDialog.alert(
       title: Text(widget.title),
       actions: [
-        ShadButton.ghost(
+        AppButton.ghost(
           onPressed: () => closeAppModal<bool>(context, false),
           child: const Text(AppText.actionCancel),
         ),
-        ShadButton.destructive(
+        AppButton.destructive(
           key: widget.confirmButtonKey ?? const Key('typed_confirm_button'),
           enabled: matches,
           onPressed: () => closeAppModal<bool>(context, true),
@@ -1603,7 +2490,7 @@ class _TypedConfirmDialogState extends State<_TypedConfirmDialog> {
             const Gap(AppTokens.space16),
             AppFormField(
               label: 'Type ${widget.requiredWord} to confirm',
-              child: ShadInput(
+              child: AppInput(
                 key: widget.inputFieldKey ?? const Key('typed_confirm_input'),
                 controller: _controller,
                 autofocus: true,

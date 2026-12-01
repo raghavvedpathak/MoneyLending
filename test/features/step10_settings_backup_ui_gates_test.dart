@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/clock/clock.dart';
@@ -108,9 +107,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadApp(
+        child: MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           builder: (ctx, child) =>
               AppLockGate(child: child ?? const SizedBox.shrink()),
           home: home ?? const SettingsScreen(),
@@ -626,7 +625,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         final unlockBtn = find.byKey(const Key('lock_gate_unlock_button'));
-        final unlockBtnWidget = tester.widget<ShadButton>(unlockBtn);
+        final unlockBtnWidget = tester.widget<AppButton>(unlockBtn);
         expect(unlockBtnWidget.enabled && unlockBtnWidget.onPressed != null, isTrue);
         await tester.ensureVisible(unlockBtn);
         await tester.pumpAndSettle();
@@ -683,7 +682,7 @@ void main() {
         await tester.pumpAndSettle();
         final confirmBtn =
             find.byKey(const Key('lock_gate_reset_confirm_button'));
-        expect(tester.widget<ShadButton>(confirmBtn).enabled, isTrue);
+        expect(tester.widget<AppButton>(confirmBtn).enabled, isTrue);
         await tester.ensureVisible(confirmBtn);
         await tester.pumpAndSettle();
         await tester.tap(confirmBtn);

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../domain/app_settings.dart';
 import '../domain/date_only.dart';
@@ -39,7 +38,7 @@ Future<void> runGuardedPdfExport({
     useRootNavigator: true,
     builder: (_) => const PopScope(
       canPop: false,
-      child: ShadDialog.alert(
+      child: AppDialog.alert(
         key: Key('pdf_export_progress_dialog'),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -88,17 +87,17 @@ Future<void> runGuardedPdfExport({
     final path = savedPath;
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => ShadDialog.alert(
+      builder: (dialogCtx) => AppDialog.alert(
         key: const Key('pdf_saved_dialog'),
         title: const Text(AppText.pdfSavedTitle),
         description: Text(AppText.formatPdfSavedMessage(path)),
         actions: [
-          ShadButton.ghost(
+          AppButton.ghost(
             key: const Key('pdf_saved_close_btn'),
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text(AppText.pdfCloseAction),
           ),
-          ShadButton(
+          AppButton(
             key: const Key('pdf_saved_open_btn'),
             leading: const Icon(AppIcons.openInNew, size: AppTokens.iconSizeSmall),
             onPressed: () async {

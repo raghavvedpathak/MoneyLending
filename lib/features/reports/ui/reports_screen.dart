@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/app_settings.dart';
@@ -125,7 +124,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   Widget build(BuildContext context) {
     final activeSubTab = ref.watch(reportsNotifierProvider);
     final uiState = ref.watch(reportsDataProvider);
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = context.appColors;
 
     return Scaffold(
       appBar: AppBar(
@@ -140,7 +141,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
-                color: theme.colorScheme.card,
+                color: colors.surface,
                 padding: const EdgeInsets.fromLTRB(
                   AppTokens.space16,
                   0,
@@ -148,7 +149,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   AppTokens.space8,
                 ),
                 alignment: Alignment.centerLeft,
-                child: ShadTabs<int>(
+                child: AppTabs<int>(
                   key: const Key('reports_subtab_bar'),
                   scrollable: true,
                   padding: const EdgeInsets.all(AppTokens.space4),
@@ -157,27 +158,27 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     ref.read(reportsNotifierProvider.notifier).setSubTab(index);
                   },
                   tabs: const [
-                    ShadTab(
+                    AppTab(
                       key: Key('reports_tab_overview'),
                       value: 0,
                       child: Text(AppText.reportTabOverview),
                     ),
-                    ShadTab(
+                    AppTab(
                       key: Key('reports_tab_monthly'),
                       value: 1,
                       child: Text(AppText.reportTabMonthly),
                     ),
-                    ShadTab(
+                    AppTab(
                       key: Key('reports_tab_overdue'),
                       value: 2,
                       child: Text(AppText.reportTabOverdue),
                     ),
-                    ShadTab(
+                    AppTab(
                       key: Key('reports_tab_borrowers'),
                       value: 3,
                       child: Text(AppText.reportTabBorrowers),
                     ),
-                    ShadTab(
+                    AppTab(
                       key: Key('reports_tab_lenders'),
                       value: 4,
                       child: Text(AppText.reportTabLenders),
@@ -185,7 +186,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   ],
                 ),
               ),
-              Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
+              Divider(height: 1, thickness: 1, color: colors.outlineVariant),
             ],
           ),
         ),
@@ -203,9 +204,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       AppIcons.errorOutline,
-                      color: AppTokens.semanticRed,
+                      color: semantic.red,
                       size: AppTokens.iconSizeLarge,
                     ),
                     const Gap(AppTokens.space12),

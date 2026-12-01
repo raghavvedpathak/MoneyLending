@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/clock/clock.dart';
 import 'package:money_lending/core/domain/date_only.dart';
@@ -12,9 +11,9 @@ void main() {
       Money? receivedMoney;
 
       await tester.pumpWidget(
-        ShadApp(
+        MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: MoneyInputField(
               label: 'Amount',
@@ -24,7 +23,7 @@ void main() {
         ),
       );
 
-      final finder = find.byType(ShadInput);
+      final finder = find.byType(AppInput);
       expect(finder, findsOneWidget);
 
       // Enter valid 2 decimal input
@@ -61,9 +60,9 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadApp(
+        MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -72,14 +71,14 @@ void main() {
                   label: 'Date',
                   onChanged: (date) => receivedDate = date,
                 ),
-                ShadInput(focusNode: otherFocusNode),
+                AppInput(focusNode: otherFocusNode),
               ],
             ),
           ),
         ),
       );
 
-      final dateField = find.byType(ShadInput).first;
+      final dateField = find.byType(AppInput).first;
       focusNode.requestFocus();
       await tester.pump();
       await tester.enterText(dateField, '20092026');
@@ -101,9 +100,9 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadApp(
+        MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -112,7 +111,7 @@ void main() {
                   label: 'Date',
                   onChanged: (date) => receivedDate = date,
                 ),
-                ShadInput(focusNode: otherFocusNode),
+                AppInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -121,7 +120,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(ShadInput).first, '8/5/26');
+      await tester.enterText(find.byType(AppInput).first, '8/5/26');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -139,9 +138,9 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadApp(
+        MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -150,7 +149,7 @@ void main() {
                   label: 'Date',
                   onChanged: (date) => receivedDate = date,
                 ),
-                ShadInput(focusNode: otherFocusNode),
+                AppInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -159,7 +158,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(ShadInput).first, '8-5-26');
+      await tester.enterText(find.byType(AppInput).first, '8-5-26');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -176,14 +175,14 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadApp(
+        MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
                 DateInputField(focusNode: focusNode, label: 'Date'),
-                ShadInput(focusNode: otherFocusNode),
+                AppInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -192,7 +191,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(ShadInput).first, '8/5-26');
+      await tester.enterText(find.byType(AppInput).first, '8/5-26');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -208,14 +207,14 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadApp(
+        MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
                 DateInputField(focusNode: focusNode, label: 'Date'),
-                ShadInput(focusNode: otherFocusNode),
+                AppInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -224,7 +223,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(ShadInput).first, '31/02/2026');
+      await tester.enterText(find.byType(AppInput).first, '31/02/2026');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -232,7 +231,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(ShadInput).first, '15/13/2026');
+      await tester.enterText(find.byType(AppInput).first, '15/13/2026');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -247,9 +246,9 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadApp(
+        MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -259,7 +258,7 @@ void main() {
                   minDate: const DateOnly(2026, 1, 1),
                   maxDate: const DateOnly(2026, 12, 31),
                 ),
-                ShadInput(focusNode: otherFocusNode),
+                AppInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -268,7 +267,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(ShadInput).first, '01/01/2025');
+      await tester.enterText(find.byType(AppInput).first, '01/01/2025');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -284,9 +283,9 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadApp(
+        MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -296,7 +295,7 @@ void main() {
                   maxDate: const DateOnly(2026, 9, 20),
                   todayForFutureCheck: const DateOnly(2026, 9, 20),
                 ),
-                ShadInput(focusNode: otherFocusNode),
+                AppInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -305,7 +304,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(ShadInput).first, '21/09/2026');
+      await tester.enterText(find.byType(AppInput).first, '21/09/2026');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -322,9 +321,9 @@ void main() {
       addTearDown(otherFocusNode.dispose);
 
       await tester.pumpWidget(
-        ShadApp(
+        MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -334,7 +333,7 @@ void main() {
                   label: 'Date',
                   onChanged: (d) => receivedDate = d,
                 ),
-                ShadInput(focusNode: otherFocusNode),
+                AppInput(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -343,7 +342,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(ShadInput).first, '');
+      await tester.enterText(find.byType(AppInput).first, '');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -359,9 +358,9 @@ void main() {
 
       DateOnly? received;
       await tester.pumpWidget(
-        ShadApp(
+        MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -385,9 +384,9 @@ void main() {
       );
 
       expect(find.text(AppText.dateLockedHint), findsOneWidget);
-      final buttons = find.byType(ShadIconButton);
-      expect(tester.widget<ShadIconButton>(buttons.first).onPressed, isNull);
-      expect(tester.widget<ShadIconButton>(buttons.last).onPressed, isNotNull);
+      final buttons = find.byType(AppIconButton);
+      expect(tester.widget<AppIconButton>(buttons.first).onPressed, isNull);
+      expect(tester.widget<AppIconButton>(buttons.last).onPressed, isNotNull);
 
       await tester.tap(buttons.last);
       await tester.pumpAndSettle();

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
@@ -84,17 +83,17 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
     if (fin.totalDue > Money.zero) {
       final confirmed = await showAppDialog<bool>(
         context: context,
-        builder: (dialogContext) => ShadDialog.alert(
+        builder: (dialogContext) => AppDialog.alert(
           title: const Text(AppText.dialogWriteOffTitle),
           description:
               Text(AppText.formatSettleWriteOffConfirmation(fin.totalDue)),
           actions: [
-            ShadButton.ghost(
+            AppButton.ghost(
               key: const Key('settle_writeoff_cancel_btn'),
               onPressed: () => closeAppModal<bool>(dialogContext, false),
               child: const Text(AppText.actionCancel),
             ),
-            ShadButton(
+            AppButton(
               key: const Key('settle_writeoff_confirm_btn'),
               onPressed: () => closeAppModal<bool>(dialogContext, true),
               child: const Text(AppText.actionSettle),
@@ -170,7 +169,8 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
     final effectiveDate = _settledDate ?? today;
     final fin = calculateRecordFinancials(liveRecord, effectiveDate);
     final hasRefundDue = fin.overpaymentAmount > Money.zero;
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final colors = context.appColors;
 
     return SingleChildScrollView(
       key: const Key('settle_dialog'),
@@ -189,12 +189,12 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
               Expanded(
                 child: Text(
                   '${AppText.actionSettle} ${liveRecord.transactionId}',
-                  style: theme.textTheme.large.copyWith(
+                  style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              ShadIconButton.ghost(
+              AppIconButton.ghost(
                 enabled: !_isSaving,
                 onPressed: () => closeAppModal<LedgerRecord?>(context),
                 icon: const Icon(AppIcons.close),
@@ -226,8 +226,8 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
           ),
           const Gap(AppTokens.space12),
 
-          ShadCard(
-            backgroundColor: theme.colorScheme.muted,
+          AppCard(
+            tonal: true,
             padding: const EdgeInsets.all(AppTokens.space12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -239,8 +239,8 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
                   Text(
                     labels.formatSettleRefund(fin.overpaymentAmount),
                     key: const Key('settle_refund_blocker_text'),
-                    style: const TextStyle(
-                      color: AppTokens.semanticRed,
+                    style: TextStyle(
+                      color: colors.red,
                       fontWeight: FontWeight.w600,
                     ),
                   )
@@ -261,8 +261,8 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
             Text(
               _errorText!,
               key: const Key('settle_error_text'),
-              style: theme.textTheme.small.copyWith(
-                color: AppTokens.semanticRed,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.red,
               ),
             ),
           ],
@@ -273,12 +273,12 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
             spacing: AppTokens.space8,
             runSpacing: AppTokens.space8,
             children: [
-              ShadButton.ghost(
+              AppButton.ghost(
                 enabled: !_isSaving,
                 onPressed: () => closeAppModal<LedgerRecord?>(context),
                 child: const Text(AppText.actionCancel),
               ),
-              ShadButton(
+              AppButton(
                 key: const Key('settle_confirm_btn'),
                 enabled: !(_isSaving ||
                     hasRefundDue ||

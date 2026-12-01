@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../clock/clock.dart';
 import '../data/backup/backup_coordinator.dart';
@@ -49,18 +48,19 @@ class BackupReminderBanner extends ConsumerWidget {
       message = AppText.bannerBackupReminder;
     }
 
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final semantic = context.appColors;
     final isError = hasError;
     final bgColor =
-        isError ? AppTokens.semanticRedContainer : AppTokens.semanticYellowContainer;
-    final fgColor = isError ? AppTokens.semanticRed : AppTokens.semanticYellow;
+        isError ? semantic.redContainer : semantic.amberContainer;
+    final fgColor = isError ? semantic.red : semantic.amber;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTokens.space12),
-      child: ShadCard(
+      child: AppCard(
         key: const Key('backup_reminder_banner'),
         backgroundColor: bgColor,
-        border: ShadBorder.all(color: fgColor, width: 1),
+        borderColor: fgColor.withValues(alpha: 0.45),
         padding: const EdgeInsets.all(AppTokens.space12),
         child: Row(
           children: [
@@ -69,17 +69,17 @@ class BackupReminderBanner extends ConsumerWidget {
             Expanded(
               child: Text(
                 message,
-                style: theme.textTheme.small.copyWith(
-                  color: theme.colorScheme.foreground,
-                  fontWeight: FontWeight.w500,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurface,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             if (onOpenBackupSettings != null) ...[
               const Gap(AppTokens.space8),
-              ShadButton.outline(
+              AppButton.outline(
                 key: const Key('backup_reminder_action_button'),
-                size: ShadButtonSize.sm,
+                size: AppButtonSize.sm,
                 onPressed: onOpenBackupSettings,
                 child: Text(hasFolder ? AppText.actionBackUpNow : 'Set up'),
               ),

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../core/navigation/app_route.dart';
 import '../core/navigation/navigation_helpers.dart';
@@ -279,12 +278,13 @@ class NavigationSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         header,
-        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
+        Divider(height: 1, thickness: 1, color: colors.outlineVariant),
         const Gap(AppTokens.space8),
         Expanded(
           child: ListView.separated(
@@ -296,16 +296,16 @@ class NavigationSidebar extends StatelessWidget {
               final isSelected = index == selectedIndex;
               return Material(
                 color: isSelected
-                    ? theme.colorScheme.accent
+                    ? colors.primaryContainer
                     : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppTokens.radius8),
+                borderRadius: BorderRadius.circular(999),
                 child: InkWell(
                   onTap: () => onSelected(index),
-                  borderRadius: BorderRadius.circular(AppTokens.radius8),
+                  borderRadius: BorderRadius.circular(999),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space12,
-                      vertical: 10,
+                      horizontal: AppTokens.space16,
+                      vertical: 12,
                     ),
                     child: Row(
                       children: [
@@ -313,8 +313,8 @@ class NavigationSidebar extends StatelessWidget {
                           item.icon,
                           size: AppTokens.iconSizeSmall,
                           color: isSelected
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.mutedForeground,
+                              ? colors.onPrimaryContainer
+                              : colors.onSurfaceVariant,
                         ),
                         const Gap(AppTokens.space12),
                         Expanded(
@@ -322,13 +322,13 @@ class NavigationSidebar extends StatelessWidget {
                             item.label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.small.copyWith(
+                            style: theme.textTheme.labelLarge?.copyWith(
                               fontWeight: isSelected
-                                  ? FontWeight.w600
+                                  ? FontWeight.w700
                                   : FontWeight.w500,
                               color: isSelected
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.foreground,
+                                  ? colors.onPrimaryContainer
+                                  : colors.onSurface,
                             ),
                           ),
                         ),
@@ -362,6 +362,14 @@ class _AppShellScaffold extends StatelessWidget {
     NavItemSpec(AppText.tabSettings, AppIcons.settings),
   ];
 
+  static const List<String> _compactLabels = [
+    'Home',
+    'Ledger',
+    'Parties',
+    'Reports',
+    'Settings',
+  ];
+
   void _onSelectIndex(int index) {
     navigationShell.goBranch(
       index,
@@ -372,8 +380,12 @@ class _AppShellScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final windowClass = windowClassOf(context);
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final selectedIndex = navigationShell.currentIndex;
+    final navBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
 
     final Widget shellScaffold;
     if (windowClass.isCompact) {
@@ -381,24 +393,22 @@ class _AppShellScaffold extends StatelessWidget {
         body: navigationShell,
         bottomNavigationBar: DecoratedBox(
           decoration: BoxDecoration(
-            color: theme.colorScheme.card,
-            border: Border(top: BorderSide(color: theme.colorScheme.border)),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0D0F172A),
-                blurRadius: 16,
-                offset: Offset(0, -3),
-              ),
-            ],
+            color: navBg,
+            border: Border(
+              top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
+            ),
+            boxShadow: theme.brightness == Brightness.dark
+                ? AppTokens.navDockShadowsDark
+                : AppTokens.navDockShadows,
           ),
           child: NavigationBar(
             selectedIndex: selectedIndex,
             onDestinationSelected: _onSelectIndex,
             destinations: [
-              for (final item in _items)
+              for (int i = 0; i < _items.length; i++)
                 NavigationDestination(
-                  icon: Icon(item.icon),
-                  label: item.label,
+                  icon: Icon(_items[i].icon),
+                  label: _compactLabels[i],
                 ),
             ],
           ),
@@ -410,12 +420,12 @@ class _AppShellScaffold extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: 236,
+              width: 244,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.card,
+                  color: navBg,
                   border: Border(
-                    right: BorderSide(color: theme.colorScheme.border),
+                    right: BorderSide(color: colors.outlineVariant),
                   ),
                 ),
                 child: SafeArea(
@@ -426,25 +436,20 @@ class _AppShellScaffold extends StatelessWidget {
                     selectedIndex: selectedIndex,
                     onSelected: _onSelectIndex,
                     header: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppTokens.space12,
-                        AppTokens.space12,
-                        AppTokens.space12,
-                        AppTokens.space12,
-                      ),
+                      padding: const EdgeInsets.all(AppTokens.space16),
                       child: Row(
                         children: [
                           const AppIconBadge(
                             icon: AppIcons.lenders,
-                            size: 32,
+                            size: 36,
                           ),
-                          const Gap(AppTokens.space8),
+                          const Gap(AppTokens.space12),
                           Expanded(
                             child: Text(
                               AppText.appName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.p.copyWith(
+                              style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -469,9 +474,9 @@ class _AppShellScaffold extends StatelessWidget {
               width: 96,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.card,
+                  color: navBg,
                   border: Border(
-                    right: BorderSide(color: theme.colorScheme.border),
+                    right: BorderSide(color: colors.outlineVariant),
                   ),
                 ),
                 child: SafeArea(
@@ -479,7 +484,7 @@ class _AppShellScaffold extends StatelessWidget {
                   bottom: false,
                   child: NavigationRail(
                     labelType: NavigationRailLabelType.all,
-                    backgroundColor: theme.colorScheme.card,
+                    backgroundColor: navBg,
                     selectedIndex: selectedIndex,
                     onDestinationSelected: _onSelectIndex,
                     destinations: [
@@ -553,7 +558,7 @@ class _PartiesTabScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text(AppText.tabBorrowersAndLenders),
@@ -562,7 +567,7 @@ class _PartiesTabScreen extends StatelessWidget {
           child: Divider(
             height: 1,
             thickness: 1,
-            color: theme.colorScheme.border,
+            color: colors.outlineVariant,
           ),
         ),
       ),
@@ -581,7 +586,7 @@ class _PartiesTabScreen extends StatelessWidget {
                   AppTokens.space12,
                   AppTokens.space4,
                 ),
-                child: ShadTabs<PartySegment>(
+                child: AppTabs<PartySegment>(
                   key: const Key('parties_segment_control'),
                   value: segment,
                   scrollable: MediaQuery.textScalerOf(ctx).scale(13) > 18,
@@ -593,11 +598,11 @@ class _PartiesTabScreen extends StatelessWidget {
                     );
                   },
                   tabs: const [
-                    ShadTab(
+                    AppTab(
                       value: PartySegment.borrowers,
                       padding: EdgeInsets.symmetric(
                         horizontal: AppTokens.space8,
-                        vertical: 6,
+                        vertical: 8,
                       ),
                       leading: Icon(AppIcons.borrowers, size: 16),
                       child: Text(
@@ -605,11 +610,11 @@ class _PartiesTabScreen extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    ShadTab(
+                    AppTab(
                       value: PartySegment.lenders,
                       padding: EdgeInsets.symmetric(
                         horizontal: AppTokens.space8,
-                        vertical: 6,
+                        vertical: 8,
                       ),
                       leading: Icon(AppIcons.lenders, size: 16),
                       child: Text(

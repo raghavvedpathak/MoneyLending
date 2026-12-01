@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/enums.dart';
@@ -35,7 +34,7 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
   @override
   Widget build(BuildContext context) {
     final lendersAsync = ref.watch(lendersProvider);
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
 
     return Column(
       children: [
@@ -49,7 +48,7 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
           child: Row(
             children: [
               Expanded(
-                child: ShadInput(
+                child: AppInput(
                   key: const Key('lender_search_field'),
                   controller: _searchController,
                   placeholder: const Text('Search lenders or LEND ID'),
@@ -59,7 +58,7 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                   ),
                   trailing: _searchQuery.isNotEmpty
                       ? ExcludeFocus(
-                          child: ShadIconButton.ghost(
+                          child: AppIconButton.ghost(
                             width: 28,
                             height: 28,
                             padding: EdgeInsets.zero,
@@ -75,9 +74,9 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                 ),
               ),
               const Gap(AppTokens.space8),
-              ShadButton(
+              AppButton.tonal(
                 key: const Key('lenders_new_btn'),
-                size: ShadButtonSize.sm,
+                size: AppButtonSize.sm,
                 leading: const Icon(AppIcons.add, size: 16),
                 onPressed: () => AddEditLenderDialog.show(context),
                 child: const Text('New'),
@@ -85,7 +84,6 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
             ],
           ),
         ),
-        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
         Expanded(
           child: lendersAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
@@ -106,16 +104,14 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
               }
 
               return ListView.separated(
-                padding: EdgeInsets.only(
-                  bottom:
-                      MediaQuery.paddingOf(context).bottom + AppTokens.space16,
+                padding: EdgeInsets.fromLTRB(
+                  AppTokens.space12,
+                  AppTokens.space4,
+                  AppTokens.space12,
+                  MediaQuery.paddingOf(context).bottom + AppTokens.space16,
                 ),
                 itemCount: filtered.length,
-                separatorBuilder: (_, _) => Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: theme.colorScheme.border,
-                ),
+                separatorBuilder: (_, _) => const Gap(AppTokens.space8),
                 itemBuilder: (context, index) {
                   final l = filtered[index];
                   final isSelected = l.id == widget.selectedLenderId;
@@ -123,43 +119,47 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                       ? 'Institution'
                       : 'Individual';
 
-                  return AppListTile(
-                    key: ValueKey('lender_row_${l.id}'),
-                    selected: isSelected,
-                    leading: AppCircleAvatar(
-                      child: Icon(
-                        l.lenderType == LenderType.institution
-                            ? AppIcons.lenders
-                            : AppIcons.person,
-                      ),
-                    ),
-                    title: Wrap(
-                      spacing: AppTokens.space8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(l.name),
-                        ShadBadge.secondary(
-                          key: ValueKey('lender_type_badge_${l.id}'),
-                          child: Text(typeLabel),
+                  return AppCard(
+                    padding: EdgeInsets.zero,
+                    borderColor: isSelected ? theme.colorScheme.primary : null,
+                    child: AppListTile(
+                      key: ValueKey('lender_row_${l.id}'),
+                      selected: isSelected,
+                      leading: AppCircleAvatar(
+                        child: Icon(
+                          l.lenderType == LenderType.institution
+                              ? AppIcons.lenders
+                              : AppIcons.person,
                         ),
-                      ],
-                    ),
-                    subtitle: Text(
-                      l.phone.trim().isEmpty
-                          ? l.displayId
-                          : '${l.displayId} · ${l.phone}',
-                    ),
-                    trailing: ShadTooltip(
-                      builder: (_) => const Text('Edit Lender'),
-                      child: ShadIconButton.ghost(
-                        key: ValueKey('lender_edit_${l.id}'),
-                        icon: const Icon(AppIcons.edit, size: 18),
-                        onPressed: () =>
-                            AddEditLenderDialog.show(context, lender: l),
                       ),
+                      title: Wrap(
+                        spacing: AppTokens.space8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(l.name),
+                          AppBadge.secondary(
+                            key: ValueKey('lender_type_badge_${l.id}'),
+                            child: Text(typeLabel),
+                          ),
+                        ],
+                      ),
+                      subtitle: Text(
+                        l.phone.trim().isEmpty
+                            ? l.displayId
+                            : '${l.displayId} · ${l.phone}',
+                      ),
+                      trailing: AppTooltip(
+                        builder: (_) => const Text('Edit Lender'),
+                        child: AppIconButton.ghost(
+                          key: ValueKey('lender_edit_${l.id}'),
+                          icon: const Icon(AppIcons.edit, size: 18),
+                          onPressed: () =>
+                              AddEditLenderDialog.show(context, lender: l),
+                        ),
+                      ),
+                      onTap: () =>
+                          openDetail(context, AppRoute.lenderDetail(l.id)),
                     ),
-                    onTap: () =>
-                        openDetail(context, AppRoute.lenderDetail(l.id)),
                   );
                 },
               );

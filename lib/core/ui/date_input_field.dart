@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import '../clock/clock.dart';
 import '../domain/date_only.dart';
 import '../format/format.dart';
@@ -400,7 +399,7 @@ class DateInputFieldState extends State<DateInputField> {
       label: widget.label,
       helperText: widget.helperText,
       errorText: displayedError,
-      child: ShadInput(
+      child: AppInput(
         controller: _controller,
         focusNode: _focusNode,
         enabled: widget.enabled,
@@ -424,7 +423,7 @@ class DateInputFieldState extends State<DateInputField> {
               ]
             : null,
         trailing: ExcludeFocus(
-          child: ShadIconButton.ghost(
+          child: AppIconButton.ghost(
             width: 32,
             height: 32,
             padding: EdgeInsets.zero,

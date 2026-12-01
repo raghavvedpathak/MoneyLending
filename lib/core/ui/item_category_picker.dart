@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../data/providers/repository_providers.dart';
 import '../domain/risk.dart';
@@ -36,21 +35,21 @@ class ItemCategoryPicker extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ratesAsync = ref.watch(currentRatesProvider);
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
 
     return ratesAsync.when(
       loading: () => const LinearProgressIndicator(),
       error: (err, _) => Text(
         err.toString(),
-        style: TextStyle(color: theme.colorScheme.destructive),
+        style: TextStyle(color: theme.colorScheme.error),
       ),
       data: (rates) {
         final usable = rates.where((r) => r.ratePerUnit > Money.zero).toList()
           ..sort((a, b) => a.itemCategory.toLowerCase().compareTo(b.itemCategory.toLowerCase()));
 
         if (usable.isEmpty) {
-          return ShadCard(
-            backgroundColor: theme.colorScheme.muted,
+          return AppCard(
+            tonal: true,
             padding: const EdgeInsets.all(AppTokens.space12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -58,16 +57,14 @@ class ItemCategoryPicker extends ConsumerWidget {
               children: [
                 const Text(AppText.emptyItemCategories),
                 const Gap(AppTokens.space8),
-                ShadButton.outline(
+                AppButton.outline(
                   onPressed: onOpenItemRates ??
                       () => openPush(context, AppRoute.settingsItemRates),
                   leading: const Icon(AppIcons.category, size: AppTokens.iconSizeSmall),
-                  child: Flexible(
-                    child: Text(
-                      emptyActionLabel ?? AppText.addFirstRatePrompt,
-                      softWrap: true,
-                      textAlign: TextAlign.center,
-                    ),
+                  child: Text(
+                    emptyActionLabel ?? AppText.addFirstRatePrompt,
+                    softWrap: true,
+                    textAlign: TextAlign.center,
                   ),
                 ),
               ],

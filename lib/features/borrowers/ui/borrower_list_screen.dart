@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/party.dart';
@@ -37,7 +36,7 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
   Widget build(BuildContext context) {
     final borrowersAsync = ref.watch(borrowersProvider);
     final photoStore = ref.watch(photoStoreProvider);
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
 
     return Column(
       children: [
@@ -51,7 +50,7 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
           child: Row(
             children: [
               Expanded(
-                child: ShadInput(
+                child: AppInput(
                   key: const Key('borrower_search_field'),
                   controller: _searchController,
                   placeholder: const Text('Search borrowers or CUST ID'),
@@ -61,7 +60,7 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                   ),
                   trailing: _searchQuery.isNotEmpty
                       ? ExcludeFocus(
-                          child: ShadIconButton.ghost(
+                          child: AppIconButton.ghost(
                             width: 28,
                             height: 28,
                             padding: EdgeInsets.zero,
@@ -77,9 +76,9 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                 ),
               ),
               const Gap(AppTokens.space8),
-              ShadButton(
+              AppButton.tonal(
                 key: const Key('borrowers_new_btn'),
-                size: ShadButtonSize.sm,
+                size: AppButtonSize.sm,
                 leading: const Icon(AppIcons.add, size: 16),
                 onPressed: () => AddEditBorrowerDialog.show(context),
                 child: const Text('New'),
@@ -87,7 +86,6 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
             ],
           ),
         ),
-        Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
         Expanded(
           child: borrowersAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
@@ -106,44 +104,46 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
               }
 
               return ListView.separated(
-                padding: EdgeInsets.only(
-                  bottom:
-                      MediaQuery.paddingOf(context).bottom + AppTokens.space16,
+                padding: EdgeInsets.fromLTRB(
+                  AppTokens.space12,
+                  AppTokens.space4,
+                  AppTokens.space12,
+                  MediaQuery.paddingOf(context).bottom + AppTokens.space16,
                 ),
                 itemCount: filtered.length,
-                separatorBuilder: (_, _) => Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: theme.colorScheme.border,
-                ),
+                separatorBuilder: (_, _) => const Gap(AppTokens.space8),
                 itemBuilder: (context, index) {
                   final b = filtered[index];
                   final isSelected = b.id == widget.selectedBorrowerId;
 
-                  return AppListTile(
-                    key: ValueKey('borrower_row_${b.id}'),
-                    selected: isSelected,
-                    leading: BorrowerThumbnailAvatar(
-                      borrower: b,
-                      photoStore: photoStore,
-                    ),
-                    title: Text(b.name),
-                    subtitle: Text(
-                      b.phone.trim().isEmpty
-                          ? b.displayId
-                          : '${b.displayId} · ${b.phone}',
-                    ),
-                    trailing: ShadTooltip(
-                      builder: (_) => const Text('Edit Borrower'),
-                      child: ShadIconButton.ghost(
-                        key: ValueKey('borrower_edit_${b.id}'),
-                        icon: const Icon(AppIcons.edit, size: 18),
-                        onPressed: () =>
-                            AddEditBorrowerDialog.show(context, borrower: b),
+                  return AppCard(
+                    padding: EdgeInsets.zero,
+                    borderColor: isSelected ? theme.colorScheme.primary : null,
+                    child: AppListTile(
+                      key: ValueKey('borrower_row_${b.id}'),
+                      selected: isSelected,
+                      leading: BorrowerThumbnailAvatar(
+                        borrower: b,
+                        photoStore: photoStore,
                       ),
+                      title: Text(b.name),
+                      subtitle: Text(
+                        b.phone.trim().isEmpty
+                            ? b.displayId
+                            : '${b.displayId} · ${b.phone}',
+                      ),
+                      trailing: AppTooltip(
+                        builder: (_) => const Text('Edit Borrower'),
+                        child: AppIconButton.ghost(
+                          key: ValueKey('borrower_edit_${b.id}'),
+                          icon: const Icon(AppIcons.edit, size: 18),
+                          onPressed: () =>
+                              AddEditBorrowerDialog.show(context, borrower: b),
+                        ),
+                      ),
+                      onTap: () =>
+                          openDetail(context, AppRoute.borrowerDetail(b.id)),
                     ),
-                    onTap: () =>
-                        openDetail(context, AppRoute.borrowerDetail(b.id)),
                   );
                 },
               );

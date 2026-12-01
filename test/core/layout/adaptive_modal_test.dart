@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 void main() {
   testWidgets('showAdaptiveModal displays BottomSheet in Compact width (<600 dp)', (tester) async {
@@ -11,13 +10,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      ShadApp(
+      MaterialApp(
         theme: AppTheme.lightTheme,
-        materialThemeBuilder: AppTheme.buildMaterialTheme,
+        darkTheme: AppTheme.darkTheme,
         home: Scaffold(
           body: Builder(
             builder: (context) {
-              return ShadButton(
+              return AppButton(
                 onPressed: () {
                   showAdaptiveModal<void>(
                     context: context,
@@ -49,13 +48,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      ShadApp(
+      MaterialApp(
         theme: AppTheme.lightTheme,
-        materialThemeBuilder: AppTheme.buildMaterialTheme,
+        darkTheme: AppTheme.darkTheme,
         home: Scaffold(
           body: Builder(
             builder: (context) {
-              return ShadButton(
+              return AppButton(
                 onPressed: () {
                   showAdaptiveModal<void>(
                     context: context,
@@ -76,7 +75,7 @@ void main() {
 
     // In Medium/Expanded mode, a Dialog is used
     expect(find.byKey(const Key('adaptive_modal_dialog_surface')), findsOneWidget);
-    expect(find.byType(ShadCard), findsOneWidget);
+    expect(find.byType(Dialog), findsOneWidget);
     expect(find.byKey(const Key('adaptive_modal_sheet_surface')), findsNothing);
     expect(find.text('Dialog Content'), findsOneWidget);
 

@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,9 +126,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadApp(
+        child: MaterialApp(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           home: child,
         ),
       ),
@@ -356,9 +355,9 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
 
-        // Progress indicator shown and ShadButton disabled against double-tap
+        // Progress indicator shown and AppButton disabled against double-tap
         expect(find.byKey(const Key('pdf_export_progress_dialog')), findsOneWidget);
-        final btnWidget = tester.widget<ShadButton>(exportBtn);
+        final btnWidget = tester.widget<AppButton>(exportBtn);
         expect(btnWidget.enabled && btnWidget.onPressed != null, isFalse);
 
         await waitForCondition(tester, () => fakeDelivery.deliveries.isNotEmpty);

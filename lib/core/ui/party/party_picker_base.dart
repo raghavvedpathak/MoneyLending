@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../domain/enums.dart';
 import '../../domain/party_option.dart';
@@ -106,7 +105,8 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
   Widget build(BuildContext context) {
     final selected = _findSelected();
     final filtered = _filteredOptions();
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
 
     return Column(
@@ -120,21 +120,17 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
           children: [
             Text(
               widget.label,
-              style: theme.textTheme.small.copyWith(
-                fontWeight: FontWeight.w500,
-              ),
+              style: theme.textTheme.labelMedium,
             ),
             if (widget.onCreateNew != null)
-              ShadButton.outline(
+              AppButton.outline(
                 key: widget.newButtonKey ?? const Key('party_picker_new_btn'),
-                size: ShadButtonSize.sm,
+                size: AppButtonSize.sm,
                 onPressed: widget.onCreateNew,
-                child: Flexible(
-                  child: Text(
-                    widget.newActionLabel,
-                    softWrap: true,
-                    textAlign: TextAlign.center,
-                  ),
+                child: Text(
+                  widget.newActionLabel,
+                  softWrap: true,
+                  textAlign: TextAlign.center,
                 ),
               ),
           ],
@@ -143,22 +139,20 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
         AppFormField(
           errorText: widget.errorText,
           child: Material(
-            color: theme.colorScheme.card,
+            color: colors.surfaceContainer,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTokens.radius12),
+              borderRadius: BorderRadius.circular(14),
               side: BorderSide(
-                color: hasError
-                    ? AppTokens.semanticRed
-                    : theme.colorScheme.input,
+                color: hasError ? colors.error : colors.outlineVariant,
               ),
             ),
             child: InkWell(
               key: widget.selectorKey ?? const Key('party_picker_selector'),
-              borderRadius: BorderRadius.circular(AppTokens.radius12),
+              borderRadius: BorderRadius.circular(14),
               onTap: () => setState(() => _isExpanded = !_isExpanded),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: AppTokens.space12,
+                  horizontal: AppTokens.space16,
                   vertical: AppTokens.space12,
                 ),
                 child: Row(
@@ -171,20 +165,20 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                               children: [
                                 Text(
                                   selected.name,
-                                  style: theme.textTheme.p.copyWith(
+                                  style: theme.textTheme.bodyLarge?.copyWith(
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
                                 Text(
                                   _subtitleLine(selected),
-                                  style: theme.textTheme.muted,
+                                  style: theme.textTheme.bodySmall,
                                 ),
                               ],
                             )
                           : Text(
                               widget.searchHint,
-                              style: theme.textTheme.small.copyWith(
-                                color: theme.colorScheme.mutedForeground,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
                               ),
                             ),
                     ),
@@ -193,9 +187,8 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                       _isExpanded
                           ? 'Hide'
                           : (selected != null ? 'Change' : 'Browse'),
-                      style: theme.textTheme.small.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.w600,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.primary,
                       ),
                     ),
                   ],
@@ -206,14 +199,13 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
         ),
         if (_isExpanded) ...[
           const Gap(AppTokens.space8),
-          ShadCard(
-            backgroundColor: theme.colorScheme.card,
+          AppCard(
             padding: const EdgeInsets.all(AppTokens.space8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                ShadInput(
+                AppInput(
                   key: widget.searchFieldKey ??
                       const Key('party_picker_search'),
                   controller: _searchController,
@@ -224,7 +216,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                   ),
                   trailing: widget.searchQuery.isNotEmpty
                       ? ExcludeFocus(
-                          child: ShadIconButton.ghost(
+                          child: AppIconButton.ghost(
                             width: 28,
                             height: 28,
                             padding: EdgeInsets.zero,
@@ -248,7 +240,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                     child: Text(
                       widget.emptyText,
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.muted,
+                      style: theme.textTheme.bodySmall,
                     ),
                   )
                 else

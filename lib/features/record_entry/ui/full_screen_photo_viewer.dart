@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/platform/platform_providers.dart';
@@ -107,7 +106,7 @@ class _FullScreenPhotoViewerState extends ConsumerState<FullScreenPhotoViewer> {
         backgroundColor: AppTokens.mediaBackdrop,
         appBar: AppBar(
           backgroundColor: AppTokens.mediaBackdrop,
-          leading: ShadIconButton.ghost(
+          leading: AppIconButton.ghost(
             icon: const Icon(
               AppIcons.close,
               color: AppTokens.mediaForeground,

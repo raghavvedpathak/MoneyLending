@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/clock/clock.dart';
 import '../../../core/clock/today_provider.dart';
@@ -118,7 +117,8 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
       builder: (modalContext) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
-            final theme = ShadTheme.of(ctx);
+            final theme = Theme.of(ctx);
+            final colors = ctx.appColors;
             return SingleChildScrollView(
               padding: const EdgeInsets.all(AppTokens.space24),
               child: Column(
@@ -127,7 +127,7 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
                 children: [
                   Text(
                     'Update ${existing.itemCategory} Rate',
-                    style: theme.textTheme.large.copyWith(
+                    style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -161,8 +161,8 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
                     Text(
                       dialogError!,
                       key: const Key('item_rates_dialog_error'),
-                      style: theme.textTheme.small.copyWith(
-                        color: AppTokens.semanticRed,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.red,
                       ),
                     ),
                   ],
@@ -170,12 +170,12 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      ShadButton.ghost(
+                      AppButton.ghost(
                         onPressed: () => closeAppModal<void>(ctx),
                         child: const Text(AppText.actionCancel),
                       ),
                       const Gap(AppTokens.space8),
-                      ShadButton(
+                      AppButton(
                         key: const Key('item_rates_dialog_save'),
                         onPressed: () async {
                           final r = editedRate;
@@ -228,20 +228,13 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
   Widget build(BuildContext context) {
     final ratesAsync = ref.watch(currentRatesProvider);
     final today = ref.watch(todayProvider);
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final colors = context.appColors;
 
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
         title: const Text('Item Market Rates'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(
-            height: 1,
-            thickness: 1,
-            color: theme.colorScheme.border,
-          ),
-        ),
       ),
       body: SafeArea(
         top: false,
@@ -266,22 +259,21 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ShadCard(
-                      backgroundColor: theme.colorScheme.card,
+                    AppCard(
                       padding: const EdgeInsets.all(AppTokens.space16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
                             'Add Category / Rate',
-                            style: theme.textTheme.p.copyWith(
+                            style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           const Gap(AppTokens.space12),
                           AppFormField(
                             label: 'Category name',
-                            child: ShadInput(
+                            child: AppInput(
                               key: const Key('item_rates_add_name'),
                               controller: _nameController,
                               enabled: !_isSaving,
@@ -349,8 +341,8 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
                             Text(
                               _addError!,
                               key: const Key('item_rates_add_error'),
-                              style: theme.textTheme.small.copyWith(
-                                color: AppTokens.semanticRed,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.red,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -358,7 +350,7 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
                           const Gap(AppTokens.space12),
                           Align(
                             alignment: Alignment.centerRight,
-                            child: ShadButton(
+                            child: AppButton(
                               key: const Key('item_rates_add_btn'),
                               enabled: !_isSaving,
                               onPressed: () => _addNewCategory(sortedRates),
@@ -372,22 +364,20 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
                     const Gap(AppTokens.space16),
                     Text(
                       'Current Categories',
-                      style: theme.textTheme.p.copyWith(
+                      style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const Gap(AppTokens.space8),
                     if (sortedRates.isEmpty)
-                      ShadCard(
-                        backgroundColor: theme.colorScheme.card,
-                        padding: const EdgeInsets.all(AppTokens.space16),
-                        child: const Text(AppText.emptyItemCategories),
+                      const AppCard(
+                        padding: EdgeInsets.all(AppTokens.space16),
+                        child: Text(AppText.emptyItemCategories),
                       )
                     else
                       for (final rate in sortedRates) ...[
-                        ShadCard(
+                        AppCard(
                           key: ValueKey('item_rates_row_${rate.itemCategory}'),
-                          backgroundColor: theme.colorScheme.card,
                           padding: EdgeInsets.zero,
                           child: AppListTile(
                             leading: const AppIconBadge(
@@ -403,16 +393,16 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
                               children: [
                                 Text(
                                   '${formatCurrency(rate.ratePerUnit)}/g',
-                                  style: theme.textTheme.small.copyWith(
+                                  style: theme.textTheme.bodySmall?.copyWith(
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
                                 const Gap(AppTokens.space8),
-                                ShadButton.outline(
+                                AppButton.outline(
                                   key: ValueKey(
                                     'item_rates_update_${rate.itemCategory}',
                                   ),
-                                  size: ShadButtonSize.sm,
+                                  size: AppButtonSize.sm,
                                   onPressed: () =>
                                       _showUpdateRateDialog(rate),
                                   child: const Text('Update'),

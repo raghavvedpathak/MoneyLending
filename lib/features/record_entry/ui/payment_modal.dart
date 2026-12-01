@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
@@ -299,7 +298,8 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
     final labels = RecordLabels.forType(liveRecord.type);
     final fin = calculateRecordFinancials(liveRecord, today);
     final preview = _computeLivePreview(liveRecord, today);
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
+    final colors = context.appColors;
 
     final canSubmit = !_isSaving &&
         _paymentDate != null &&
@@ -325,12 +325,12 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
               Expanded(
                 child: Text(
                   AppText.actionAddPayment,
-                  style: theme.textTheme.large.copyWith(
+                  style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              ShadIconButton.ghost(
+              AppIconButton.ghost(
                 enabled: !_isSaving,
                 onPressed: () => closeAppModal<Payment?>(context),
                 icon: const Icon(AppIcons.close),
@@ -338,27 +338,35 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
             ],
           ),
           const Gap(AppTokens.space8),
-          ShadCard(
-            backgroundColor: theme.colorScheme.muted,
+          AppCard(
+            tonal: true,
             padding: const EdgeInsets.all(AppTokens.space12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   '${liveRecord.transactionId} · ${labels.totalDueLabel}: ${formatCurrency(fin.totalDue)}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
+                const Gap(AppTokens.space4),
                 Text(
                   'Outstanding Interest: ${formatCurrency(fin.outstandingInterest)} · Principal: ${formatCurrency(fin.outstandingPrincipal)}',
-                  style: theme.textTheme.muted,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
-                if (fin.overpaymentAmount > Money.zero)
+                if (fin.overpaymentAmount > Money.zero) ...[
+                  const Gap(AppTokens.space4),
                   Text(
                     '${labels.refundBannerLabel}: ${formatCurrency(fin.overpaymentAmount)}',
-                    style: const TextStyle(
-                      color: AppTokens.semanticRed,
+                    style: TextStyle(
+                      color: colors.red,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -381,10 +389,10 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
                   Expanded(
                     child: Text(
                       labels.refundToggleLabel,
-                      style: theme.textTheme.p,
+                      style: theme.textTheme.bodyMedium,
                     ),
                   ),
-                  ShadSwitch(
+                  AppSwitch(
                     value: _isRefund,
                     enabled: !_isSaving,
                     onChanged: _isSaving
@@ -448,7 +456,7 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
 
           AppFormField(
             label: 'Notes (optional)',
-            child: ShadInput(
+            child: AppInput(
               key: const Key('payment_notes_field'),
               controller: _notesController,
               enabled: !_isSaving,
@@ -457,16 +465,19 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
 
           if (preview.newTotalDue != null) ...[
             const Gap(AppTokens.space12),
-            ShadCard(
+            AppCard(
               key: const Key('payment_live_preview_card'),
-              backgroundColor: theme.colorScheme.accent,
+              backgroundColor: theme.colorScheme.primaryContainer.withValues(
+                alpha: 0.45,
+              ),
               padding: const EdgeInsets.all(AppTokens.space12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Projected allocation',
-                    style: theme.textTheme.muted.copyWith(
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -487,7 +498,7 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
             const Gap(AppTokens.space12),
             Text(
               'Payment history (${liveRecord.payments.length})',
-              style: theme.textTheme.small.copyWith(
+              style: theme.textTheme.labelLarge?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -498,12 +509,14 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
                   Expanded(
                     child: Text(
                       '${p.paymentId} · ${formatDate(p.date)} · ${formatCurrency(p.amount)}',
-                      style: theme.textTheme.muted,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                  ShadTooltip(
+                  AppTooltip(
                     builder: (_) => const Text('Delete payment'),
-                    child: ShadIconButton.ghost(
+                    child: AppIconButton.ghost(
                       key: ValueKey('modal_delete_payment_btn_${p.id}'),
                       enabled: !_isSaving,
                       icon: const Icon(AppIcons.delete, size: 18),
@@ -525,8 +538,8 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
             Text(
               _submitErrorText!,
               key: const Key('payment_submit_error_text'),
-              style: theme.textTheme.small.copyWith(
-                color: AppTokens.semanticRed,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.red,
               ),
             ),
           ],
@@ -537,12 +550,12 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
             spacing: AppTokens.space8,
             runSpacing: AppTokens.space8,
             children: [
-              ShadButton.ghost(
+              AppButton.ghost(
                 enabled: !_isSaving,
                 onPressed: () => closeAppModal<Payment?>(context),
                 child: const Text(AppText.actionCancel),
               ),
-              ShadButton(
+              AppButton(
                 key: const Key('payment_save_btn'),
                 enabled: canSubmit,
                 onPressed: () => _submit(liveRecord, today),

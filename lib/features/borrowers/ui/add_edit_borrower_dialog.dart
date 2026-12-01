@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
@@ -211,7 +210,7 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
     final photoPicker = ref.watch(photoPickerServiceProvider);
     final activePath = _activeRelativePath;
     final hasPhoto = activePath != null && activePath.isNotEmpty;
-    final theme = ShadTheme.of(context);
+    final theme = Theme.of(context);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppTokens.space24),
@@ -224,12 +223,10 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
               Expanded(
                 child: Text(
                   isEdit ? 'Edit Borrower' : 'New Borrower',
-                  style: theme.textTheme.large.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: theme.textTheme.titleLarge,
                 ),
               ),
-              ShadIconButton.ghost(
+              AppIconButton.ghost(
                 enabled: !_isSaving,
                 onPressed: _cancel,
                 icon: const Icon(AppIcons.close),
@@ -257,38 +254,34 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
             runSpacing: AppTokens.space8,
             children: [
               if (photoPicker.canTakePhoto)
-                ShadButton.outline(
+                AppButton.outline(
                   key: const Key('borrower_photo_take_btn'),
-                  size: ShadButtonSize.sm,
+                  size: AppButtonSize.sm,
                   enabled: !_isSaving,
                   onPressed: () => _acquirePhoto(fromCamera: true),
                   leading: const Icon(AppIcons.camera, size: 16),
-                  child: const Flexible(
-                    child: Text(
-                      AppText.photoTake,
-                      softWrap: true,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
-              ShadButton.outline(
-                key: const Key('borrower_photo_choose_btn'),
-                size: ShadButtonSize.sm,
-                enabled: !_isSaving,
-                onPressed: () => _acquirePhoto(fromCamera: false),
-                leading: const Icon(AppIcons.photo, size: 16),
-                child: const Flexible(
-                  child: Text(
-                    AppText.photoChooseFromStorage,
+                  child: const Text(
+                    AppText.photoTake,
                     softWrap: true,
                     textAlign: TextAlign.center,
                   ),
                 ),
+              AppButton.outline(
+                key: const Key('borrower_photo_choose_btn'),
+                size: AppButtonSize.sm,
+                enabled: !_isSaving,
+                onPressed: () => _acquirePhoto(fromCamera: false),
+                leading: const Icon(AppIcons.photo, size: 16),
+                child: const Text(
+                  AppText.photoChooseFromStorage,
+                  softWrap: true,
+                  textAlign: TextAlign.center,
+                ),
               ),
               if (hasPhoto)
-                ShadButton.ghost(
+                AppButton.ghost(
                   key: const Key('borrower_photo_remove_btn'),
-                  size: ShadButtonSize.sm,
+                  size: AppButtonSize.sm,
                   enabled: !_isSaving,
                   onPressed: _removePhoto,
                   leading: const Icon(AppIcons.delete, size: 16),
@@ -300,15 +293,15 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
           Text(
             AppText.borrowerPhotoConsentNotice,
             key: const Key('borrower_photo_consent_text'),
-            style: theme.textTheme.muted,
+            style: theme.textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
           if (_photoError != null) ...[
             const Gap(AppTokens.space8),
             Text(
               _photoError!,
-              style: theme.textTheme.small.copyWith(
-                color: AppTokens.semanticRed,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
               ),
               textAlign: TextAlign.center,
             ),
@@ -318,7 +311,7 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
           AppFormField(
             label: 'Name *',
             errorText: _nameError,
-            child: ShadInput(
+            child: AppInput(
               key: const Key('borrower_name_field'),
               controller: _nameController,
               enabled: !_isSaving,
@@ -335,7 +328,7 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
 
           AppFormField(
             label: 'Phone (optional)',
-            child: ShadInput(
+            child: AppInput(
               key: const Key('borrower_phone_field'),
               controller: _phoneController,
               enabled: !_isSaving,
@@ -346,7 +339,7 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
 
           AppFormField(
             label: 'Address (optional)',
-            child: ShadInput(
+            child: AppInput(
               key: const Key('borrower_address_field'),
               controller: _addressController,
               enabled: !_isSaving,
@@ -358,13 +351,13 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              ShadButton.ghost(
+              AppButton.ghost(
                 enabled: !_isSaving,
                 onPressed: _cancel,
                 child: const Text(AppText.actionCancel),
               ),
               const Gap(AppTokens.space8),
-              ShadButton(
+              AppButton(
                 key: const Key('borrower_save_btn'),
                 enabled: !_isSaving,
                 onPressed: _save,

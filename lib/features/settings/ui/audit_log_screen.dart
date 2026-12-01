@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/audit_entry.dart';
@@ -36,21 +35,13 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
   @override
   Widget build(BuildContext context) {
     final entriesAsync = ref.watch(allAuditEntriesProvider);
-    final theme = ShadTheme.of(context);
+    final colors = context.appColors;
     final selectedKey = _actionFilter?.name ?? _allActionsKey;
 
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
         title: const Text('Audit Log'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(
-            height: 1,
-            thickness: 1,
-            color: theme.colorScheme.border,
-          ),
-        ),
       ),
       body: SafeArea(
         top: false,
@@ -68,7 +59,7 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ShadInput(
+                    AppInput(
                       key: const Key('audit_log_search_field'),
                       controller: _searchController,
                       placeholder: const Text('Filter by record or party ID'),
@@ -78,7 +69,7 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                       ),
                       trailing: _searchQuery.isNotEmpty
                           ? ExcludeFocus(
-                              child: ShadIconButton.ghost(
+                              child: AppIconButton.ghost(
                                 width: 28,
                                 height: 28,
                                 padding: EdgeInsets.zero,
@@ -124,7 +115,7 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                   ],
                 ),
               ),
-              Divider(height: 1, thickness: 1, color: theme.colorScheme.border),
+              Divider(height: 1, thickness: 1, color: colors.borderSubtle),
               Expanded(
                 child: entriesAsync.when(
                   loading: () =>
@@ -157,7 +148,7 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                       separatorBuilder: (_, _) => Divider(
                         height: 1,
                         thickness: 1,
-                        color: theme.colorScheme.border,
+                        color: colors.borderSubtle,
                       ),
                       itemBuilder: (context, index) {
                         final entry = filtered[index];

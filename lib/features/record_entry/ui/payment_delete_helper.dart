@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/exceptions.dart';
@@ -30,11 +29,11 @@ Future<bool> confirmAndDeletePayment({
     );
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => ShadDialog.alert(
+      builder: (dialogCtx) => AppDialog.alert(
         title: const Text('Cannot delete payment'),
         description: Text(msg),
         actions: [
-          ShadButton(
+          AppButton(
             key: const Key('payment_delete_blocked_ok_btn'),
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text('OK'),
@@ -48,18 +47,18 @@ Future<bool> confirmAndDeletePayment({
   // 2. Ask user confirmation
   final confirmed = await showAppDialog<bool>(
     context: context,
-    builder: (dialogCtx) => ShadDialog.alert(
+    builder: (dialogCtx) => AppDialog.alert(
       title: Text('Delete ${payment.paymentId}?'),
       description: Text(
         'Remove ${formatCurrency(payment.amount)} on ${formatDate(payment.date)}? Existing payment splits will be recalculated.',
       ),
       actions: [
-        ShadButton.ghost(
+        AppButton.ghost(
           key: const Key('payment_delete_cancel_btn'),
           onPressed: () => closeAppModal<bool>(dialogCtx, false),
           child: const Text(AppText.actionCancel),
         ),
-        ShadButton.destructive(
+        AppButton.destructive(
           key: const Key('payment_delete_confirm_btn'),
           onPressed: () => closeAppModal<bool>(dialogCtx, true),
           child: const Text(AppText.actionDelete),
@@ -86,11 +85,11 @@ Future<bool> confirmAndDeletePayment({
         : e.toString();
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => ShadDialog.alert(
+      builder: (dialogCtx) => AppDialog.alert(
         title: const Text('Cannot delete payment'),
         description: Text(msg),
         actions: [
-          ShadButton(
+          AppButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text('OK'),
           ),
@@ -103,11 +102,11 @@ Future<bool> confirmAndDeletePayment({
     if (!context.mounted) return false;
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => ShadDialog.alert(
+      builder: (dialogCtx) => AppDialog.alert(
         title: const Text('Record changed'),
         description: const Text(AppText.errorRecordChangedConcurrently),
         actions: [
-          ShadButton(
+          AppButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text('OK'),
           ),
@@ -120,11 +119,11 @@ Future<bool> confirmAndDeletePayment({
     if (!context.mounted) return false;
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => ShadDialog.alert(
+      builder: (dialogCtx) => AppDialog.alert(
         title: const Text('Action not allowed'),
         description: Text(e.toString()),
         actions: [
-          ShadButton(
+          AppButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text('OK'),
           ),
@@ -136,11 +135,11 @@ Future<bool> confirmAndDeletePayment({
     if (!context.mounted) return false;
     await showAppDialog<void>(
       context: context,
-      builder: (dialogCtx) => ShadDialog.alert(
+      builder: (dialogCtx) => AppDialog.alert(
         title: const Text('Error'),
         description: Text(e.toString()),
         actions: [
-          ShadButton(
+          AppButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
             child: const Text('OK'),
           ),

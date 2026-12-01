@@ -60,7 +60,6 @@ dependencies:
   synchronized: ^3.6.1+1
   path: ^1.9.1
   collection: ^1.19.1
-  shadcn_ui: ^0.59.0
 
 dev_dependencies:
   flutter_test:

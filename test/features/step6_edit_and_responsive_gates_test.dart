@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,9 +115,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadApp.router(
+        child: MaterialApp.router(
           theme: AppTheme.lightTheme,
-          materialThemeBuilder: AppTheme.buildMaterialTheme,
+          darkTheme: AppTheme.darkTheme,
           routerConfig: router,
           builder: (context, child) {
             return MediaQuery(
@@ -220,7 +219,7 @@ void main() {
           // Lender date before linked Borrower start (10 July 2026) -> "Cannot be before 10 July 2026"
           final lenderStartTf = find.descendant(
             of: find.byType(DateInputField).first,
-            matching: find.byType(ShadInput),
+            matching: find.byType(AppInput),
           );
           await scrollAndEnterText(tester, lenderStartTf, '01/07/2026');
           await scrollAndEnterText(
@@ -232,7 +231,7 @@ void main() {
             find.text(AppText.formatCannotBeBefore(const DateOnly(2026, 7, 10))),
             findsOneWidget,
           );
-          final saveBtnWidget = tester.widget<ShadButton>(
+          final saveBtnWidget = tester.widget<AppButton>(
             find.byKey(const Key('record_save_btn')),
           );
           expect(
@@ -264,7 +263,7 @@ void main() {
 
           final bStartTf = find.descendant(
             of: find.byType(DateInputField).first,
-            matching: find.byType(ShadInput),
+            matching: find.byType(AppInput),
           );
           await scrollAndEnterText(tester, bStartTf, '10/08/2026');
           await scrollAndEnterText(
@@ -489,7 +488,7 @@ void main() {
               }
             }
           }
-          final choosePhotoBtn = tester.widget<ShadButton>(
+          final choosePhotoBtn = tester.widget<AppButton>(
             find.byKey(const Key('item_photo_choose_btn')),
           );
           expect(
@@ -551,7 +550,7 @@ void main() {
           );
           final endDateTf = find.descendant(
             of: find.byType(DateInputField).last,
-            matching: find.byType(ShadInput),
+            matching: find.byType(AppInput),
           );
 
           // Before start rejected
@@ -712,7 +711,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab); // -> Weight
           await tester.pump();
           expect(
-            tester.widget<ShadInput>(find.byKey(const Key('item_weight_field'))).focusNode!.hasFocus,
+            tester.widget<AppInput>(find.byKey(const Key('item_weight_field'))).focusNode!.hasFocus,
             isTrue,
           );
           await tester.enterText(find.byKey(const Key('item_weight_field')), '5');
@@ -720,7 +719,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab); // -> Purity
           await tester.pump();
           expect(
-            tester.widget<ShadInput>(find.byKey(const Key('item_purity_field'))).focusNode!.hasFocus,
+            tester.widget<AppInput>(find.byKey(const Key('item_purity_field'))).focusNode!.hasFocus,
             isTrue,
           );
           await tester.enterText(find.byKey(const Key('item_purity_field')), '90');
@@ -730,7 +729,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab); // -> Lend %
           await tester.pump();
           expect(
-            tester.widget<ShadInput>(find.byKey(const Key('item_lend_percent_field'))).focusNode!.hasFocus,
+            tester.widget<AppInput>(find.byKey(const Key('item_lend_percent_field'))).focusNode!.hasFocus,
             isTrue,
           );
           await tester.enterText(find.byKey(const Key('item_lend_percent_field')), '80');
