@@ -189,9 +189,9 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   const Center(
-                                    child: AppIconBadge(
-                                      icon: AppIcons.lock,
-                                      size: 52,
+                                    child: AppBrandLogo(
+                                      key: Key('app_lock_brand_logo'),
+                                      size: 64,
                                     ),
                                   ),
                                   const Gap(AppTokens.space12),

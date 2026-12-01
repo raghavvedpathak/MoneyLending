@@ -95,7 +95,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(AppText.tabDashboard),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppBrandLogo(
+              key: Key('dashboard_brand_logo'),
+              size: 30,
+            ),
+            Gap(AppTokens.space12),
+            Flexible(
+              child: Text(
+                AppText.tabDashboard,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
         actions: isCompact
             ? null
             : [

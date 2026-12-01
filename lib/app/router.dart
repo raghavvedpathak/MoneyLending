@@ -439,8 +439,8 @@ class _AppShellScaffold extends StatelessWidget {
                       padding: const EdgeInsets.all(AppTokens.space16),
                       child: Row(
                         children: [
-                          const AppIconBadge(
-                            icon: AppIcons.lenders,
+                          const AppBrandLogo(
+                            key: Key('sidebar_brand_logo'),
                             size: 36,
                           ),
                           const Gap(AppTokens.space12),
@@ -487,6 +487,16 @@ class _AppShellScaffold extends StatelessWidget {
                     backgroundColor: navBg,
                     selectedIndex: selectedIndex,
                     onDestinationSelected: _onSelectIndex,
+                    leading: const Padding(
+                      padding: EdgeInsets.only(
+                        top: AppTokens.space8,
+                        bottom: AppTokens.space12,
+                      ),
+                      child: AppBrandLogo(
+                        key: Key('rail_brand_logo'),
+                        size: 36,
+                      ),
+                    ),
                     destinations: [
                       for (final item in _items)
                         NavigationRailDestination(

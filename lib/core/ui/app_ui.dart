@@ -158,7 +158,8 @@ abstract final class AppTokens {
   static const Duration durationMedium = Duration(milliseconds: 250);
   static const Duration durationLong = Duration(milliseconds: 350);
 
-  // Fonts
+  // Fonts & Brand Assets
+  static const String brandLogoAsset = 'assets/branding/app_logo.png';
   static const String fontSans = 'Noto Sans';
   static const String fontDevanagari = 'Noto Sans Devanagari';
   static const List<String> fontFallbacks = [fontDevanagari];
@@ -2498,6 +2499,47 @@ class _TypedConfirmDialogState extends State<_TypedConfirmDialog> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Central branded Money Lending emblem sourced from [AppTokens.brandLogoAsset].
+class AppBrandLogo extends StatelessWidget {
+  final double size;
+  final BorderRadius? borderRadius;
+
+  const AppBrandLogo({
+    super.key,
+    this.size = 36,
+    this.borderRadius,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = borderRadius ?? BorderRadius.circular(size * 0.26);
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.45),
+          width: 0.75,
+        ),
+      ),
+      child: Image.asset(
+        AppTokens.brandLogoAsset,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => AppIconBadge(
+          icon: AppIcons.lenders,
+          size: size,
         ),
       ),
     );
