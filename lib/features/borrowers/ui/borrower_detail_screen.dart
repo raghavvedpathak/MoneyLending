@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -210,13 +210,15 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
 
       int activeCount = 0;
       int activePrincipalPaise = 0;
+      int activeInterestPaise = 0;
       int activeTotalDuePaise = 0;
       for (final r in records) {
         if (r.status.isActive) {
           activeCount++;
           activePrincipalPaise += r.principalAmount.paise;
-          activeTotalDuePaise +=
-              calculateRecordFinancials(r, today).totalDue.paise;
+          final fin = calculateRecordFinancials(r, today);
+          activeInterestPaise += fin.totalInterest.paise;
+          activeTotalDuePaise += fin.totalDue.paise;
         }
       }
 
@@ -324,6 +326,10 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                       'Principal lent: ${formatCurrency(Money(activePrincipalPaise))}',
                     ),
                     Text(
+                      'Total interest accrued: ${formatCurrency(Money(activeInterestPaise))}',
+                      key: const Key('borrower_detail_total_interest'),
+                    ),
+                    Text(
                       'Total due today: ${formatCurrency(Money(activeTotalDuePaise))}',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
@@ -347,6 +353,11 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                     builder: (context) {
                       final labels = RecordLabels.forType(rec.type);
                       final fin = calculateRecordFinancials(rec, today);
+                      final monthlyInterest = calculateInterestForPeriod(
+                        rec.principalAmount,
+                        rec.interestRate,
+                        2,
+                      );
                       final isActive = rec.status == RecordStatus.active;
                       return AppCard(
                         padding: EdgeInsets.zero,
@@ -370,6 +381,15 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                             children: [
                               Text(
                                 '${formatDate(rec.startDate)} · Principal ${formatCurrency(rec.principalAmount)}',
+                              ),
+                              Text(
+                                AppText.formatRecordInterestSummary(
+                                  interestRateBp: rec.interestRate,
+                                  monthlyInterest: monthlyInterest,
+                                  interestLabel: labels.interestLabel,
+                                  totalInterest: fin.totalInterest,
+                                ),
+                                key: ValueKey('borrower_record_interest_${rec.id}'),
                               ),
                               Text(
                                 '${labels.totalDueLabel}: ${formatCurrency(fin.totalDue)}',

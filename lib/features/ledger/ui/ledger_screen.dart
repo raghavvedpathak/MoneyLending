@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock/today_provider.dart';
@@ -389,6 +389,14 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                               const Gap(4),
                               Text(
                                 'Principal: ${formatCurrency(rec.principalAmount)}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontFeatures: AppTokens.tabularFigures,
+                                ),
+                              ),
+                              Text(
+                                '${formatRate(rec.interestRate)}%/mo · ${isBorrower ? 'Interest' : 'Interest payable'}: ${formatCurrency(fin.totalInterest)}',
+                                key: ValueKey('ledger_row_interest_${rec.id}'),
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                   fontFeatures: AppTokens.tabularFigures,

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock/today_provider.dart';
@@ -46,13 +46,17 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
     final colors = theme.colorScheme;
 
     final activeCountByBorrower = <String, int>{};
+    final activeInterestByBorrower = <String, int>{};
     final activeDueByBorrower = <String, int>{};
     for (final rec in (activeRecordsAsync.asData?.value ?? const <LedgerRecord>[])) {
       if (rec.type.isBorrower && rec.borrowerId != null) {
         final bid = rec.borrowerId!;
+        final fin = calculateRecordFinancials(rec, today);
         activeCountByBorrower[bid] = (activeCountByBorrower[bid] ?? 0) + 1;
-        activeDueByBorrower[bid] = (activeDueByBorrower[bid] ?? 0) +
-            calculateRecordFinancials(rec, today).totalDue.paise;
+        activeInterestByBorrower[bid] =
+            (activeInterestByBorrower[bid] ?? 0) + fin.totalInterest.paise;
+        activeDueByBorrower[bid] =
+            (activeDueByBorrower[bid] ?? 0) + fin.totalDue.paise;
       }
     }
 
@@ -140,6 +144,7 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                   final b = filtered[index];
                   final isSelected = b.id == widget.selectedBorrowerId;
                   final activeCount = activeCountByBorrower[b.id] ?? 0;
+                  final activeInterest = Money(activeInterestByBorrower[b.id] ?? 0);
                   final activeDue = Money(activeDueByBorrower[b.id] ?? 0);
 
                   return AppCard(
@@ -168,10 +173,25 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                           ),
                           if (activeCount > 0) ...[
                             const Gap(4),
-                            AppBadge(
-                              child: Text(
-                                '$activeCount active · ${formatCurrency(activeDue)}',
-                              ),
+                            Wrap(
+                              spacing: AppTokens.space6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                AppBadge(
+                                  child: Text(
+                                    '$activeCount active · ${formatCurrency(activeDue)}',
+                                  ),
+                                ),
+                                Text(
+                                  'Interest: ${formatCurrency(activeInterest)}',
+                                  key: ValueKey('borrower_row_interest_${b.id}'),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ],

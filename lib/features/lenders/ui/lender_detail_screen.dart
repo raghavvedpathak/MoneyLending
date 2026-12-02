@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -195,12 +195,15 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
 
       int activeCount = 0;
       int activePrincipalPaise = 0;
+      int activeInterestPaise = 0;
       int activeDuePaise = 0;
       for (final r in data.records) {
         if (r.status.isActive) {
           activeCount++;
           activePrincipalPaise += r.principalAmount.paise;
-          activeDuePaise += calculateRecordFinancials(r, today).totalDue.paise;
+          final fin = calculateRecordFinancials(r, today);
+          activeInterestPaise += fin.totalInterest.paise;
+          activeDuePaise += fin.totalDue.paise;
         }
       }
 
@@ -294,6 +297,10 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                       'Principal borrowed: ${formatCurrency(Money(activePrincipalPaise))}',
                     ),
                     Text(
+                      'Interest payable: ${formatCurrency(Money(activeInterestPaise))}',
+                      key: const Key('lender_detail_total_interest'),
+                    ),
+                    Text(
                       'Total due to lender today: ${formatCurrency(Money(activeDuePaise))}',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
@@ -317,6 +324,11 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                     builder: (context) {
                       final labels = RecordLabels.forType(rec.type);
                       final fin = calculateRecordFinancials(rec, today);
+                      final monthlyInterest = calculateInterestForPeriod(
+                        rec.principalAmount,
+                        rec.interestRate,
+                        2,
+                      );
                       final profitState =
                           data.profitByRecordId[rec.id] ?? const NoProfit();
                       final isActive = rec.status == RecordStatus.active;
@@ -342,6 +354,15 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                             children: [
                               Text(
                                 '${formatDate(rec.startDate)} · Principal ${formatCurrency(rec.principalAmount)}',
+                              ),
+                              Text(
+                                AppText.formatRecordInterestSummary(
+                                  interestRateBp: rec.interestRate,
+                                  monthlyInterest: monthlyInterest,
+                                  interestLabel: labels.interestLabel,
+                                  totalInterest: fin.totalInterest,
+                                ),
+                                key: ValueKey('lender_record_interest_${rec.id}'),
                               ),
                               Text(
                                 '${labels.totalDueLabel}: ${formatCurrency(fin.totalDue)}',

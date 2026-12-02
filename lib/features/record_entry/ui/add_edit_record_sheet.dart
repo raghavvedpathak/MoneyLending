@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/caps.dart';
 import '../../../core/domain/custody.dart';
+import '../../../core/domain/date_only.dart';
 import '../../../core/domain/ledger_item.dart';
 import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/party.dart';
@@ -510,6 +512,13 @@ class _AddEditRecordBottomSheetState
                   },
                 ),
               ),
+              if (state.principalMoney != null &&
+                  state.principalMoney! > Money.zero &&
+                  state.interestRateBp != null &&
+                  state.interestRateError == null) ...[
+                const Gap(AppTokens.space8),
+                _InterestCalculationPreviewCard(state: state),
+              ],
               const Gap(AppTokens.space16),
 
               // Existing/Added Collateral Items list
@@ -755,15 +764,21 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
         ? (state.linkedRecordId ?? _noneKey)
         : _noneKey;
 
+    final rec = validValue == _noneKey
+        ? null
+        : activeBorrowerRecords.firstWhere(
+            (r) => r.id == validValue,
+          );
+
     String displayForKey(String key) {
       if (key == _noneKey) return 'None';
-      final rec = activeBorrowerRecords.firstWhere(
+      final matched = activeBorrowerRecords.firstWhere(
         (r) => r.id == key,
         orElse: () => activeBorrowerRecords.first,
       );
       final name =
-          borrowersById[rec.borrowerId]?.name ?? AppText.emptyValueDash;
-      return '$name · ${rec.transactionId} (${formatDate(rec.startDate)})';
+          borrowersById[matched.borrowerId]?.name ?? AppText.emptyValueDash;
+      return '$name · ${matched.transactionId} (${formatDate(matched.startDate)})';
     }
 
     return Column(
@@ -773,7 +788,9 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
           label: 'Linked Borrower Record (optional)',
           helperText: activeBorrowerRecords.isEmpty
               ? AppText.emptyLinkedActiveBorrowerRecords
-              : null,
+              : (rec != null
+                  ? 'Borrower rate: ${formatRate(rec.interestRate)}%/month · Principal ${formatCurrency(rec.principalAmount)}'
+                  : null),
           child: AppSelect<String>(
             key: const Key('linked_borrower_record_dropdown'),
             value: validValue,
@@ -1013,6 +1030,74 @@ class _CommittedItemCard extends ConsumerWidget {
                     ),
                   ),
               ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InterestCalculationPreviewCard extends StatelessWidget {
+  final AddEditRecordState state;
+
+  const _InterestCalculationPreviewCard({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final principal = state.principalMoney!;
+    final rateBp = state.interestRateBp!;
+    final monthlyInterest = calculateInterestForPeriod(principal, rateBp, 2);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    String? estimatedPeriodText;
+    if (state.startDate != null &&
+        state.startDateError == null &&
+        state.endDateError == null) {
+      final start = state.startDate!;
+      final DateOnly rawTarget =
+          state.noEndDate ? state.today : (state.endDate ?? state.today);
+      if (rawTarget >= start) {
+        final capDate = addMonths(start, LedgerCaps.maxLoanMonths);
+        final effEnd = capDate < rawTarget ? capDate : rawTarget;
+        final halfMonths = getHalfMonthsBetween(start, effEnd);
+        final estimatedInterest = calculateInterestForPeriod(
+          principal,
+          rateBp,
+          halfMonths,
+        );
+        final estimatedTotal = principal + estimatedInterest;
+        final interestLabel =
+            state.type.isBorrower ? 'interest accrued' : 'interest payable';
+        estimatedPeriodText =
+            'Estimated $interestLabel (${AppText.formatHalfMonthsDuration(halfMonths)}): ${formatCurrency(estimatedInterest)} · Total ${formatCurrency(estimatedTotal)}';
+      }
+    }
+
+    return AppCard(
+      key: const Key('record_interest_preview_card'),
+      tonal: true,
+      padding: const EdgeInsets.all(AppTokens.space12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Monthly interest: ${formatCurrency(monthlyInterest)}/month',
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: colors.onSurface,
+              fontFeatures: AppTokens.tabularFigures,
+            ),
+          ),
+          if (estimatedPeriodText != null) ...[
+            const Gap(2),
+            Text(
+              estimatedPeriodText,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontFeatures: AppTokens.tabularFigures,
+              ),
             ),
           ],
         ],

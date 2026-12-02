@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -1255,6 +1255,123 @@ void main() {
             find.text(AppText.errorRecordChangedConcurrently),
             findsOneWidget,
           );
+          await tester.tap(find.byKey(const Key('record_cancel_btn')));
+          await _pumpUntilSettled(tester);
+        } finally {
+          await cleanupApp(tester, container, router);
+        }
+      },
+    );
+
+    testWidgets(
+      'Lender interest calculation shows across Ledger, LenderList, LenderDetail, RecordDetail, and Add/Edit Lender sheet',
+      (tester) async {
+        final (container, router) = await pumpApp(
+          tester,
+          initialLocation: '/borrowers?segment=lenders',
+        );
+        try {
+          final lRepo = container.read(lenderRepositoryProvider);
+          final rRepo = container.read(recordRepositoryProvider);
+
+          final lender = await lRepo.insertLenderWithSequence(
+            name: 'Shree Finance',
+            lenderType: LenderType.individual,
+          );
+          final lRec = await rRepo.insertRecordWithSequence(
+            RecordDraft(
+              type: RecordType.lender,
+              lenderId: lender.id,
+              startDate: const DateOnly(2026, 7, 20), // 2 months to 20 Sep 2026
+              principalAmount: const Money(1000000), // ₹10,000 @ 1.5%/mo -> ₹150/mo, ₹300 payable
+              interestRate: 150,
+            ),
+            const [],
+          );
+          await _pumpUntilSettled(tester);
+
+          // 1. LenderListScreen shows Interest payable badge/subtitle
+          expect(
+            find.byKey(ValueKey('lender_row_interest_${lender.id}')),
+            findsOneWidget,
+          );
+          expect(find.text('Interest payable: ₹300.00'), findsOneWidget);
+
+          // 2. LenderDetailScreen shows total Interest payable & per-record interest formula line
+          router.go('/lender/${lender.id}');
+          await _pumpUntilSettled(tester);
+          expect(
+            find.byKey(const Key('lender_detail_total_interest')),
+            findsOneWidget,
+          );
+          expect(find.text('Interest payable: ₹300.00'), findsOneWidget);
+          expect(
+            find.byKey(ValueKey('lender_record_interest_${lRec.id}')),
+            findsOneWidget,
+          );
+          expect(
+            find.text('1.5%/month (₹150.00/mo) · Interest payable: ₹300.00'),
+            findsOneWidget,
+          );
+
+          // 3. LedgerScreen shows rate & Interest payable on Lender row
+          router.go('/ledger');
+          await _pumpUntilSettled(tester);
+          expect(
+            find.byKey(ValueKey('ledger_row_interest_${lRec.id}')),
+            findsOneWidget,
+          );
+          expect(find.text('1.5%/mo · Interest payable: ₹300.00'), findsOneWidget);
+
+          // 4. RecordDetailScreen shows monthly rate, elapsed duration & date range for Lender
+          router.go('/record/${lRec.id}');
+          await _pumpUntilSettled(tester);
+          expect(
+            find.text('Interest: 1.5%/month (₹150.00 per month)'),
+            findsOneWidget,
+          );
+          expect(
+            find.text('2 months (20 July 2026 → 20 September 2026)'),
+            findsOneWidget,
+          );
+
+          // 5. AddEditRecordBottomSheet for Lender renders live interest preview card
+          router.go('/ledger');
+          await _pumpUntilSettled(tester);
+          // Launch directly from Scaffold context (viewport-independent)
+          // ignore: unawaited_futures
+          AddEditRecordBottomSheet.show(
+            tester.element(find.byType(Scaffold).first),
+            initialType: RecordType.lender,
+          );
+          await _pumpUntilSettled(tester);
+          expect(find.byType(AddEditRecordBottomSheet), findsOneWidget);
+
+          await tester.ensureVisible(
+            find.byKey(const Key('record_principal_field')),
+          );
+          await tester.enterText(
+            find.byKey(const Key('record_principal_field')),
+            '10000',
+          );
+          await tester.ensureVisible(
+            find.byKey(const Key('record_interest_rate_field')),
+          );
+          await tester.enterText(
+            find.byKey(const Key('record_interest_rate_field')),
+            '1.5',
+          );
+          await _pumpUntilSettled(tester);
+
+          expect(
+            find.byKey(const Key('record_interest_preview_card')),
+            findsOneWidget,
+          );
+          expect(
+            find.text('Monthly interest: ₹150.00/month'),
+            findsOneWidget,
+          );
+
           await tester.tap(find.byKey(const Key('record_cancel_btn')));
           await _pumpUntilSettled(tester);
         } finally {

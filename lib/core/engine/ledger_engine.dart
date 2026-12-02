@@ -516,6 +516,13 @@ double getMonthsBetween(DateOnly start, DateOnly end) {
   final result = months + frac;
   return result < 0.0 ? 0.0 : result;
 }
+
+/// Returns the half-month accrual period count between [start] and [end],
+/// clamped to 0..[maxHalfMonthsBound].
+int getHalfMonthsBetween(DateOnly start, DateOnly end) {
+  final raw = (getMonthsBetween(start, end) * 2).round();
+  return math.max(0, math.min(raw, maxHalfMonthsBound));
+}
 // endregion
 
 /// Computes the effective accrual end date: min(endDate, target, addMonths(startDate, 600)).
@@ -696,7 +703,7 @@ List<Payment> reallocatePayments(LedgerRecord record) {
 
   for (final p in sortedPayments) {
     final accrualEnd = accrualEndDate(record, p.date);
-    final halfMonths = (getMonthsBetween(record.startDate, accrualEnd) * 2).round();
+    final halfMonths = getHalfMonthsBetween(record.startDate, accrualEnd);
     final accruedInterest = calculateInterestForPeriod(
       record.principalAmount,
       record.interestRate,
@@ -813,7 +820,7 @@ Financials _calculateActiveFinancialsWithSums(
   Money totalPaid,
 ) {
   final accrualEnd = accrualEndDate(record, targetDate);
-  final halfMonths = (getMonthsBetween(record.startDate, accrualEnd) * 2).round();
+  final halfMonths = getHalfMonthsBetween(record.startDate, accrualEnd);
   final totalInterest = calculateInterestForPeriod(
     record.principalAmount,
     record.interestRate,

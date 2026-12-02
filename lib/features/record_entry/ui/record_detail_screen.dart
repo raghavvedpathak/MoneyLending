@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -308,6 +308,26 @@ class RecordDetailScreen extends ConsumerWidget {
         record.interestRate,
         2,
       );
+      final String interestPeriodLabel;
+      if (record.status == RecordStatus.settled) {
+        if (record.calculatedInterest != null) {
+          interestPeriodLabel = record.settledDate != null
+              ? 'Settled ${formatDate(record.settledDate!)}'
+              : 'Fixed at settlement';
+        } else if (record.settledDate != null) {
+          final effEnd = accrualEndDate(record, record.settledDate!);
+          final halfMonths = getHalfMonthsBetween(record.startDate, effEnd);
+          interestPeriodLabel =
+              '${AppText.formatHalfMonthsDuration(halfMonths)} (${formatDate(record.startDate)} → ${formatDate(effEnd)})';
+        } else {
+          interestPeriodLabel = 'No interest at settlement';
+        }
+      } else {
+        final effEnd = accrualEndDate(record, today);
+        final halfMonths = getHalfMonthsBetween(record.startDate, effEnd);
+        interestPeriodLabel =
+            '${AppText.formatHalfMonthsDuration(halfMonths)} (${formatDate(record.startDate)} → ${formatDate(effEnd)})';
+      }
       final lifetimeTotal = record.principalAmount + fin.totalInterest;
 
       final borrowers = {
@@ -544,6 +564,7 @@ class RecordDetailScreen extends ConsumerWidget {
                     _SummaryRow(
                       label: labels.interestLabel,
                       value: formatCurrency(fin.totalInterest),
+                      subtitle: interestPeriodLabel,
                     ),
                     _SummaryRow(
                       label: labels.receivedLabel,

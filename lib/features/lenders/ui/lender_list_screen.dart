@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock/today_provider.dart';
@@ -44,13 +44,17 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
     final semantic = context.appColors;
 
     final activeCountByLender = <String, int>{};
+    final activeInterestByLender = <String, int>{};
     final activeDueByLender = <String, int>{};
     for (final rec in (activeRecordsAsync.asData?.value ?? const <LedgerRecord>[])) {
       if (rec.type.isLender && rec.lenderId != null) {
         final lid = rec.lenderId!;
+        final fin = calculateRecordFinancials(rec, today);
         activeCountByLender[lid] = (activeCountByLender[lid] ?? 0) + 1;
-        activeDueByLender[lid] = (activeDueByLender[lid] ?? 0) +
-            calculateRecordFinancials(rec, today).totalDue.paise;
+        activeInterestByLender[lid] =
+            (activeInterestByLender[lid] ?? 0) + fin.totalInterest.paise;
+        activeDueByLender[lid] =
+            (activeDueByLender[lid] ?? 0) + fin.totalDue.paise;
       }
     }
 
@@ -143,6 +147,7 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                       ? 'Institution'
                       : 'Individual';
                   final activeCount = activeCountByLender[l.id] ?? 0;
+                  final activeInterest = Money(activeInterestByLender[l.id] ?? 0);
                   final activeDue = Money(activeDueByLender[l.id] ?? 0);
 
                   return AppCard(
@@ -185,12 +190,27 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                           ),
                           if (activeCount > 0) ...[
                             const Gap(4),
-                            AppBadge(
-                              backgroundColor: semantic.amberContainer,
-                              foregroundColor: semantic.amber,
-                              child: Text(
-                                '$activeCount active · ${formatCurrency(activeDue)}',
-                              ),
+                            Wrap(
+                              spacing: AppTokens.space6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                AppBadge(
+                                  backgroundColor: semantic.amberContainer,
+                                  foregroundColor: semantic.amber,
+                                  child: Text(
+                                    '$activeCount active · ${formatCurrency(activeDue)}',
+                                  ),
+                                ),
+                                Text(
+                                  'Interest payable: ${formatCurrency(activeInterest)}',
+                                  key: ValueKey('lender_row_interest_${l.id}'),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ],

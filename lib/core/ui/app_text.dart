@@ -240,6 +240,23 @@ abstract final class AppText {
   ) =>
       'Interest: ${formatRate(interestRateBp)}%/month (${formatCurrency(monthlyInterest)} per month)';
 
+  static String formatHalfMonthsDuration(int halfMonths) {
+    final safe = halfMonths < 0 ? 0 : halfMonths;
+    final wholeMonths = safe ~/ 2;
+    final hasHalf = safe.isOdd;
+    final numLabel = hasHalf ? '$wholeMonths.5' : '$wholeMonths';
+    final isOne = !hasHalf && wholeMonths == 1;
+    return '$numLabel ${isOne ? 'month' : 'months'}';
+  }
+
+  static String formatRecordInterestSummary({
+    required int interestRateBp,
+    required Money monthlyInterest,
+    required String interestLabel,
+    required Money totalInterest,
+  }) =>
+      '${formatRate(interestRateBp)}%/month (${formatCurrency(monthlyInterest)}/mo) · $interestLabel: ${formatCurrency(totalInterest)}';
+
   static String formatDeleteRecordConfirmation(
     int paymentCount,
     int linkedCount,

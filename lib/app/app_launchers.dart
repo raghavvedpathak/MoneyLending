@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/domain/party_option.dart';
 import '../core/navigation/entry_callbacks.dart';
