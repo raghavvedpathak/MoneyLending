@@ -124,7 +124,12 @@ class _HorizontalReportTableCardState extends State<_HorizontalReportTableCard> 
                           thickness: 1,
                           color: colors.outlineVariant,
                         ),
-                      widget.rows[i],
+                      ColoredBox(
+                        color: i.isOdd
+                            ? colors.surfaceContainerLow.withValues(alpha: 0.45)
+                            : Colors.transparent,
+                        child: widget.rows[i],
+                      ),
                     ],
                   ],
                 ),
@@ -252,24 +257,60 @@ class ReportsOverviewTab extends StatelessWidget {
                     Expanded(
                       child: Text(
                         '${AppText.dashboardBorrowersTitle} (${AppText.dashboardBorrowersSubtitle})',
-                        style: theme.textTheme.titleSmall,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const Gap(AppTokens.space12),
-                Text('Active records: ${stats.activeBorrowerCount}'),
-                const Gap(AppTokens.space4),
-                Text(
-                  'Principal lent: ${formatCurrency(stats.totalPrincipalLent)}',
+                Wrap(
+                  spacing: AppTokens.space8,
+                  runSpacing: AppTokens.space6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      formatCurrency(stats.totalDueBorrowers),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.primary,
+                        fontFeatures: AppTokens.tabularFigures,
+                      ),
+                    ),
+                    AppBadge.secondary(
+                      child:
+                          Text('Active records: ${stats.activeBorrowerCount}'),
+                    ),
+                  ],
                 ),
-                Text(
-                  'Interest accrued: ${formatCurrency(stats.totalInterestAccruedBorrowers)}',
-                ),
-                const Gap(AppTokens.space4),
-                Text(
-                  'Total due: ${formatCurrency(stats.totalDueBorrowers)}',
-                  style: theme.textTheme.labelLarge,
+                const Gap(AppTokens.space12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppTokens.space12),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(AppTokens.radius12),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: AppMetricCell(
+                          label: 'Principal lent',
+                          value: formatCurrency(stats.totalPrincipalLent),
+                        ),
+                      ),
+                      const Gap(AppTokens.space12),
+                      Expanded(
+                        child: AppMetricCell(
+                          label: 'Interest accrued',
+                          value: formatCurrency(
+                            stats.totalInterestAccruedBorrowers,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -292,24 +333,59 @@ class ReportsOverviewTab extends StatelessWidget {
                     Expanded(
                       child: Text(
                         '${AppText.dashboardLendersTitle} (${AppText.dashboardLendersSubtitle})',
-                        style: theme.textTheme.titleSmall,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const Gap(AppTokens.space12),
-                Text('Active records: ${stats.activeLenderCount}'),
-                const Gap(AppTokens.space4),
-                Text(
-                  'Principal borrowed: ${formatCurrency(stats.totalPrincipalBorrowed)}',
+                Wrap(
+                  spacing: AppTokens.space8,
+                  runSpacing: AppTokens.space6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      formatCurrency(stats.totalDueLenders),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: semantic.amber,
+                        fontFeatures: AppTokens.tabularFigures,
+                      ),
+                    ),
+                    AppBadge.secondary(
+                      child: Text('Active records: ${stats.activeLenderCount}'),
+                    ),
+                  ],
                 ),
-                Text(
-                  'Interest payable: ${formatCurrency(stats.totalInterestPayableLenders)}',
-                ),
-                const Gap(AppTokens.space4),
-                Text(
-                  'Total due to lenders: ${formatCurrency(stats.totalDueLenders)}',
-                  style: theme.textTheme.labelLarge,
+                const Gap(AppTokens.space12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppTokens.space12),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(AppTokens.radius12),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: AppMetricCell(
+                          label: 'Principal borrowed',
+                          value: formatCurrency(stats.totalPrincipalBorrowed),
+                        ),
+                      ),
+                      const Gap(AppTokens.space12),
+                      Expanded(
+                        child: AppMetricCell(
+                          label: 'Interest payable',
+                          value: formatCurrency(
+                            stats.totalInterestPayableLenders,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -403,7 +479,10 @@ class ReportsMonthlyTab extends StatelessWidget {
       child: earnings.isEmpty
           ? const AppCard(
               padding: EdgeInsets.all(AppTokens.space24),
-              child: Center(child: Text(AppText.emptyReports)),
+              child: AppEmptyState(
+                icon: AppIcons.reports,
+                title: AppText.emptyReports,
+              ),
             )
           : _HorizontalReportTableCard(
               tableKey: const Key('reports_monthly_table'),
@@ -559,7 +638,10 @@ class ReportsOverdueTab extends StatelessWidget {
           if (rows.isEmpty)
             const AppCard(
               padding: EdgeInsets.all(AppTokens.space24),
-              child: Center(child: Text(AppText.emptyOverdue)),
+              child: AppEmptyState(
+                icon: AppIcons.check,
+                title: AppText.emptyOverdue,
+              ),
             )
           else
             for (final row in rows) ...[
@@ -717,7 +799,10 @@ class ReportsBorrowersTab extends StatelessWidget {
           if (reports.isEmpty)
             const AppCard(
               padding: EdgeInsets.all(AppTokens.space24),
-              child: Center(child: Text(AppText.emptyBorrowers)),
+              child: AppEmptyState(
+                icon: AppIcons.borrowers,
+                title: AppText.emptyBorrowers,
+              ),
             )
           else
             _HorizontalReportTableCard(
@@ -830,7 +915,10 @@ class ReportsLendersTab extends StatelessWidget {
           if (rows.isEmpty)
             const AppCard(
               padding: EdgeInsets.all(AppTokens.space24),
-              child: Center(child: Text(AppText.emptyLenders)),
+              child: AppEmptyState(
+                icon: AppIcons.lenders,
+                title: AppText.emptyLenders,
+              ),
             )
           else
             _HorizontalReportTableCard(

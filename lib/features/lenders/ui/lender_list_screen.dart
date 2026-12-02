@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/enums.dart';
+import '../../../core/domain/ledger_record.dart';
+import '../../../core/engine/ledger_engine.dart';
+import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
 import '../../../core/ui/app_ui.dart';
@@ -34,7 +38,21 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
   @override
   Widget build(BuildContext context) {
     final lendersAsync = ref.watch(lendersProvider);
+    final activeRecordsAsync = ref.watch(allActiveRecordsProvider);
+    final today = ref.watch(todayProvider);
     final theme = Theme.of(context);
+    final semantic = context.appColors;
+
+    final activeCountByLender = <String, int>{};
+    final activeDueByLender = <String, int>{};
+    for (final rec in (activeRecordsAsync.asData?.value ?? const <LedgerRecord>[])) {
+      if (rec.type.isLender && rec.lenderId != null) {
+        final lid = rec.lenderId!;
+        activeCountByLender[lid] = (activeCountByLender[lid] ?? 0) + 1;
+        activeDueByLender[lid] = (activeDueByLender[lid] ?? 0) +
+            calculateRecordFinancials(rec, today).totalDue.paise;
+      }
+    }
 
     return Column(
       children: [
@@ -100,7 +118,13 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
               }).toList();
 
               if (filtered.isEmpty) {
-                return const Center(child: Text(AppText.emptyLenders));
+                return AppEmptyState(
+                  icon: AppIcons.lenders,
+                  title: AppText.emptyLenders,
+                  subtitle: _searchQuery.trim().isEmpty
+                      ? 'Add an individual or institution lender to track money borrowed.'
+                      : 'No lenders matched "${_searchQuery.trim()}".',
+                );
               }
 
               return ListView.separated(
@@ -118,6 +142,8 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                   final typeLabel = l.lenderType == LenderType.institution
                       ? 'Institution'
                       : 'Individual';
+                  final activeCount = activeCountByLender[l.id] ?? 0;
+                  final activeDue = Money(activeDueByLender[l.id] ?? 0);
 
                   return AppCard(
                     padding: EdgeInsets.zero,
@@ -134,19 +160,40 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                       ),
                       title: Wrap(
                         spacing: AppTokens.space8,
+                        runSpacing: AppTokens.space4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(l.name),
+                          Text(
+                            l.name,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                           AppBadge.secondary(
                             key: ValueKey('lender_type_badge_${l.id}'),
                             child: Text(typeLabel),
                           ),
                         ],
                       ),
-                      subtitle: Text(
-                        l.phone.trim().isEmpty
-                            ? l.displayId
-                            : '${l.displayId} · ${l.phone}',
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l.phone.trim().isEmpty
+                                ? l.displayId
+                                : '${l.displayId} · ${l.phone}',
+                          ),
+                          if (activeCount > 0) ...[
+                            const Gap(4),
+                            AppBadge(
+                              backgroundColor: semantic.amberContainer,
+                              foregroundColor: semantic.amber,
+                              child: Text(
+                                '$activeCount active · ${formatCurrency(activeDue)}',
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       trailing: AppTooltip(
                         builder: (_) => const Text('Edit Lender'),

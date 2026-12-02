@@ -463,69 +463,86 @@ class _RateManagementCardState extends ConsumerState<_RateManagementCard> {
           ],
           Divider(height: 1, thickness: 1, color: colors.outlineVariant),
           const Gap(AppTokens.space12),
-          Text(
-            'Add category',
-            style: theme.textTheme.labelLarge,
-          ),
-          const Gap(AppTokens.space8),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final narrow = constraints.maxWidth < 460;
-              final nameField = AppFormField(
-                label: 'Category name',
-                child: AppInput(
-                  key: const Key('dash_add_category_name'),
-                  controller: _newNameController,
-                  placeholder: const Text('e.g., Gold 22K'),
+          Container(
+            padding: const EdgeInsets.all(AppTokens.space12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(AppTokens.radius12),
+              border: Border.all(
+                color: colors.outlineVariant.withValues(alpha: 0.6),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Add category',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              );
-              final rateField = MoneyInputField(
-                key: const Key('dash_add_category_rate'),
-                value: _newRate,
-                label: 'Rate (₹/g)',
-                onChanged: (val) {
-                  setState(() {
-                    _newRate = val;
-                    _addCategoryError = null;
-                  });
-                },
-              );
-              final addButton = AppButton(
-                key: const Key('dash_add_category_btn'),
-                onPressed: _handleAddCategory,
-                leading: const Icon(AppIcons.add, size: 16),
-                child: const Text('Add'),
-              );
+                const Gap(AppTokens.space8),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final narrow = constraints.maxWidth < 460;
+                    final nameField = AppFormField(
+                      label: 'Category name',
+                      child: AppInput(
+                        key: const Key('dash_add_category_name'),
+                        controller: _newNameController,
+                        placeholder: const Text('e.g., Gold 22K'),
+                      ),
+                    );
+                    final rateField = MoneyInputField(
+                      key: const Key('dash_add_category_rate'),
+                      value: _newRate,
+                      label: 'Rate (₹/g)',
+                      onChanged: (val) {
+                        setState(() {
+                          _newRate = val;
+                          _addCategoryError = null;
+                        });
+                      },
+                    );
+                    final addButton = AppButton(
+                      key: const Key('dash_add_category_btn'),
+                      onPressed: _handleAddCategory,
+                      leading: const Icon(AppIcons.add, size: 16),
+                      child: const Text('Add'),
+                    );
 
-              if (narrow) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    nameField,
-                    const Gap(AppTokens.space8),
-                    Row(
+                    if (narrow) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          nameField,
+                          const Gap(AppTokens.space8),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Expanded(child: rateField),
+                              const Gap(AppTokens.space8),
+                              addButton,
+                            ],
+                          ),
+                        ],
+                      );
+                    }
+
+                    return Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Expanded(child: rateField),
+                        Expanded(flex: 3, child: nameField),
+                        const Gap(AppTokens.space8),
+                        Expanded(flex: 2, child: rateField),
                         const Gap(AppTokens.space8),
                         addButton,
                       ],
-                    ),
-                  ],
-                );
-              }
-
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(flex: 3, child: nameField),
-                  const Gap(AppTokens.space8),
-                  Expanded(flex: 2, child: rateField),
-                  const Gap(AppTokens.space8),
-                  addButton,
-                ],
-              );
-            },
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
           if (_addCategoryError != null) ...[
             const Gap(AppTokens.space8),
@@ -758,91 +775,135 @@ class _AlertRecordCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: AppTokens.space8,
-              runSpacing: AppTokens.space4,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  name,
-                  style: theme.textTheme.titleSmall,
+                Expanded(
+                  child: Wrap(
+                    spacing: AppTokens.space8,
+                    runSpacing: AppTokens.space4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        name,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      AppBadge.outline(
+                        child: Text('$custId · ${risk.record.transactionId}'),
+                      ),
+                    ],
+                  ),
                 ),
-                Text(custId, style: theme.textTheme.bodySmall),
-                Text(risk.record.transactionId, style: theme.textTheme.bodySmall),
+                const Icon(AppIcons.arrowForward, size: 18),
               ],
             ),
-            const Gap(AppTokens.space8),
-            if (!risk.hasCollateral) ...[
-              const AppBadge.secondary(
-                child: Text(AppText.noCollateralChip),
+            const Gap(AppTokens.space12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppTokens.space12),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(AppTokens.radius12),
               ),
-            ] else ...[
-              if (risk.currentCollateralValue == null &&
-                  risk.missingRateCategories.isNotEmpty) ...[
-                Wrap(
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    for (final cat in risk.missingRateCategories)
-                      AppBadge(
-                        backgroundColor: semantic.amberContainer,
-                        foregroundColor: semantic.amber,
-                        child: Text(AppText.formatRateMissingChip(cat)),
-                      ),
-                    Text(
-                      'Due today: ${formatCurrency(risk.totalDue)}',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ] else ...[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      risk.collateralDrop
-                          ? AppIcons.warning
-                          : AppIcons.check,
-                      color: risk.collateralDrop
-                          ? semantic.red
-                          : semantic.green,
-                      size: AppTokens.iconSizeSmall,
-                    ),
-                    const Gap(AppTokens.space8),
-                    Expanded(
-                      child: Text(
-                        'Collateral today ${formatCurrency(risk.currentCollateralValue ?? Money.zero)} → Due today ${formatCurrency(risk.totalDue)}',
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              const Gap(AppTokens.space4),
-              Row(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    risk.overshoot ? AppIcons.warning : AppIcons.check,
-                    color: risk.overshoot ? semantic.red : semantic.green,
-                    size: AppTokens.iconSizeSmall,
-                  ),
-                  const Gap(AppTokens.space8),
-                  Expanded(
-                    child: Text(
-                      'Due in 2 months ${formatCurrency(risk.projectedOutstanding)} → Item value at lending ${formatCurrency(risk.itemValueAtLending)}',
+                  if (!risk.hasCollateral) ...[
+                    const AppBadge.secondary(
+                      child: Text(AppText.noCollateralChip),
                     ),
-                  ),
+                  ] else ...[
+                    if (risk.currentCollateralValue == null &&
+                        risk.missingRateCategories.isNotEmpty) ...[
+                      Wrap(
+                        spacing: AppTokens.space8,
+                        runSpacing: AppTokens.space6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          for (final cat in risk.missingRateCategories)
+                            AppBadge(
+                              backgroundColor: semantic.amberContainer,
+                              foregroundColor: semantic.amber,
+                              child: Text(AppText.formatRateMissingChip(cat)),
+                            ),
+                          Text(
+                            'Due today: ${formatCurrency(risk.totalDue)}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ] else ...[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            risk.collateralDrop
+                                ? AppIcons.warning
+                                : AppIcons.check,
+                            color: risk.collateralDrop
+                                ? semantic.red
+                                : semantic.green,
+                            size: AppTokens.iconSizeSmall,
+                          ),
+                          const Gap(AppTokens.space8),
+                          Expanded(
+                            child: Text(
+                              'Collateral today ${formatCurrency(risk.currentCollateralValue ?? Money.zero)} → Due today ${formatCurrency(risk.totalDue)}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const Gap(AppTokens.space6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          risk.overshoot ? AppIcons.warning : AppIcons.check,
+                          color: risk.overshoot ? semantic.red : semantic.green,
+                          size: AppTokens.iconSizeSmall,
+                        ),
+                        const Gap(AppTokens.space8),
+                        Expanded(
+                          child: Text(
+                            'Due in 2 months ${formatCurrency(risk.projectedOutstanding)} → Item value at lending ${formatCurrency(risk.itemValueAtLending)}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
-            ],
+            ),
             const Gap(AppTokens.space12),
-            Text(
-              AppText.contactBorrowerNow,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: semantic.red,
-                fontWeight: FontWeight.bold,
-              ),
+            Row(
+              children: [
+                Icon(
+                  AppIcons.warning,
+                  color: semantic.red,
+                  size: 16,
+                ),
+                const Gap(AppTokens.space6),
+                Expanded(
+                  child: Text(
+                    AppText.contactBorrowerNow,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: semantic.red,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -883,42 +944,84 @@ class _SummaryCardsGrid extends StatelessWidget {
                   const AppIconBadge(icon: AppIcons.borrowers),
                   const Gap(AppTokens.space12),
                   Expanded(
-                    child: Text(
-                      '${AppText.dashboardBorrowersTitle} (${AppText.dashboardBorrowersSubtitle})',
-                      style: theme.textTheme.titleSmall,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppText.dashboardBorrowersTitle,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          AppText.dashboardBorrowersSubtitle,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const Icon(AppIcons.arrowForward, size: 18),
                 ],
               ),
               const Gap(AppTokens.space12),
-              Text('Active records: ${stats.activeBorrowerCount}',
-                  style: theme.textTheme.bodySmall),
-              const Gap(AppTokens.space4),
-              Text(
-                'Principal lent: ${formatCurrency(stats.totalPrincipalLent)}',
-                style: theme.textTheme.bodyMedium,
-              ),
-              Text(
-                'Interest accrued: ${formatCurrency(stats.totalInterestAccruedBorrowers)}',
-                style: theme.textTheme.bodyMedium,
+              Wrap(
+                spacing: AppTokens.space8,
+                runSpacing: AppTokens.space6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Total due',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        formatCurrency(stats.totalDueBorrowers),
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.primary,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                    ],
+                  ),
+                  AppBadge.secondary(
+                    child: Text('Active records: ${stats.activeBorrowerCount}'),
+                  ),
+                ],
               ),
               const Gap(AppTokens.space12),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppTokens.space12,
-                  vertical: AppTokens.space8,
-                ),
+                padding: const EdgeInsets.all(AppTokens.space12),
                 decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(AppTokens.radius8),
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(AppTokens.radius12),
                 ),
-                child: Text(
-                  'Total due: ${formatCurrency(stats.totalDueBorrowers)}',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: colors.onPrimaryContainer,
-                  ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: AppMetricCell(
+                        label: 'Principal lent',
+                        value: formatCurrency(stats.totalPrincipalLent),
+                      ),
+                    ),
+                    const Gap(AppTokens.space12),
+                    Expanded(
+                      child: AppMetricCell(
+                        label: 'Interest accrued',
+                        value: formatCurrency(
+                          stats.totalInterestAccruedBorrowers,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -943,42 +1046,84 @@ class _SummaryCardsGrid extends StatelessWidget {
                   ),
                   const Gap(AppTokens.space12),
                   Expanded(
-                    child: Text(
-                      '${AppText.dashboardLendersTitle} (${AppText.dashboardLendersSubtitle})',
-                      style: theme.textTheme.titleSmall,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppText.dashboardLendersTitle,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          AppText.dashboardLendersSubtitle,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const Icon(AppIcons.arrowForward, size: 18),
                 ],
               ),
               const Gap(AppTokens.space12),
-              Text('Active records: ${stats.activeLenderCount}',
-                  style: theme.textTheme.bodySmall),
-              const Gap(AppTokens.space4),
-              Text(
-                'Principal borrowed: ${formatCurrency(stats.totalPrincipalBorrowed)}',
-                style: theme.textTheme.bodyMedium,
-              ),
-              Text(
-                'Interest payable: ${formatCurrency(stats.totalInterestPayableLenders)}',
-                style: theme.textTheme.bodyMedium,
+              Wrap(
+                spacing: AppTokens.space8,
+                runSpacing: AppTokens.space6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Total due to lenders',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        formatCurrency(stats.totalDueLenders),
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: semantic.amber,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                    ],
+                  ),
+                  AppBadge.secondary(
+                    child: Text('Active records: ${stats.activeLenderCount}'),
+                  ),
+                ],
               ),
               const Gap(AppTokens.space12),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppTokens.space12,
-                  vertical: AppTokens.space8,
-                ),
+                padding: const EdgeInsets.all(AppTokens.space12),
                 decoration: BoxDecoration(
-                  color: semantic.amberContainer,
-                  borderRadius: BorderRadius.circular(AppTokens.radius8),
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(AppTokens.radius12),
                 ),
-                child: Text(
-                  'Total due to lenders: ${formatCurrency(stats.totalDueLenders)}',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: semantic.amber,
-                  ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: AppMetricCell(
+                        label: 'Principal borrowed',
+                        value: formatCurrency(stats.totalPrincipalBorrowed),
+                      ),
+                    ),
+                    const Gap(AppTokens.space12),
+                    Expanded(
+                      child: AppMetricCell(
+                        label: 'Interest payable',
+                        value: formatCurrency(
+                          stats.totalInterestPayableLenders,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -1006,9 +1151,22 @@ class _SummaryCardsGrid extends StatelessWidget {
                   ),
                   const Gap(AppTokens.space12),
                   Expanded(
-                    child: Text(
-                      AppText.dashboardNetInterestLabel,
-                      style: theme.textTheme.titleSmall,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppText.dashboardNetInterestLabel,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'Accrued spread (Lent minus Borrowed)',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -1022,6 +1180,7 @@ class _SummaryCardsGrid extends StatelessWidget {
                   color: isNeg
                       ? semantic.red
                       : (isPos ? semantic.green : null),
+                  fontFeatures: AppTokens.tabularFigures,
                 ),
               ),
             ],

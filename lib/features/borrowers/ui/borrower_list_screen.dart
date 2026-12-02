@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/photo_store.dart';
+import '../../../core/engine/ledger_engine.dart';
+import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
 import '../../../core/ui/app_ui.dart';
@@ -35,8 +39,22 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
   @override
   Widget build(BuildContext context) {
     final borrowersAsync = ref.watch(borrowersProvider);
+    final activeRecordsAsync = ref.watch(allActiveRecordsProvider);
+    final today = ref.watch(todayProvider);
     final photoStore = ref.watch(photoStoreProvider);
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    final activeCountByBorrower = <String, int>{};
+    final activeDueByBorrower = <String, int>{};
+    for (final rec in (activeRecordsAsync.asData?.value ?? const <LedgerRecord>[])) {
+      if (rec.type.isBorrower && rec.borrowerId != null) {
+        final bid = rec.borrowerId!;
+        activeCountByBorrower[bid] = (activeCountByBorrower[bid] ?? 0) + 1;
+        activeDueByBorrower[bid] = (activeDueByBorrower[bid] ?? 0) +
+            calculateRecordFinancials(rec, today).totalDue.paise;
+      }
+    }
 
     return Column(
       children: [
@@ -100,7 +118,13 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
               }).toList();
 
               if (filtered.isEmpty) {
-                return const Center(child: Text(AppText.emptyBorrowers));
+                return AppEmptyState(
+                  icon: AppIcons.borrowers,
+                  title: AppText.emptyBorrowers,
+                  subtitle: _searchQuery.trim().isEmpty
+                      ? 'Add a borrower to start tracking money lent and collateral.'
+                      : 'No borrowers matched "${_searchQuery.trim()}".',
+                );
               }
 
               return ListView.separated(
@@ -115,10 +139,12 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                 itemBuilder: (context, index) {
                   final b = filtered[index];
                   final isSelected = b.id == widget.selectedBorrowerId;
+                  final activeCount = activeCountByBorrower[b.id] ?? 0;
+                  final activeDue = Money(activeDueByBorrower[b.id] ?? 0);
 
                   return AppCard(
                     padding: EdgeInsets.zero,
-                    borderColor: isSelected ? theme.colorScheme.primary : null,
+                    borderColor: isSelected ? colors.primary : null,
                     child: AppListTile(
                       key: ValueKey('borrower_row_${b.id}'),
                       selected: isSelected,
@@ -126,11 +152,29 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                         borrower: b,
                         photoStore: photoStore,
                       ),
-                      title: Text(b.name),
-                      subtitle: Text(
-                        b.phone.trim().isEmpty
-                            ? b.displayId
-                            : '${b.displayId} · ${b.phone}',
+                      title: Text(
+                        b.name,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            b.phone.trim().isEmpty
+                                ? b.displayId
+                                : '${b.displayId} · ${b.phone}',
+                          ),
+                          if (activeCount > 0) ...[
+                            const Gap(4),
+                            AppBadge(
+                              child: Text(
+                                '$activeCount active · ${formatCurrency(activeDue)}',
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       trailing: AppTooltip(
                         builder: (_) => const Text('Edit Borrower'),

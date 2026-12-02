@@ -217,30 +217,30 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                   onChanged: (value) => setState(() => _searchQuery = value),
                 ),
                 const Gap(AppTokens.space8),
+                AppTabs<LedgerTypeFilter>(
+                  value: _typeFilter,
+                  onChanged: (next) => setState(() => _typeFilter = next),
+                  tabs: const [
+                    AppTab(
+                      value: LedgerTypeFilter.all,
+                      child: Text('All types'),
+                    ),
+                    AppTab(
+                      value: LedgerTypeFilter.borrower,
+                      child: Text(AppText.tabBorrowers),
+                    ),
+                    AppTab(
+                      value: LedgerTypeFilter.lender,
+                      child: Text(AppText.tabLenders),
+                    ),
+                  ],
+                ),
+                const Gap(AppTokens.space8),
                 Wrap(
                   spacing: AppTokens.space6,
                   runSpacing: AppTokens.space6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    _buildFilterChip(
-                      label: 'All types',
-                      selected: _typeFilter == LedgerTypeFilter.all,
-                      onPressed: () =>
-                          setState(() => _typeFilter = LedgerTypeFilter.all),
-                    ),
-                    _buildFilterChip(
-                      label: AppText.tabBorrowers,
-                      selected: _typeFilter == LedgerTypeFilter.borrower,
-                      onPressed: () => setState(
-                          () => _typeFilter = LedgerTypeFilter.borrower),
-                    ),
-                    _buildFilterChip(
-                      label: AppText.tabLenders,
-                      selected: _typeFilter == LedgerTypeFilter.lender,
-                      onPressed: () => setState(
-                          () => _typeFilter = LedgerTypeFilter.lender),
-                    ),
-                    const SizedBox(width: AppTokens.space6),
                     _buildFilterChip(
                       label: 'All statuses',
                       selected: _statusFilter == LedgerStatusFilter.all,
@@ -268,11 +268,11 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
         if (filtered.isEmpty)
           const SliverFillRemaining(
             hasScrollBody: false,
-            child: Center(
-              child: Padding(
-                padding: EdgeInsets.all(AppTokens.space16),
-                child: Text(AppText.emptyLedger),
-              ),
+            child: AppEmptyState(
+              icon: AppIcons.ledger,
+              title: AppText.emptyLedger,
+              subtitle:
+                  'No matching records found. Try another filter or add a new record.',
             ),
           )
         else
@@ -303,75 +303,110 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                         : AppText.emptyValueDash);
                 final fin = calculateRecordFinancials(rec, today);
                 final isActive = rec.status == RecordStatus.active;
+                final highScale =
+                    MediaQuery.textScalerOf(context).scale(14) > 20;
+
+                final dueWidget = Column(
+                  crossAxisAlignment: highScale
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      formatCurrency(fin.totalDue),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: isBorrower
+                            ? theme.colorScheme.primary
+                            : semantic.amber,
+                        fontFeatures: AppTokens.tabularFigures,
+                      ),
+                    ),
+                    const Gap(4),
+                    AppStatusBadge(isActive: isActive),
+                  ],
+                );
 
                 return AppCard(
                   padding: EdgeInsets.zero,
                   borderColor: isSelected ? theme.colorScheme.primary : null,
-                  child: AppListTile(
+                  onTap: () =>
+                      openDetail(context, AppRoute.recordDetail(rec.id)),
+                  child: Padding(
                     key: ValueKey('ledger_row_${rec.id}'),
-                    selected: isSelected,
-                    leading: AppIconBadge(
-                      icon: isBorrower
-                          ? AppIcons.borrowers
-                          : AppIcons.lenders,
-                      backgroundColor: isBorrower
-                          ? theme.colorScheme.primaryContainer
-                          : semantic.amberContainer,
-                      foregroundColor: isBorrower
-                          ? theme.colorScheme.onPrimaryContainer
-                          : semantic.amber,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTokens.space16,
+                      vertical: AppTokens.space12,
                     ),
-                    title: Wrap(
-                      spacing: AppTokens.space6,
-                      runSpacing: AppTokens.space4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(partyName),
-                        Text(
-                          rec.transactionId,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                    subtitle: Column(
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Gap(2),
-                        Wrap(
-                          spacing: AppTokens.space6,
-                          runSpacing: 2,
-                          children: [
-                            Text(partyDisplayId),
-                            const Text('·'),
-                            Text(formatDate(rec.startDate)),
-                          ],
+                        AppIconBadge(
+                          icon: isBorrower
+                              ? AppIcons.borrowers
+                              : AppIcons.lenders,
+                          backgroundColor: isBorrower
+                              ? theme.colorScheme.primaryContainer
+                              : semantic.amberContainer,
+                          foregroundColor: isBorrower
+                              ? theme.colorScheme.onPrimaryContainer
+                              : semantic.amber,
                         ),
-                        const Gap(4),
-                        Wrap(
-                          spacing: AppTokens.space8,
-                          runSpacing: 2,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              'Due: ${formatCurrency(fin.totalDue)}',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: theme.colorScheme.onSurface,
+                        const Gap(AppTokens.space12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                partyName,
+                                maxLines: highScale ? 2 : 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
-                            Text(
-                              '(Principal: ${formatCurrency(rec.principalAmount)})',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ],
+                              const Gap(2),
+                              Wrap(
+                                spacing: AppTokens.space6,
+                                runSpacing: 2,
+                                children: [
+                                  Text(
+                                    '${rec.transactionId} · $partyDisplayId',
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      color:
+                                          theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  Text(
+                                    formatDate(rec.startDate),
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      color:
+                                          theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const Gap(4),
+                              Text(
+                                'Principal: ${formatCurrency(rec.principalAmount)}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontFeatures: AppTokens.tabularFigures,
+                                ),
+                              ),
+                              if (highScale) ...[
+                                const Gap(AppTokens.space8),
+                                dueWidget,
+                              ],
+                            ],
+                          ),
                         ),
+                        if (!highScale) ...[
+                          const Gap(AppTokens.space8),
+                          dueWidget,
+                        ],
                       ],
                     ),
-                    trailing: AppStatusBadge(isActive: isActive),
-                    onTap: () =>
-                        openDetail(context, AppRoute.recordDetail(rec.id)),
                   ),
                 );
               },

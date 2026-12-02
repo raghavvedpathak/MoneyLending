@@ -520,7 +520,13 @@ class RecordDetailScreen extends ConsumerWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const Gap(AppTokens.space8),
+                    const Gap(AppTokens.space12),
+                    _RepaymentProgressStrip(
+                      paidPaise: fin.totalPaid.paise,
+                      lifetimePaise: lifetimeTotal.paise,
+                      isSettled: record.status.isSettled,
+                    ),
+                    const Gap(AppTokens.space12),
                     _SummaryRow(
                       label: labels.amountLabel,
                       value: formatCurrency(record.principalAmount),
@@ -788,9 +794,15 @@ class RecordDetailScreen extends ConsumerWidget {
                   AppCard(
                     padding: EdgeInsets.zero,
                     child: AppListTile(
-                      leading: const Icon(AppIcons.history, size: 18),
+                      leading: const AppIconBadge(
+                        icon: AppIcons.history,
+                        size: 36,
+                      ),
                       title: Text(
-                        '${entry.action.name} · ${formatDate(DateOnly.fromDateTime(DateTime.fromMillisecondsSinceEpoch(entry.changedAt, isUtc: true).toLocal()))}',
+                        '${_friendlyAuditAction(entry.action)} · ${formatDate(DateOnly.fromDateTime(DateTime.fromMillisecondsSinceEpoch(entry.changedAt, isUtc: true).toLocal()))}',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       subtitle: Text(_formatAuditSummary(entry)),
                     ),
@@ -889,24 +901,144 @@ class RecordDetailScreen extends ConsumerWidget {
     );
   }
 
+  String _friendlyAuditAction(AuditAction action) {
+    return switch (action) {
+      AuditAction.record_create => 'Created',
+      AuditAction.record_edit => 'Updated',
+      AuditAction.record_delete => 'Deleted',
+      AuditAction.record_force_delete => 'Force Deleted',
+      AuditAction.payment_add => 'Payment Added',
+      AuditAction.payment_delete => 'Payment Removed',
+      AuditAction.record_settle => 'Settled',
+      AuditAction.record_reopen => 'Reopened',
+      AuditAction.party_create => 'Party Created',
+      AuditAction.party_edit => 'Party Updated',
+      AuditAction.party_delete => 'Party Deleted',
+      AuditAction.restore => 'Restored',
+    };
+  }
+
   String _formatAuditSummary(AuditEntry entry) {
     final parts = <String>[entry.recordDisplayId];
     if (entry.oldValue != null && entry.oldValue!.isNotEmpty) {
-      parts.add('Old: ${_compactJson(entry.oldValue!)}');
+      parts.add('Previous: ${_humanizeAuditValue(entry.oldValue!)}');
     }
     if (entry.newValue != null && entry.newValue!.isNotEmpty) {
-      parts.add('New: ${_compactJson(entry.newValue!)}');
+      parts.add('Updated: ${_humanizeAuditValue(entry.newValue!)}');
     }
-    return parts.join(' · ');
+    return parts.join('\n');
   }
 
-  String _compactJson(String raw) {
+  String _humanizeAuditValue(String raw) {
     try {
       final decoded = jsonDecode(raw);
-      return jsonEncode(decoded);
+      if (decoded is Map<String, dynamic>) {
+        final entries = <String>[];
+        for (final kv in decoded.entries) {
+          final label = _friendlyAuditKey(kv.key);
+          entries.add('$label: ${kv.value}');
+        }
+        return entries.join(', ');
+      }
+      return decoded.toString();
     } catch (_) {
       return raw;
     }
+  }
+
+  String _friendlyAuditKey(String key) {
+    return switch (key) {
+      'principalAmount' => 'Principal (paise)',
+      'interestRate' => 'Rate (bp)',
+      'startDate' => 'Start date',
+      'endDate' => 'End date',
+      'settledDate' => 'Settled date',
+      'amount' => 'Amount (paise)',
+      'notes' => 'Notes',
+      'status' => 'Status',
+      'items' => 'Items',
+      _ => key,
+    };
+  }
+}
+
+class _RepaymentProgressStrip extends StatelessWidget {
+  final int paidPaise;
+  final int lifetimePaise;
+  final bool isSettled;
+
+  const _RepaymentProgressStrip({
+    required this.paidPaise,
+    required this.lifetimePaise,
+    required this.isSettled,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = context.appColors;
+
+    final safeTotal = lifetimePaise > 0 ? lifetimePaise : 1;
+    final clampedPaid = paidPaise.clamp(0, safeTotal);
+    final pct = isSettled ? 100 : ((clampedPaid * 100) ~/ safeTotal).clamp(0, 100);
+    final remainingFlex = (100 - pct).clamp(0, 100);
+    final barColor = isSettled || pct >= 100 ? semantic.green : colors.primary;
+
+    return Container(
+      padding: const EdgeInsets.all(AppTokens.space12),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  isSettled ? 'Settled' : 'Repayment Progress',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              Text(
+                '$pct%',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: barColor,
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
+              ),
+            ],
+          ),
+          const Gap(AppTokens.space6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: SizedBox(
+              height: 8,
+              child: Row(
+                children: [
+                  if (pct > 0)
+                    Expanded(
+                      flex: pct,
+                      child: Container(color: barColor),
+                    ),
+                  if (remainingFlex > 0)
+                    Expanded(
+                      flex: remainingFlex,
+                      child: Container(color: colors.surfaceContainerHighest),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -2545,3 +2545,119 @@ class AppBrandLogo extends StatelessWidget {
     );
   }
 }
+
+/// Friendly Material 3 Expressive empty state with tonal icon, headline, optional subtitle, and CTA.
+class AppEmptyState extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? action;
+  final EdgeInsetsGeometry padding;
+
+  const AppEmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.action,
+    this.padding = const EdgeInsets.all(AppTokens.space24),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: Padding(
+        padding: padding,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer.withValues(alpha: 0.6),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  icon,
+                  size: 30,
+                  color: colors.onPrimaryContainer,
+                ),
+              ),
+              const Gap(AppTokens.space16),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (subtitle != null && subtitle!.isNotEmpty) ...[
+                const Gap(AppTokens.space6),
+                Text(
+                  subtitle!,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (action != null) ...[
+                const Gap(AppTokens.space16),
+                action!,
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact fintech metric cell pairing a muted label with a bold tabular-figure value.
+class AppMetricCell extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final CrossAxisAlignment alignment;
+
+  const AppMetricCell({
+    super.key,
+    required this.label,
+    required this.value,
+    this.valueColor,
+    this.alignment = CrossAxisAlignment.start,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: alignment,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const Gap(2),
+        Text(
+          value,
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: valueColor ?? colors.onSurface,
+            fontFeatures: AppTokens.tabularFigures,
+          ),
+        ),
+      ],
+    );
+  }
+}
