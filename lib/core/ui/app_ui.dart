@@ -167,27 +167,29 @@ abstract final class AppTokens {
     FontFeature.tabularFigures(),
   ];
 
-  // Google Pay / Groww Inspired Expressive Fintech Palette
-  static const Color primaryNavy = Color(0xFF1A56DB); // Deep Vivid Cobalt/Indigo
-  static const Color primaryNavyLight = Color(0xFF3B82F6);
-  static const Color primaryTint = Color(0xFFE8F0FE); // Crisp GPay-style blue tint
-  static const Color accentGold = Color(0xFFB45309);
+  // Charcoal + Warm Gold/Saffron Jewellery & Collateral Ledger Palette
+  static const Color primaryNavy = Color(0xFF1E293B); // Deep Slate Charcoal
+  static const Color primaryNavyLight = Color(0xFF334155);
+  static const Color primaryTint = Color(0xFFE2E8F0); // Crisp Charcoal Slate Tint
+  static const Color brandSaffron = Color(0xFFFF671F); // Brand Icon Saffron
+  static const Color brandSaffronLight = Color(0xFFFFF4EB);
+  static const Color accentGold = Color(0xFFB45309); // Burnished Gold
   static const Color accentGoldLight = Color(0xFFFEF3C7);
-  static const Color surfaceLight = Color(0xFFF3F6FB);
+  static const Color surfaceLight = Color(0xFFF6F3EE);
   static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color surfaceSubtle = Color(0xFFF6F8FC);
-  static const Color surfaceTonal = Color(0xFFEEF2F9);
-  static const Color borderSubtle = Color(0xFFE3E8F2);
-  static const Color borderStrong = Color(0xFFCBD5E1);
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textMuted = Color(0xFF5F6C80);
+  static const Color surfaceSubtle = Color(0xFFFAF8F5); // Warm Ivory Canvas
+  static const Color surfaceTonal = Color(0xFFF2ECE4); // Warm Stone Tonal
+  static const Color borderSubtle = Color(0xFFE7E0D6);
+  static const Color borderStrong = Color(0xFFD6CEC2);
+  static const Color textPrimary = Color(0xFF14171D);
+  static const Color textMuted = Color(0xFF5D6575);
 
-  // Dark Surface Palette (Material 3 Expressive Dark)
-  static const Color surfaceDark = Color(0xFF0D111A);
-  static const Color cardDark = Color(0xFF161D2B);
-  static const Color cardDarkElevated = Color(0xFF1E2738);
-  static const Color borderDark = Color(0xFF283347);
-  static const Color textMutedDark = Color(0xFF94A3B8);
+  // Dark Surface Palette (Rich Charcoal & Warm Metal)
+  static const Color surfaceDark = Color(0xFF111317);
+  static const Color cardDark = Color(0xFF1A1D23);
+  static const Color cardDarkElevated = Color(0xFF22262E);
+  static const Color borderDark = Color(0xFF2E3440);
+  static const Color textMutedDark = Color(0xFF9CA3AF);
 
   // Semantic Colors
   static const Color semanticGreen = Color(0xFF059669);
@@ -398,11 +400,11 @@ abstract final class AppTheme {
     primary: AppTokens.primaryNavy,
     onPrimary: Colors.white,
     primaryContainer: AppTokens.primaryTint,
-    onPrimaryContainer: Color(0xFF1E3A8A),
-    secondary: Color(0xFF0D9488),
+    onPrimaryContainer: Color(0xFF0F172A),
+    secondary: Color(0xFFC2590A),
     onSecondary: Colors.white,
-    secondaryContainer: Color(0xFFCCFBF1),
-    onSecondaryContainer: Color(0xFF134E4A),
+    secondaryContainer: AppTokens.brandSaffronLight,
+    onSecondaryContainer: Color(0xFF7C2D12),
     tertiary: AppTokens.accentGold,
     onTertiary: Colors.white,
     tertiaryContainer: AppTokens.accentGoldLight,
@@ -416,28 +418,28 @@ abstract final class AppTheme {
     onSurfaceVariant: AppTokens.textMuted,
     outline: AppTokens.borderStrong,
     outlineVariant: AppTokens.borderSubtle,
-    shadow: Color(0x140F172A),
-    scrim: Color(0x730F172A),
+    shadow: Color(0x1414171D),
+    scrim: Color(0x7314171D),
     surfaceContainerLowest: AppTokens.surfaceWhite,
-    surfaceContainerLow: Color(0xFFF9FAFD),
+    surfaceContainerLow: Color(0xFFFDFBF8),
     surfaceContainer: AppTokens.surfaceTonal,
-    surfaceContainerHigh: Color(0xFFE7ECF6),
-    surfaceContainerHighest: Color(0xFFDDE4F0),
+    surfaceContainerHigh: Color(0xFFEDE7DE),
+    surfaceContainerHighest: Color(0xFFE5DDD2),
     inverseSurface: AppTokens.textPrimary,
     onInverseSurface: Colors.white,
-    inversePrimary: Color(0xFF93C5FD),
+    inversePrimary: Color(0xFFCBD5E1),
   );
 
   static const ColorScheme _darkColorScheme = ColorScheme(
     brightness: Brightness.dark,
-    primary: Color(0xFF60A5FA),
-    onPrimary: Color(0xFF0A1931),
-    primaryContainer: Color(0xFF1E3A5F),
-    onPrimaryContainer: Color(0xFFDBEAFE),
-    secondary: Color(0xFF2DD4BF),
-    onSecondary: Color(0xFF042F2E),
-    secondaryContainer: Color(0xFF115E59),
-    onSecondaryContainer: Color(0xFFCCFBF1),
+    primary: Color(0xFFE2E8F0),
+    onPrimary: Color(0xFF0F172A),
+    primaryContainer: Color(0xFF273244),
+    onPrimaryContainer: Color(0xFFF1F5F9),
+    secondary: Color(0xFFFF8A50),
+    onSecondary: Color(0xFF331100),
+    secondaryContainer: Color(0xFF431A05),
+    onSecondaryContainer: Color(0xFFFFE4D1),
     tertiary: Color(0xFFFBBF24),
     onTertiary: Color(0xFF451A03),
     tertiaryContainer: Color(0xFF451A03),
@@ -447,18 +449,18 @@ abstract final class AppTheme {
     errorContainer: Color(0xFF450A0A),
     onErrorContainer: Color(0xFFFEE2E2),
     surface: AppTokens.surfaceDark,
-    onSurface: Color(0xFFF1F5F9),
+    onSurface: Color(0xFFF5F3EF),
     onSurfaceVariant: AppTokens.textMutedDark,
-    outline: Color(0xFF3E4C63),
+    outline: Color(0xFF3D4452),
     outlineVariant: AppTokens.borderDark,
     shadow: Color(0x66000000),
     scrim: Color(0x99000000),
-    surfaceContainerLowest: Color(0xFF090C14),
+    surfaceContainerLowest: Color(0xFF0C0E12),
     surfaceContainerLow: AppTokens.cardDark,
     surfaceContainer: AppTokens.cardDarkElevated,
-    surfaceContainerHigh: Color(0xFF232E42),
-    surfaceContainerHighest: Color(0xFF2D3A52),
-    inverseSurface: Color(0xFFF1F5F9),
+    surfaceContainerHigh: Color(0xFF282D37),
+    surfaceContainerHighest: Color(0xFF323844),
+    inverseSurface: Color(0xFFF5F3EF),
     onInverseSurface: AppTokens.textPrimary,
     inversePrimary: AppTokens.primaryNavy,
   );
