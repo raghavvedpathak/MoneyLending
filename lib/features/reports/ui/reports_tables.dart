@@ -729,7 +729,7 @@ class _OverdueReasonBadge extends StatelessWidget {
 }
 
 // ============================================================================
-// SUB-TAB 4: BORROWERS (5 §3.5 fields + "Export all Borrowers (PDF)")
+// SUB-TAB 4: BORROWERS (summary card + clear left-priority table)
 // ============================================================================
 
 class ReportsBorrowersTab extends StatelessWidget {
@@ -746,15 +746,32 @@ class ReportsBorrowersTab extends StatelessWidget {
 
   static const _columns = <_TableColumn>[
     _TableColumn(title: 'Borrower', flex: 3),
-    _TableColumn(title: 'Active records', flex: 2, align: TextAlign.end),
+    _TableColumn(title: 'To collect', flex: 2, align: TextAlign.end),
+    _TableColumn(title: 'Active', flex: 1, align: TextAlign.end),
     _TableColumn(title: 'Principal lent', flex: 2, align: TextAlign.end),
     _TableColumn(title: 'Interest accrued', flex: 2, align: TextAlign.end),
-    _TableColumn(title: 'Total due', flex: 2, align: TextAlign.end),
+    _TableColumn(title: 'Paid', flex: 2, align: TextAlign.end),
   ];
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = context.appColors;
+
+    int totalRecords = 0;
+    int totalPrincipalPaise = 0;
+    int totalInterestPaise = 0;
+    int totalPaidPaise = 0;
+    int totalDuePaise = 0;
+    for (final r in reports) {
+      totalRecords += r.activeRecordCount;
+      totalPrincipalPaise = safeAdd(totalPrincipalPaise, r.totalPrincipalLent.paise);
+      totalInterestPaise = safeAdd(totalInterestPaise, r.totalInterestAccrued.paise);
+      totalPaidPaise = safeAdd(totalPaidPaise, r.totalPaid.paise);
+      totalDuePaise = safeAdd(totalDuePaise, r.totalDue.paise);
+    }
+
     return _wrapSubTabScroll(
       context,
       controller: scrollController,
@@ -787,6 +804,63 @@ class ReportsBorrowersTab extends StatelessWidget {
               ],
             ),
             const Gap(AppTokens.space12),
+            AppGlassCard(
+              key: const Key('reports_borrowers_summary_card'),
+              padding: const EdgeInsets.all(AppTokens.space16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: AppFlowPill(
+                      label: 'MONEY LENT · TO COLLECT',
+                      icon: AppIcons.trendingUp,
+                      backgroundColor: colors.primaryContainer,
+                      foregroundColor: colors.onPrimaryContainer,
+                    ),
+                  ),
+                  const Gap(AppTokens.space12),
+                  Text(
+                    'Total due from borrowers',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const Gap(2),
+                  Text(
+                    formatCurrency(Money(totalDuePaise)),
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colors.primary,
+                      fontFeatures: AppTokens.tabularFigures,
+                    ),
+                  ),
+                  const Gap(AppTokens.space12),
+                  AppKpiGrid(
+                    items: [
+                      AppKpiTileData(
+                        label: 'Borrowers · Active',
+                        value: '${reports.length} · $totalRecords rec',
+                      ),
+                      AppKpiTileData(
+                        label: 'Principal lent',
+                        value: formatCurrency(Money(totalPrincipalPaise)),
+                      ),
+                      AppKpiTileData(
+                        label: 'Interest accrued',
+                        value: formatCurrency(Money(totalInterestPaise)),
+                        valueColor: semantic.green,
+                      ),
+                      AppKpiTileData(
+                        label: 'Paid so far',
+                        value: formatCurrency(Money(totalPaidPaise)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Gap(AppTokens.space12),
           ],
           if (reports.isEmpty)
             const AppCard(
@@ -799,7 +873,7 @@ class ReportsBorrowersTab extends StatelessWidget {
           else
             _HorizontalReportTableCard(
               tableKey: const Key('reports_borrowers_table'),
-              minTableWidth: 760,
+              minTableWidth: 740,
               columns: _columns,
               rows: [
                 for (final r in reports)
@@ -810,28 +884,64 @@ class ReportsBorrowersTab extends StatelessWidget {
                     ),
                     columns: _columns,
                     cells: [
-                      Text(
-                        r.name.isNotEmpty
-                            ? '${r.name} (${r.displayId})'
-                            : r.displayId,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        '${r.activeRecordCount}',
-                        textAlign: TextAlign.end,
-                      ),
-                      Text(
-                        formatCurrency(r.totalPrincipalLent),
-                        textAlign: TextAlign.end,
-                      ),
-                      Text(
-                        formatCurrency(r.totalInterestAccrued),
-                        textAlign: TextAlign.end,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            r.name.isNotEmpty
+                                ? '${r.name} (${r.displayId})'
+                                : r.displayId,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          if (r.isOverdue) ...[
+                            const Gap(2),
+                            AppBadge(
+                              backgroundColor: semantic.redContainer,
+                              foregroundColor: semantic.red,
+                              child: const Text('Overdue'),
+                            ),
+                          ],
+                        ],
                       ),
                       Text(
                         formatCurrency(r.totalDue),
                         textAlign: TextAlign.end,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: colors.primary,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                      Text(
+                        '${r.activeRecordCount}',
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                      Text(
+                        formatCurrency(r.totalPrincipalLent),
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                      Text(
+                        formatCurrency(r.totalInterestAccrued),
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          color: semantic.green,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                      Text(
+                        formatCurrency(r.totalPaid),
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
                       ),
                     ],
                   ),
@@ -844,7 +954,7 @@ class ReportsBorrowersTab extends StatelessWidget {
 }
 
 // ============================================================================
-// SUB-TAB 5: LENDERS (5 §3.5 fields + Lender Type [R66-13] + Export all)
+// SUB-TAB 5: LENDERS (summary card + clear left-priority table, R66-13)
 // ============================================================================
 
 class ReportsLendersTab extends StatelessWidget {
@@ -861,16 +971,35 @@ class ReportsLendersTab extends StatelessWidget {
 
   static const _columns = <_TableColumn>[
     _TableColumn(title: 'Lender', flex: 3),
-    _TableColumn(title: 'Type', flex: 2),
-    _TableColumn(title: 'Active records', flex: 2, align: TextAlign.end),
+    _TableColumn(title: 'To pay', flex: 2, align: TextAlign.end),
+    _TableColumn(title: 'Active', flex: 1, align: TextAlign.end),
     _TableColumn(title: 'Principal borrowed', flex: 2, align: TextAlign.end),
     _TableColumn(title: 'Interest payable', flex: 2, align: TextAlign.end),
-    _TableColumn(title: 'Total due to lender', flex: 2, align: TextAlign.end),
+    _TableColumn(title: 'Paid', flex: 2, align: TextAlign.end),
   ];
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = context.appColors;
+
+    int totalRecords = 0;
+    int totalPrincipalPaise = 0;
+    int totalInterestPaise = 0;
+    int totalPaidPaise = 0;
+    int totalDuePaise = 0;
+    for (final row in rows) {
+      final r = row.report;
+      totalRecords += r.activeRecordCount;
+      totalPrincipalPaise =
+          safeAdd(totalPrincipalPaise, r.totalPrincipalBorrowed.paise);
+      totalInterestPaise =
+          safeAdd(totalInterestPaise, r.totalInterestPayable.paise);
+      totalPaidPaise = safeAdd(totalPaidPaise, r.totalPaid.paise);
+      totalDuePaise = safeAdd(totalDuePaise, r.totalDueToLender.paise);
+    }
+
     return _wrapSubTabScroll(
       context,
       controller: scrollController,
@@ -903,6 +1032,64 @@ class ReportsLendersTab extends StatelessWidget {
               ],
             ),
             const Gap(AppTokens.space12),
+            AppGlassCard(
+              key: const Key('reports_lenders_summary_card'),
+              padding: const EdgeInsets.all(AppTokens.space16),
+              borderColor: semantic.amber.withValues(alpha: 0.30),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: AppFlowPill(
+                      label: 'MONEY BORROWED · TO PAY',
+                      icon: AppIcons.trendingDown,
+                      backgroundColor: semantic.amberContainer,
+                      foregroundColor: semantic.amber,
+                    ),
+                  ),
+                  const Gap(AppTokens.space12),
+                  Text(
+                    'Total due to lenders',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const Gap(2),
+                  Text(
+                    formatCurrency(Money(totalDuePaise)),
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: semantic.amber,
+                      fontFeatures: AppTokens.tabularFigures,
+                    ),
+                  ),
+                  const Gap(AppTokens.space12),
+                  AppKpiGrid(
+                    items: [
+                      AppKpiTileData(
+                        label: 'Lenders · Active',
+                        value: '${rows.length} · $totalRecords rec',
+                      ),
+                      AppKpiTileData(
+                        label: 'Principal borrowed',
+                        value: formatCurrency(Money(totalPrincipalPaise)),
+                      ),
+                      AppKpiTileData(
+                        label: 'Interest payable',
+                        value: formatCurrency(Money(totalInterestPaise)),
+                        valueColor: semantic.amber,
+                      ),
+                      AppKpiTileData(
+                        label: 'Paid so far',
+                        value: formatCurrency(Money(totalPaidPaise)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Gap(AppTokens.space12),
           ],
           if (rows.isEmpty)
             const AppCard(
@@ -915,7 +1102,7 @@ class ReportsLendersTab extends StatelessWidget {
           else
             _HorizontalReportTableCard(
               tableKey: const Key('reports_lenders_table'),
-              minTableWidth: 920,
+              minTableWidth: 780,
               columns: _columns,
               rows: [
                 for (final row in rows)
@@ -926,33 +1113,77 @@ class ReportsLendersTab extends StatelessWidget {
                     ),
                     columns: _columns,
                     cells: [
-                      Text(
-                        row.report.name.isNotEmpty
-                            ? '${row.report.name} (${row.report.displayId})'
-                            : row.report.displayId,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        row.lenderType == LenderType.institution
-                            ? AppText.lenderTypeInstitution
-                            : AppText.lenderTypeIndividual,
-                      ),
-                      Text(
-                        '${row.report.activeRecordCount}',
-                        textAlign: TextAlign.end,
-                      ),
-                      Text(
-                        formatCurrency(row.report.totalPrincipalBorrowed),
-                        textAlign: TextAlign.end,
-                      ),
-                      Text(
-                        formatCurrency(row.report.totalInterestPayable),
-                        textAlign: TextAlign.end,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            row.report.name.isNotEmpty
+                                ? '${row.report.name} (${row.report.displayId})'
+                                : row.report.displayId,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          const Gap(2),
+                          Wrap(
+                            spacing: AppTokens.space6,
+                            runSpacing: 2,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              AppBadge.secondary(
+                                child: Text(
+                                  row.lenderType == LenderType.institution
+                                      ? AppText.lenderTypeInstitution
+                                      : AppText.lenderTypeIndividual,
+                                ),
+                              ),
+                              if (row.report.isOverdue)
+                                AppBadge(
+                                  backgroundColor: semantic.redContainer,
+                                  foregroundColor: semantic.red,
+                                  child: const Text('Overdue'),
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
                       Text(
                         formatCurrency(row.report.totalDueToLender),
                         textAlign: TextAlign.end,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: semantic.amber,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                      Text(
+                        '${row.report.activeRecordCount}',
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                      Text(
+                        formatCurrency(row.report.totalPrincipalBorrowed),
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                      Text(
+                        formatCurrency(row.report.totalInterestPayable),
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          color: semantic.amber,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                      Text(
+                        formatCurrency(row.report.totalPaid),
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
                       ),
                     ],
                   ),

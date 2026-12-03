@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/date_only.dart';
 import '../../../core/domain/enums.dart';
+import '../../../core/domain/financials.dart';
 import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/record_type.dart';
@@ -38,13 +40,35 @@ class LedgerScreen extends ConsumerStatefulWidget {
 class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   LedgerTypeFilter _typeFilter = LedgerTypeFilter.all;
   LedgerStatusFilter _statusFilter = LedgerStatusFilter.all;
+  bool _newestFirst = true;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
+
+  List<LedgerRecord>? _cachedSourceRecords;
+  DateOnly? _cachedToday;
+  Map<String, Financials> _cachedFinancials = const {};
 
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  Financials _financialsFor(
+    LedgerRecord rec,
+    List<LedgerRecord> sourceRecords,
+    DateOnly today,
+  ) {
+    if (!identical(_cachedSourceRecords, sourceRecords) ||
+        _cachedToday != today) {
+      _cachedSourceRecords = sourceRecords;
+      _cachedToday = today;
+      _cachedFinancials = <String, Financials>{};
+    }
+    return _cachedFinancials.putIfAbsent(
+      rec.id,
+      () => calculateRecordFinancials(rec, today),
+    );
   }
 
   @override
@@ -193,12 +217,17 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
       filtered.add(rec);
     }
 
-    // Sorted by startDate descending, tie-break on numeric sequence descending (newest first)
+    // Sorted by startDate (newest first by default), tie-break on numeric sequence
     filtered.sort((a, b) {
-      final dateCmp = b.startDate.compareTo(a.startDate);
+      final dateCmp = _newestFirst
+          ? b.startDate.compareTo(a.startDate)
+          : a.startDate.compareTo(b.startDate);
       if (dateCmp != 0) return dateCmp;
-      return parseNumericSequenceFromId(b.transactionId)
-          .compareTo(parseNumericSequenceFromId(a.transactionId));
+      return _newestFirst
+          ? parseNumericSequenceFromId(b.transactionId)
+              .compareTo(parseNumericSequenceFromId(a.transactionId))
+          : parseNumericSequenceFromId(a.transactionId)
+              .compareTo(parseNumericSequenceFromId(b.transactionId));
     });
 
     return CustomScrollView(
@@ -207,40 +236,66 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
               AppTokens.space12,
-              AppTokens.space8,
+              AppTokens.space6,
               AppTokens.space12,
               AppTokens.space4,
             ),
             child: AppGlassCard(
-              padding: const EdgeInsets.all(AppTokens.space8),
+              padding: const EdgeInsets.all(AppTokens.space6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  AppInput(
-                    key: const Key('ledger_search_field'),
-                    controller: _searchController,
-                    placeholder: const Text('Search party, ID, or TRAN ID'),
-                    leading: const Icon(
-                      AppIcons.search,
-                      size: AppTokens.iconSizeSmall,
-                    ),
-                    trailing: _searchQuery.isNotEmpty
-                        ? ExcludeFocus(
-                            child: AppIconButton.ghost(
-                              width: 28,
-                              height: 28,
-                              padding: EdgeInsets.zero,
-                              icon: const Icon(AppIcons.close, size: 16),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            ),
-                          )
-                        : null,
-                    onChanged: (value) => setState(() => _searchQuery = value),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppInput(
+                          key: const Key('ledger_search_field'),
+                          controller: _searchController,
+                          placeholder:
+                              const Text('Search party, ID, or TRAN ID'),
+                          leading: const Icon(
+                            AppIcons.search,
+                            size: AppTokens.iconSizeSmall,
+                          ),
+                          trailing: _searchQuery.isNotEmpty
+                              ? ExcludeFocus(
+                                  child: AppIconButton.ghost(
+                                    width: 28,
+                                    height: 28,
+                                    padding: EdgeInsets.zero,
+                                    icon: const Icon(AppIcons.close, size: 16),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
+                                  ),
+                                )
+                              : null,
+                          onChanged: (value) =>
+                              setState(() => _searchQuery = value),
+                        ),
+                      ),
+                      const Gap(AppTokens.space6),
+                      FilterChip(
+                        key: const Key('ledger_sort_toggle_chip'),
+                        label: Text(_newestFirst ? 'Newest' : 'Oldest'),
+                        selected: false,
+                        onSelected: (_) =>
+                            setState(() => _newestFirst = !_newestFirst),
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize:
+                            MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        labelPadding:
+                            const EdgeInsets.symmetric(horizontal: 4),
+                      ),
+                    ],
                   ),
-                  const Gap(AppTokens.space6),
+                  const Gap(AppTokens.space4),
                   AppTabs<LedgerTypeFilter>(
                     value: _typeFilter,
                     onChanged: (next) => setState(() => _typeFilter = next),
@@ -259,7 +314,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                       ),
                     ],
                   ),
-                  const Gap(AppTokens.space6),
+                  const Gap(AppTokens.space4),
                   Wrap(
                     spacing: AppTokens.space6,
                     runSpacing: AppTokens.space4,
@@ -310,7 +365,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
             ),
             sliver: SliverList.separated(
               itemCount: filtered.length,
-              separatorBuilder: (_, _) => const Gap(AppTokens.space8),
+              separatorBuilder: (_, _) => const Gap(AppTokens.space6),
               itemBuilder: (context, index) {
                 final rec = filtered[index];
                 final isSelected = rec.id == widget.selectedRecordId;
@@ -333,42 +388,67 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                 final linkedBorrower = linkedBorrowerRec?.borrowerId != null
                     ? borrowers[linkedBorrowerRec!.borrowerId!]
                     : null;
-                final fin = calculateRecordFinancials(rec, today);
+                final fin = _financialsFor(rec, records, today);
                 final isActive = rec.status == RecordStatus.active;
                 final highScale =
                     MediaQuery.textScalerOf(context).scale(14) > 20;
+                final String endSpanText;
+                if (!isActive) {
+                  endSpanText = rec.settledDate != null &&
+                          rec.settledDate != rec.startDate
+                      ? '→ ${formatDate(rec.settledDate!)}'
+                      : '→ Settled';
+                } else if (rec.endDate != null) {
+                  endSpanText = '→ Ends ${formatDate(rec.endDate!)}';
+                } else {
+                  endSpanText = '→ Ongoing';
+                }
 
-                final dueWidget = Column(
-                  crossAxisAlignment: highScale
-                      ? CrossAxisAlignment.start
-                      : CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      formatCurrency(fin.totalDue),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: isBorrower
-                            ? theme.colorScheme.primary
-                            : semantic.amber,
-                        fontFeatures: AppTokens.tabularFigures,
+                final dueWidget = ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: highScale ? double.infinity : 116,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: highScale
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        formatCurrency(fin.totalDue),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: isBorrower
+                              ? theme.colorScheme.primary
+                              : semantic.amber,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
                       ),
-                    ),
-                    const Gap(4),
-                    AppStatusBadge(isActive: isActive),
-                  ],
+                      const Gap(4),
+                      AppStatusBadge(isActive: isActive),
+                      const Gap(2),
+                      Text(
+                        endSpanText,
+                        textAlign: highScale ? TextAlign.start : TextAlign.end,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 );
 
-                return AppCard(
-                  padding: EdgeInsets.zero,
-                  borderColor: isSelected ? theme.colorScheme.primary : null,
-                  onTap: () =>
-                      openDetail(context, AppRoute.recordDetail(rec.id)),
+                return RepaintBoundary(
+                  child: AppCard(
+                    padding: EdgeInsets.zero,
+                    borderColor: isSelected ? theme.colorScheme.primary : null,
+                    onTap: () =>
+                        openDetail(context, AppRoute.recordDetail(rec.id)),
                   child: Padding(
                     key: ValueKey('ledger_row_${rec.id}'),
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppTokens.space12,
-                      vertical: AppTokens.space8,
+                      vertical: AppTokens.space6,
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -486,6 +566,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                       ],
                     ),
                   ),
+                ),
                 );
               },
             ),

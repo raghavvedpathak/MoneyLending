@@ -117,19 +117,19 @@ abstract final class AppTokens {
   static const double elevation1 = 1.0;
   static const double elevation2 = 3.0;
 
-  // Soft Ambient Card Shadows
+  // Soft Ambient Card Shadows (lightweight for 60fps scrolling)
   static const List<BoxShadow> cardShadows = [
     BoxShadow(
-      color: Color(0x0A0F172A),
-      blurRadius: 16,
-      offset: Offset(0, 4),
+      color: Color(0x080F172A),
+      blurRadius: 6,
+      offset: Offset(0, 2),
     ),
   ];
   static const List<BoxShadow> cardShadowsDark = [
     BoxShadow(
-      color: Color(0x33000000),
-      blurRadius: 16,
-      offset: Offset(0, 6),
+      color: Color(0x26000000),
+      blurRadius: 6,
+      offset: Offset(0, 2),
     ),
   ];
   static const List<BoxShadow> navDockShadows = [
@@ -566,9 +566,7 @@ abstract final class AppTheme {
       pageTransitionsTheme: PageTransitionsTheme(
         builders: {
           for (final platform in TargetPlatform.values)
-            platform: FadeForwardsPageTransitionsBuilder(
-              backgroundColor: colorScheme.surface,
-            ),
+            platform: const AppSlideFadePageTransitionsBuilder(),
         },
       ),
       extensions: [semantic],
@@ -810,7 +808,7 @@ class AppCard extends StatelessWidget {
     this.backgroundColor,
     this.borderColor,
     this.borderRadius,
-    this.clipBehavior = Clip.antiAlias,
+    this.clipBehavior = Clip.none,
     this.tonal = false,
     this.onTap,
   });
@@ -2013,6 +2011,10 @@ Future<T?> showAdaptiveModal<T>({
       isDismissible: isDismissible,
       enableDrag: enableDrag,
       showDragHandle: true,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 240),
+        reverseDuration: Duration(milliseconds: 180),
+      ),
       backgroundColor: backgroundColor,
       barrierColor: const Color(0x730F172A),
       shape: const RoundedRectangleBorder(
@@ -3101,4 +3103,51 @@ class AppKpiGrid extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Pure-GPU horizontal slide + fade route transition (zero offscreen snapshotting).
+class AppSlideFadePageTransitionsBuilder extends PageTransitionsBuilder {
+  const AppSlideFadePageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return buildSmoothRouteTransition(
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
+  }
+}
+
+final Animatable<Offset> _smoothSlideTween = Tween<Offset>(
+  begin: const Offset(0.06, 0.0),
+  end: Offset.zero,
+).chain(CurveTween(curve: Curves.easeOutCubic));
+
+final Animatable<double> _smoothFadeTween = Tween<double>(
+  begin: 0.0,
+  end: 1.0,
+).chain(CurveTween(curve: Curves.easeOut));
+
+/// Shared GPU slide + fade transition builder for routes and pages.
+Widget buildSmoothRouteTransition(
+  BuildContext context,
+  Animation<double> animation,
+  Animation<double> secondaryAnimation,
+  Widget child,
+) {
+  return SlideTransition(
+    position: animation.drive(_smoothSlideTween),
+    child: FadeTransition(
+      opacity: animation.drive(_smoothFadeTween),
+      child: child,
+    ),
+  );
 }

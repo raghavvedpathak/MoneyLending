@@ -39,6 +39,7 @@ class BorrowerDetailScreen extends ConsumerStatefulWidget {
 
 class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
   bool _isExportingPdf = false;
+  bool _newestFirst = true;
 
   Future<void> _exportStatementPdf(
     BuildContext context,
@@ -197,10 +198,15 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
       (recordsAsync.asData?.value ?? const <LedgerRecord>[])
           .where((r) => r.type == RecordType.borrower),
     )..sort((a, b) {
-        final cmp = b.startDate.compareTo(a.startDate);
+        final cmp = _newestFirst
+            ? b.startDate.compareTo(a.startDate)
+            : a.startDate.compareTo(b.startDate);
         if (cmp != 0) return cmp;
-        return parseNumericSequenceFromId(b.transactionId)
-            .compareTo(parseNumericSequenceFromId(a.transactionId));
+        return _newestFirst
+            ? parseNumericSequenceFromId(b.transactionId)
+                .compareTo(parseNumericSequenceFromId(a.transactionId))
+            : parseNumericSequenceFromId(a.transactionId)
+                .compareTo(parseNumericSequenceFromId(b.transactionId));
       });
 
     Widget buildBody() {
@@ -254,8 +260,12 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                   if (hasFullPhoto)
                     ClipOval(
                       key: ValueKey('borrower_detail_photo_${borrower.id}'),
-                      child: Image.file(
-                        fullFile,
+                      child: Image(
+                        image: ResizeImage(
+                          FileImage(fullFile),
+                          width: 256,
+                          height: 256,
+                        ),
                         width: 80,
                         height: 80,
                         fit: BoxFit.cover,
@@ -383,9 +393,36 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
               ),
               const Gap(AppTokens.space16),
 
-              Text(
-                'Records (${records.length})',
-                style: theme.textTheme.titleMedium,
+              Wrap(
+                spacing: AppTokens.space8,
+                runSpacing: AppTokens.space4,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Records (${records.length})',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  if (records.length > 1)
+                    FilterChip(
+                      key: const Key('borrower_detail_sort_chip'),
+                      avatar: const Icon(AppIcons.history, size: 14),
+                      label: Text(
+                        _newestFirst ? 'Newest → Oldest' : 'Oldest → Newest',
+                      ),
+                      selected: false,
+                      onSelected: (_) =>
+                          setState(() => _newestFirst = !_newestFirst),
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                ],
               ),
               const Gap(AppTokens.space8),
               if (records.isEmpty)
@@ -402,6 +439,16 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                         2,
                       );
                       final isActive = rec.status == RecordStatus.active;
+                      final String dateSpanSuffix;
+                      if (!isActive) {
+                        dateSpanSuffix = rec.settledDate != null
+                            ? ' → Settled ${formatDate(rec.settledDate!)}'
+                            : ' → Settled';
+                      } else if (rec.endDate != null) {
+                        dateSpanSuffix = ' → Ends ${formatDate(rec.endDate!)}';
+                      } else {
+                        dateSpanSuffix = ' → Ongoing';
+                      }
                       final linkedLenders =
                           linkedLendersByBorrowerRecordId[rec.id] ??
                               const <LedgerRecord>[];
@@ -412,44 +459,45 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                                   AppText.emptyValueDash;
                               return '$lName · ${lr.transactionId}';
                             }).join(', ');
-                      return AppCard(
-                        padding: EdgeInsets.zero,
-                        child: AppListTile(
-                          key: ValueKey('borrower_record_row_${rec.id}'),
-                          title: Wrap(
-                            spacing: AppTokens.space8,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                '${borrower.name} · ${rec.transactionId}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              AppStatusBadge(isActive: isActive),
-                            ],
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (linkedLenderSummary != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 2),
-                                  child: Text(
-                                    'Linked lender: $linkedLenderSummary',
-                                    key: ValueKey(
-                                      'borrower_record_linked_lender_${rec.id}',
-                                    ),
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: semantic.amber,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                      return RepaintBoundary(
+                        child: AppCard(
+                          padding: EdgeInsets.zero,
+                          child: AppListTile(
+                            key: ValueKey('borrower_record_row_${rec.id}'),
+                            title: Wrap(
+                              spacing: AppTokens.space8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '${borrower.name} · ${rec.transactionId}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                              Text(
-                                '${formatDate(rec.startDate)} · Principal ${formatCurrency(rec.principalAmount)}',
-                              ),
+                                AppStatusBadge(isActive: isActive),
+                              ],
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (linkedLenderSummary != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 2),
+                                    child: Text(
+                                      'Linked lender: $linkedLenderSummary',
+                                      key: ValueKey(
+                                        'borrower_record_linked_lender_${rec.id}',
+                                      ),
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: semantic.amber,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                Text(
+                                  '${formatDate(rec.startDate)}$dateSpanSuffix · Principal ${formatCurrency(rec.principalAmount)}',
+                                ),
                               Text(
                                 AppText.formatRecordInterestSummary(
                                   interestRateBp: rec.interestRate,
@@ -476,6 +524,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                           onTap: () =>
                               openPush(context, AppRoute.recordDetail(rec.id)),
                         ),
+                      ),
                       );
                     },
                   ),

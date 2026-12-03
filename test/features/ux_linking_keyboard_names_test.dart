@@ -115,16 +115,16 @@ void main() {
   }
 
   test(
-    'AppTheme uses smooth FadeForwardsPageTransitionsBuilder on Android and Windows',
+    'AppTheme uses smooth GPU AppSlideFadePageTransitionsBuilder on Android and Windows',
     () {
       final builders = AppTheme.lightTheme.pageTransitionsTheme.builders;
       expect(
         builders[TargetPlatform.android],
-        isA<FadeForwardsPageTransitionsBuilder>(),
+        isA<AppSlideFadePageTransitionsBuilder>(),
       );
       expect(
         builders[TargetPlatform.windows],
-        isA<FadeForwardsPageTransitionsBuilder>(),
+        isA<AppSlideFadePageTransitionsBuilder>(),
       );
     },
   );
@@ -391,6 +391,174 @@ void main() {
           find.byKey(const Key('record_detail_linked_borrower_btn')),
           findsOneWidget,
         );
+      } finally {
+        await cleanupApp(tester, container, router);
+      }
+    },
+  );
+
+  testWidgets(
+    'Ledger & Parties show date spans and toggle Newest <-> Oldest cleanly',
+    (tester) async {
+      final (container, router) = await pumpApp(tester);
+      try {
+        final bRepo = container.read(borrowerRepositoryProvider);
+        final rRepo = container.read(recordRepositoryProvider);
+
+        final oldBorrower =
+            await bRepo.insertBorrowerWithSequence(name: 'Early Party');
+        final newBorrower =
+            await bRepo.insertBorrowerWithSequence(name: 'Recent Party');
+
+        final rOld = await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: oldBorrower.id,
+            startDate: const DateOnly(2026, 7, 1),
+            principalAmount: const Money(500000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+        final rNew = await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: newBorrower.id,
+            startDate: const DateOnly(2026, 8, 1),
+            principalAmount: const Money(700000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+        final rNewer = await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: newBorrower.id,
+            startDate: const DateOnly(2026, 9, 10),
+            principalAmount: const Money(900000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+
+        await _pumpUntilSettled(tester);
+
+        // Ledger shows date span ('→ Ongoing') and sorts newest first by default
+        expect(find.text('→ Ongoing'), findsWidgets);
+        final newLedgerDy =
+            tester.getTopLeft(find.byKey(ValueKey('ledger_row_${rNewer.id}'))).dy;
+        final oldLedgerDy =
+            tester.getTopLeft(find.byKey(ValueKey('ledger_row_${rOld.id}'))).dy;
+        expect(newLedgerDy, lessThan(oldLedgerDy));
+
+        // Toggle Ledger sort -> Oldest puts older record first
+        await tester.tap(find.byKey(const Key('ledger_sort_toggle_chip')));
+        await _pumpUntilSettled(tester);
+        expect(find.text('Oldest'), findsOneWidget);
+        final oldAfterDy =
+            tester.getTopLeft(find.byKey(ValueKey('ledger_row_${rOld.id}'))).dy;
+        final newAfterDy =
+            tester.getTopLeft(find.byKey(ValueKey('ledger_row_${rNewer.id}'))).dy;
+        expect(oldAfterDy, lessThan(newAfterDy));
+
+        // Parties screen sorts newest-activity party first & shows newest-to-first date span
+        router.go('/borrowers');
+        await _pumpUntilSettled(tester);
+
+        expect(
+          find.byKey(ValueKey('borrower_row_dates_${newBorrower.id}')),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Newest: 10 September 2026 · First: 1 August 2026'),
+          findsOneWidget,
+        );
+        final recentPartyDy =
+            tester.getTopLeft(find.byKey(ValueKey('borrower_row_${newBorrower.id}'))).dy;
+        final earlyPartyDy =
+            tester.getTopLeft(find.byKey(ValueKey('borrower_row_${oldBorrower.id}'))).dy;
+        expect(recentPartyDy, lessThan(earlyPartyDy));
+
+        // Flip Parties sort -> Oldest → Newest
+        await tester.tap(find.byKey(const Key('borrowers_sort_toggle_chip')));
+        await _pumpUntilSettled(tester);
+        final earlyAfterDy =
+            tester.getTopLeft(find.byKey(ValueKey('borrower_row_${oldBorrower.id}'))).dy;
+        final recentAfterDy =
+            tester.getTopLeft(find.byKey(ValueKey('borrower_row_${newBorrower.id}'))).dy;
+        expect(earlyAfterDy, lessThan(recentAfterDy));
+
+        // Sanity keep rNew referenced
+        expect(rNew.transactionId, isNotEmpty);
+      } finally {
+        await cleanupApp(tester, container, router);
+      }
+    },
+  );
+
+  testWidgets(
+    'Reports Borrowers & Lenders show summary cards and To collect / To pay labels',
+    (tester) async {
+      final (container, router) =
+          await pumpApp(tester, initialLocation: '/reports');
+      try {
+        final bRepo = container.read(borrowerRepositoryProvider);
+        final lRepo = container.read(lenderRepositoryProvider);
+        final rRepo = container.read(recordRepositoryProvider);
+
+        final borrower =
+            await bRepo.insertBorrowerWithSequence(name: 'Neha Kulkarni');
+        final lender = await lRepo.insertLenderWithSequence(
+          lenderType: LenderType.institution,
+          name: 'Axis Co-op',
+          institutionDetails: 'Main Branch',
+        );
+
+        await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: borrower.id,
+            startDate: const DateOnly(2026, 8, 1),
+            principalAmount: const Money(1000000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+        await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.lender,
+            lenderId: lender.id,
+            startDate: const DateOnly(2026, 8, 5),
+            principalAmount: const Money(400000),
+            interestRate: 100,
+          ),
+          const [],
+        );
+        await _pumpUntilSettled(tester);
+
+        // Borrowers tab
+        await tester.ensureVisible(find.byKey(const Key('reports_tab_borrowers')));
+        await _pumpUntilSettled(tester);
+        await tester.tap(find.byKey(const Key('reports_tab_borrowers')));
+        await _pumpUntilSettled(tester);
+        expect(
+          find.byKey(const Key('reports_borrowers_summary_card')),
+          findsOneWidget,
+        );
+        expect(find.text('Total due from borrowers'), findsOneWidget);
+        expect(find.text('To collect'), findsOneWidget);
+
+        // Lenders tab
+        await tester.ensureVisible(find.byKey(const Key('reports_tab_lenders')));
+        await _pumpUntilSettled(tester);
+        await tester.tap(find.byKey(const Key('reports_tab_lenders')));
+        await _pumpUntilSettled(tester);
+        expect(
+          find.byKey(const Key('reports_lenders_summary_card')),
+          findsOneWidget,
+        );
+        expect(find.text('Total due to lenders'), findsOneWidget);
+        expect(find.text('To pay'), findsOneWidget);
       } finally {
         await cleanupApp(tester, container, router);
       }

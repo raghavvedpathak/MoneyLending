@@ -37,6 +37,7 @@ class LenderDetailScreen extends ConsumerStatefulWidget {
 
 class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
   bool _isExportingPdf = false;
+  bool _newestFirst = true;
 
   Future<void> _exportStatementPdf(
     BuildContext context,
@@ -340,15 +341,44 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
               ),
               const Gap(AppTokens.space16),
 
-              Text(
-                'Records (${data.records.length})',
-                style: theme.textTheme.titleMedium,
+              Wrap(
+                spacing: AppTokens.space8,
+                runSpacing: AppTokens.space4,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Records (${data.records.length})',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  if (data.records.length > 1)
+                    FilterChip(
+                      key: const Key('lender_detail_sort_chip'),
+                      avatar: const Icon(AppIcons.history, size: 14),
+                      label: Text(
+                        _newestFirst ? 'Newest → Oldest' : 'Oldest → Newest',
+                      ),
+                      selected: false,
+                      onSelected: (_) =>
+                          setState(() => _newestFirst = !_newestFirst),
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                ],
               ),
               const Gap(AppTokens.space8),
               if (data.records.isEmpty)
                 const Text(AppText.emptyLedger)
               else
-                for (final rec in data.records) ...[
+                for (final rec in (_newestFirst
+                    ? data.records
+                    : data.records.reversed.toList())) ...[
                   Builder(
                     builder: (context) {
                       final labels = RecordLabels.forType(rec.type);
@@ -363,44 +393,55 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                       final linkedBorrowerLabel =
                           data.linkedBorrowerLabelByRecordId[rec.id];
                       final isActive = rec.status == RecordStatus.active;
-                      return AppCard(
-                        padding: EdgeInsets.zero,
-                        child: AppListTile(
-                          key: ValueKey('lender_record_row_${rec.id}'),
-                          title: Wrap(
-                            spacing: AppTokens.space8,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                '${l.name} · ${rec.transactionId}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              AppStatusBadge(isActive: isActive),
-                            ],
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (linkedBorrowerLabel != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 2),
-                                  child: Text(
-                                    'Linked borrower: $linkedBorrowerLabel',
-                                    key: ValueKey(
-                                      'lender_record_linked_borrower_${rec.id}',
-                                    ),
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.primary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                      final String dateSpanSuffix;
+                      if (!isActive) {
+                        dateSpanSuffix = rec.settledDate != null
+                            ? ' → Settled ${formatDate(rec.settledDate!)}'
+                            : ' → Settled';
+                      } else if (rec.endDate != null) {
+                        dateSpanSuffix = ' → Ends ${formatDate(rec.endDate!)}';
+                      } else {
+                        dateSpanSuffix = ' → Ongoing';
+                      }
+                      return RepaintBoundary(
+                        child: AppCard(
+                          padding: EdgeInsets.zero,
+                          child: AppListTile(
+                            key: ValueKey('lender_record_row_${rec.id}'),
+                            title: Wrap(
+                              spacing: AppTokens.space8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '${l.name} · ${rec.transactionId}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                              Text(
-                                '${formatDate(rec.startDate)} · Principal ${formatCurrency(rec.principalAmount)}',
-                              ),
+                                AppStatusBadge(isActive: isActive),
+                              ],
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (linkedBorrowerLabel != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 2),
+                                    child: Text(
+                                      'Linked borrower: $linkedBorrowerLabel',
+                                      key: ValueKey(
+                                        'lender_record_linked_borrower_${rec.id}',
+                                      ),
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: theme.colorScheme.primary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                Text(
+                                  '${formatDate(rec.startDate)}$dateSpanSuffix · Principal ${formatCurrency(rec.principalAmount)}',
+                                ),
                               Text(
                                 AppText.formatRecordInterestSummary(
                                   interestRateBp: rec.interestRate,
@@ -453,6 +494,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                           onTap: () =>
                               openPush(context, AppRoute.recordDetail(rec.id)),
                         ),
+                      ),
                       );
                     },
                   ),

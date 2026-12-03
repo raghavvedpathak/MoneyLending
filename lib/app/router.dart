@@ -187,8 +187,14 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
                 routes: [
                   GoRoute(
                     path: 'overdue',
-                    builder: (context, state) =>
-                        const _ReportsOverdueRouteAdapter(),
+                    pageBuilder: (context, state) => CustomTransitionPage<void>(
+                      key: state.pageKey,
+                      transitionDuration: AppTokens.durationMedium,
+                      reverseTransitionDuration:
+                          const Duration(milliseconds: 200),
+                      transitionsBuilder: buildSmoothRouteTransition,
+                      child: const _ReportsOverdueRouteAdapter(),
+                    ),
                   ),
                 ],
               ),
@@ -204,11 +210,25 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
                 routes: [
                   GoRoute(
                     path: 'item-rates',
-                    builder: (context, state) => const ItemRatesScreen(),
+                    pageBuilder: (context, state) => CustomTransitionPage<void>(
+                      key: state.pageKey,
+                      transitionDuration: AppTokens.durationMedium,
+                      reverseTransitionDuration:
+                          const Duration(milliseconds: 200),
+                      transitionsBuilder: buildSmoothRouteTransition,
+                      child: const ItemRatesScreen(),
+                    ),
                   ),
                   GoRoute(
                     path: 'audit-log',
-                    builder: (context, state) => const AuditLogScreen(),
+                    pageBuilder: (context, state) => CustomTransitionPage<void>(
+                      key: state.pageKey,
+                      transitionDuration: AppTokens.durationMedium,
+                      reverseTransitionDuration:
+                          const Duration(milliseconds: 200),
+                      transitionsBuilder: buildSmoothRouteTransition,
+                      child: const AuditLogScreen(),
+                    ),
                   ),
                 ],
               ),
@@ -221,33 +241,51 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: '/borrower/:id',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final id = state.pathParameters['id']!;
-          return _RootDetailResizeWrapper(
-            extra: state.extra,
-            child: BorrowerDetailScreen(borrowerId: id, showAppBar: true),
+          return CustomTransitionPage<void>(
+            key: state.pageKey,
+            transitionDuration: AppTokens.durationMedium,
+            reverseTransitionDuration: const Duration(milliseconds: 200),
+            transitionsBuilder: buildSmoothRouteTransition,
+            child: _RootDetailResizeWrapper(
+              extra: state.extra,
+              child: BorrowerDetailScreen(borrowerId: id, showAppBar: true),
+            ),
           );
         },
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: '/lender/:id',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final id = state.pathParameters['id']!;
-          return _RootDetailResizeWrapper(
-            extra: state.extra,
-            child: LenderDetailScreen(lenderId: id, showAppBar: true),
+          return CustomTransitionPage<void>(
+            key: state.pageKey,
+            transitionDuration: AppTokens.durationMedium,
+            reverseTransitionDuration: const Duration(milliseconds: 200),
+            transitionsBuilder: buildSmoothRouteTransition,
+            child: _RootDetailResizeWrapper(
+              extra: state.extra,
+              child: LenderDetailScreen(lenderId: id, showAppBar: true),
+            ),
           );
         },
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: '/record/:id',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final id = state.pathParameters['id']!;
-          return _RootDetailResizeWrapper(
-            extra: state.extra,
-            child: RecordDetailScreen(recordId: id, showAppBar: true),
+          return CustomTransitionPage<void>(
+            key: state.pageKey,
+            transitionDuration: AppTokens.durationMedium,
+            reverseTransitionDuration: const Duration(milliseconds: 200),
+            transitionsBuilder: buildSmoothRouteTransition,
+            child: _RootDetailResizeWrapper(
+              extra: state.extra,
+              child: RecordDetailScreen(recordId: id, showAppBar: true),
+            ),
           );
         },
       ),

@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/date_only.dart';
 import '../../../core/domain/enums.dart';
 import '../../../core/domain/ledger_record.dart';
+import '../../../core/domain/party.dart';
 import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
@@ -28,6 +30,7 @@ class LenderListScreen extends ConsumerStatefulWidget {
 class _LenderListScreenState extends ConsumerState<LenderListScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  bool _newestFirst = true;
 
   @override
   void dispose() {
@@ -39,14 +42,21 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
   Widget build(BuildContext context) {
     final lendersAsync = ref.watch(lendersProvider);
     final activeRecordsAsync = ref.watch(allActiveRecordsProvider);
+    final allRecordsAsync = ref.watch(allRecordsProvider);
     final today = ref.watch(todayProvider);
     final theme = Theme.of(context);
     final semantic = context.appColors;
 
+    final activeRecords =
+        activeRecordsAsync.asData?.value ?? const <LedgerRecord>[];
+    final allRecords = allRecordsAsync.asData?.value ?? activeRecords;
+
     final activeCountByLender = <String, int>{};
     final activeInterestByLender = <String, int>{};
     final activeDueByLender = <String, int>{};
-    for (final rec in (activeRecordsAsync.asData?.value ?? const <LedgerRecord>[])) {
+    final firstDateByLender = <String, DateOnly>{};
+    final latestDateByLender = <String, DateOnly>{};
+    for (final rec in activeRecords) {
       if (rec.type.isLender && rec.lenderId != null) {
         final lid = rec.lenderId!;
         final fin = calculateRecordFinancials(rec, today);
@@ -55,6 +65,22 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
             (activeInterestByLender[lid] ?? 0) + fin.totalInterest.paise;
         activeDueByLender[lid] =
             (activeDueByLender[lid] ?? 0) + fin.totalDue.paise;
+      }
+    }
+    for (final rec in allRecords) {
+      if (rec.type.isLender && rec.lenderId != null) {
+        final lid = rec.lenderId!;
+        final existingFirst = firstDateByLender[lid];
+        if (existingFirst == null || rec.startDate < existingFirst) {
+          firstDateByLender[lid] = rec.startDate;
+        }
+        final recLatest = rec.settledDate != null && rec.settledDate! > rec.startDate
+            ? rec.settledDate!
+            : rec.startDate;
+        final existingLatest = latestDateByLender[lid];
+        if (existingLatest == null || recLatest > existingLatest) {
+          latestDateByLender[lid] = recLatest;
+        }
       }
     }
 
@@ -106,6 +132,31 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
             ],
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppTokens.space12,
+            0,
+            AppTokens.space12,
+            AppTokens.space6,
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FilterChip(
+              key: const Key('lenders_sort_toggle_chip'),
+              avatar: const Icon(AppIcons.history, size: 14),
+              label: Text(
+                _newestFirst ? 'Newest → Oldest' : 'Oldest → Newest',
+              ),
+              selected: false,
+              onSelected: (_) => setState(() => _newestFirst = !_newestFirst),
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            ),
+          ),
+        ),
         Expanded(
           child: lendersAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
@@ -120,6 +171,25 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                     (l.institutionDetails?.toLowerCase().contains(query) ??
                         false);
               }).toList();
+
+              DateOnly activityDateFor(Lender l) =>
+                  latestDateByLender[l.id] ??
+                  DateOnly.fromDateTime(
+                    DateTime.fromMillisecondsSinceEpoch(
+                      l.createdAt,
+                      isUtc: true,
+                    ).toLocal(),
+                  );
+
+              filtered.sort((a, b) {
+                final dateCmp = _newestFirst
+                    ? activityDateFor(b).compareTo(activityDateFor(a))
+                    : activityDateFor(a).compareTo(activityDateFor(b));
+                if (dateCmp != 0) return dateCmp;
+                return _newestFirst
+                    ? b.createdAt.compareTo(a.createdAt)
+                    : a.createdAt.compareTo(b.createdAt);
+              });
 
               if (filtered.isEmpty) {
                 return AppEmptyState(
@@ -149,45 +219,69 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                   final activeCount = activeCountByLender[l.id] ?? 0;
                   final activeInterest = Money(activeInterestByLender[l.id] ?? 0);
                   final activeDue = Money(activeDueByLender[l.id] ?? 0);
+                  final firstDate = firstDateByLender[l.id];
+                  final latestDate = latestDateByLender[l.id];
+                  final createdDate = DateOnly.fromDateTime(
+                    DateTime.fromMillisecondsSinceEpoch(
+                      l.createdAt,
+                      isUtc: true,
+                    ).toLocal(),
+                  );
+                  final String dateSpanLabel;
+                  if (latestDate != null && firstDate != null) {
+                    dateSpanLabel = latestDate == firstDate
+                        ? 'Date: ${formatDate(latestDate)}'
+                        : 'Newest: ${formatDate(latestDate)} · First: ${formatDate(firstDate)}';
+                  } else {
+                    dateSpanLabel = 'Added: ${formatDate(createdDate)}';
+                  }
 
-                  return AppCard(
-                    padding: EdgeInsets.zero,
-                    borderColor: isSelected ? theme.colorScheme.primary : null,
-                    child: AppListTile(
-                      key: ValueKey('lender_row_${l.id}'),
-                      selected: isSelected,
-                      leading: AppCircleAvatar(
-                        child: Icon(
-                          l.lenderType == LenderType.institution
-                              ? AppIcons.lenders
-                              : AppIcons.person,
+                  return RepaintBoundary(
+                    child: AppCard(
+                      padding: EdgeInsets.zero,
+                      borderColor: isSelected ? theme.colorScheme.primary : null,
+                      child: AppListTile(
+                        key: ValueKey('lender_row_${l.id}'),
+                        selected: isSelected,
+                        leading: AppCircleAvatar(
+                          child: Icon(
+                            l.lenderType == LenderType.institution
+                                ? AppIcons.lenders
+                                : AppIcons.person,
+                          ),
                         ),
-                      ),
-                      title: Wrap(
-                        spacing: AppTokens.space8,
-                        runSpacing: AppTokens.space4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            l.name,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
+                        title: Wrap(
+                          spacing: AppTokens.space8,
+                          runSpacing: AppTokens.space4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              l.name,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
-                          AppBadge.secondary(
-                            key: ValueKey('lender_type_badge_${l.id}'),
-                            child: Text(typeLabel),
-                          ),
-                        ],
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l.phone.trim().isEmpty
-                                ? l.displayId
-                                : '${l.displayId} · ${l.phone}',
-                          ),
+                            AppBadge.secondary(
+                              key: ValueKey('lender_type_badge_${l.id}'),
+                              child: Text(typeLabel),
+                            ),
+                          ],
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l.phone.trim().isEmpty
+                                  ? l.displayId
+                                  : '${l.displayId} · ${l.phone}',
+                            ),
+                            Text(
+                              dateSpanLabel,
+                              key: ValueKey('lender_row_dates_${l.id}'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
                           if (activeCount > 0) ...[
                             const Gap(4),
                             Wrap(
@@ -227,6 +321,7 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                       onTap: () =>
                           openDetail(context, AppRoute.lenderDetail(l.id)),
                     ),
+                  ),
                   );
                 },
               );

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/date_only.dart';
 import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/photo_store.dart';
@@ -29,6 +30,7 @@ class BorrowerListScreen extends ConsumerStatefulWidget {
 class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  bool _newestFirst = true;
 
   @override
   void dispose() {
@@ -40,15 +42,22 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
   Widget build(BuildContext context) {
     final borrowersAsync = ref.watch(borrowersProvider);
     final activeRecordsAsync = ref.watch(allActiveRecordsProvider);
+    final allRecordsAsync = ref.watch(allRecordsProvider);
     final today = ref.watch(todayProvider);
     final photoStore = ref.watch(photoStoreProvider);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
+    final activeRecords =
+        activeRecordsAsync.asData?.value ?? const <LedgerRecord>[];
+    final allRecords = allRecordsAsync.asData?.value ?? activeRecords;
+
     final activeCountByBorrower = <String, int>{};
     final activeInterestByBorrower = <String, int>{};
     final activeDueByBorrower = <String, int>{};
-    for (final rec in (activeRecordsAsync.asData?.value ?? const <LedgerRecord>[])) {
+    final firstDateByBorrower = <String, DateOnly>{};
+    final latestDateByBorrower = <String, DateOnly>{};
+    for (final rec in activeRecords) {
       if (rec.type.isBorrower && rec.borrowerId != null) {
         final bid = rec.borrowerId!;
         final fin = calculateRecordFinancials(rec, today);
@@ -57,6 +66,22 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
             (activeInterestByBorrower[bid] ?? 0) + fin.totalInterest.paise;
         activeDueByBorrower[bid] =
             (activeDueByBorrower[bid] ?? 0) + fin.totalDue.paise;
+      }
+    }
+    for (final rec in allRecords) {
+      if (rec.type.isBorrower && rec.borrowerId != null) {
+        final bid = rec.borrowerId!;
+        final existingFirst = firstDateByBorrower[bid];
+        if (existingFirst == null || rec.startDate < existingFirst) {
+          firstDateByBorrower[bid] = rec.startDate;
+        }
+        final recLatest = rec.settledDate != null && rec.settledDate! > rec.startDate
+            ? rec.settledDate!
+            : rec.startDate;
+        final existingLatest = latestDateByBorrower[bid];
+        if (existingLatest == null || recLatest > existingLatest) {
+          latestDateByBorrower[bid] = recLatest;
+        }
       }
     }
 
@@ -108,6 +133,31 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
             ],
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppTokens.space12,
+            0,
+            AppTokens.space12,
+            AppTokens.space6,
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FilterChip(
+              key: const Key('borrowers_sort_toggle_chip'),
+              avatar: const Icon(AppIcons.history, size: 14),
+              label: Text(
+                _newestFirst ? 'Newest → Oldest' : 'Oldest → Newest',
+              ),
+              selected: false,
+              onSelected: (_) => setState(() => _newestFirst = !_newestFirst),
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            ),
+          ),
+        ),
         Expanded(
           child: borrowersAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
@@ -120,6 +170,25 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                     b.displayId.toLowerCase().contains(query) ||
                     b.phone.toLowerCase().contains(query);
               }).toList();
+
+              DateOnly activityDateFor(Borrower b) =>
+                  latestDateByBorrower[b.id] ??
+                  DateOnly.fromDateTime(
+                    DateTime.fromMillisecondsSinceEpoch(
+                      b.createdAt,
+                      isUtc: true,
+                    ).toLocal(),
+                  );
+
+              filtered.sort((a, b) {
+                final dateCmp = _newestFirst
+                    ? activityDateFor(b).compareTo(activityDateFor(a))
+                    : activityDateFor(a).compareTo(activityDateFor(b));
+                if (dateCmp != 0) return dateCmp;
+                return _newestFirst
+                    ? b.createdAt.compareTo(a.createdAt)
+                    : a.createdAt.compareTo(b.createdAt);
+              });
 
               if (filtered.isEmpty) {
                 return AppEmptyState(
@@ -146,31 +215,55 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                   final activeCount = activeCountByBorrower[b.id] ?? 0;
                   final activeInterest = Money(activeInterestByBorrower[b.id] ?? 0);
                   final activeDue = Money(activeDueByBorrower[b.id] ?? 0);
+                  final firstDate = firstDateByBorrower[b.id];
+                  final latestDate = latestDateByBorrower[b.id];
+                  final createdDate = DateOnly.fromDateTime(
+                    DateTime.fromMillisecondsSinceEpoch(
+                      b.createdAt,
+                      isUtc: true,
+                    ).toLocal(),
+                  );
+                  final String dateSpanLabel;
+                  if (latestDate != null && firstDate != null) {
+                    dateSpanLabel = latestDate == firstDate
+                        ? 'Date: ${formatDate(latestDate)}'
+                        : 'Newest: ${formatDate(latestDate)} · First: ${formatDate(firstDate)}';
+                  } else {
+                    dateSpanLabel = 'Added: ${formatDate(createdDate)}';
+                  }
 
-                  return AppCard(
-                    padding: EdgeInsets.zero,
-                    borderColor: isSelected ? colors.primary : null,
-                    child: AppListTile(
-                      key: ValueKey('borrower_row_${b.id}'),
-                      selected: isSelected,
-                      leading: BorrowerThumbnailAvatar(
-                        borrower: b,
-                        photoStore: photoStore,
-                      ),
-                      title: Text(
-                        b.name,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                  return RepaintBoundary(
+                    child: AppCard(
+                      padding: EdgeInsets.zero,
+                      borderColor: isSelected ? colors.primary : null,
+                      child: AppListTile(
+                        key: ValueKey('borrower_row_${b.id}'),
+                        selected: isSelected,
+                        leading: BorrowerThumbnailAvatar(
+                          borrower: b,
+                          photoStore: photoStore,
                         ),
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            b.phone.trim().isEmpty
-                                ? b.displayId
-                                : '${b.displayId} · ${b.phone}',
+                        title: Text(
+                          b.name,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              b.phone.trim().isEmpty
+                                  ? b.displayId
+                                  : '${b.displayId} · ${b.phone}',
+                            ),
+                            Text(
+                              dateSpanLabel,
+                              key: ValueKey('borrower_row_dates_${b.id}'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
                           if (activeCount > 0) ...[
                             const Gap(4),
                             Wrap(
@@ -208,6 +301,7 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                       onTap: () =>
                           openDetail(context, AppRoute.borrowerDetail(b.id)),
                     ),
+                  ),
                   );
                 },
               );
