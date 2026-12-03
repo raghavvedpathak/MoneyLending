@@ -1,0 +1,399 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:money_lending/app/app_launchers.dart';
+import 'package:money_lending/app/router.dart';
+import 'package:money_lending/core/clock/clock.dart';
+import 'package:money_lending/core/data/database/database.dart' show AppDatabase;
+import 'package:money_lending/core/data/providers/repository_providers.dart';
+import 'package:money_lending/core/domain/date_only.dart';
+import 'package:money_lending/core/domain/enums.dart';
+import 'package:money_lending/core/domain/record_draft.dart';
+import 'package:money_lending/core/domain/record_type.dart';
+import 'package:money_lending/core/engine/ledger_engine.dart';
+import 'package:money_lending/core/platform/platform_interfaces.dart';
+import 'package:money_lending/core/platform/platform_providers.dart';
+import 'package:money_lending/core/ui/app_ui.dart';
+import 'package:money_lending/features/ledger/ui/ledger_screen.dart';
+import 'package:money_lending/features/record_entry/ui/add_edit_record_sheet.dart';
+import 'package:path/path.dart' as p;
+
+class _NoopPhotoPicker implements PhotoPickerService {
+  @override
+  bool get canTakePhoto => false;
+
+  @override
+  Future<Uint8List?> pickPhoto() async => null;
+
+  @override
+  Future<Uint8List?> takePhoto() async => null;
+
+  @override
+  Future<Uint8List?> retrieveLostPhoto() async => null;
+}
+
+Future<void> _pumpUntilSettled(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+  late AppDatabase db;
+  late Directory tempDir;
+
+  setUp(() async {
+    Clock.reset();
+    Clock.setTestDateTime(DateTime(2026, 9, 20, 10, 0, 0));
+    tempDir = await Directory.systemTemp.createTemp('ml_ux_link_');
+    db = AppDatabase.inMemory();
+    ensureAppLaunchersRegistered();
+  });
+
+  tearDown(() async {
+    await db.close();
+    Clock.reset();
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  Future<(ProviderContainer, GoRouter)> pumpApp(
+    WidgetTester tester, {
+    String initialLocation = '/ledger',
+    Size size = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWith((ref) => db),
+        imagesRootPathProvider
+            .overrideWithValue(p.join(tempDir.path, 'images')),
+        photoPickerServiceProvider.overrideWithValue(_NoopPhotoPicker()),
+      ],
+    );
+
+    final router = createAppRouter(initialLocation: initialLocation);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: ThemeMode.light,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await _pumpUntilSettled(tester);
+    return (container, router);
+  }
+
+  Future<void> cleanupApp(
+    WidgetTester tester,
+    ProviderContainer container,
+    GoRouter router,
+  ) async {
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 400));
+    container.dispose();
+    router.dispose();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  test(
+    'AppTheme uses smooth FadeForwardsPageTransitionsBuilder on Android and Windows',
+    () {
+      final builders = AppTheme.lightTheme.pageTransitionsTheme.builders;
+      expect(
+        builders[TargetPlatform.android],
+        isA<FadeForwardsPageTransitionsBuilder>(),
+      );
+      expect(
+        builders[TargetPlatform.windows],
+        isA<FadeForwardsPageTransitionsBuilder>(),
+      );
+    },
+  );
+
+  testWidgets(
+    'Borrow from Lender linked picker shows Linked badge + searchable filter',
+    (tester) async {
+      final (container, router) = await pumpApp(tester);
+      try {
+        final bRepo = container.read(borrowerRepositoryProvider);
+        final lRepo = container.read(lenderRepositoryProvider);
+        final rRepo = container.read(recordRepositoryProvider);
+
+        final b1 = await bRepo.insertBorrowerWithSequence(name: 'Ramesh Patil');
+        final b2 = await bRepo.insertBorrowerWithSequence(name: 'Sita Verma');
+        final b3 = await bRepo.insertBorrowerWithSequence(name: 'Kiran Joshi');
+        final b4 = await bRepo.insertBorrowerWithSequence(name: 'Mohan Rao');
+        final lender = await lRepo.insertLenderWithSequence(
+          lenderType: LenderType.institution,
+          name: 'Surya Finance',
+          institutionDetails: 'Branch 1',
+        );
+
+        final rec1 = await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: b1.id,
+            startDate: const DateOnly(2026, 8, 1),
+            principalAmount: const Money(1000000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+        await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: b2.id,
+            startDate: const DateOnly(2026, 8, 2),
+            principalAmount: const Money(1500000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+        await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: b3.id,
+            startDate: const DateOnly(2026, 8, 3),
+            principalAmount: const Money(2000000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+        await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: b4.id,
+            startDate: const DateOnly(2026, 8, 4),
+            principalAmount: const Money(2500000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+
+        // Link rec1 to a Lender record
+        final linkedL = await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.lender,
+            lenderId: lender.id,
+            linkedRecordId: rec1.id,
+            startDate: const DateOnly(2026, 8, 5),
+            principalAmount: const Money(500000),
+            interestRate: 100,
+          ),
+          const [],
+        );
+
+        final ctx = tester.element(find.byType(LedgerScreen));
+        AddEditRecordBottomSheet.show(ctx, initialType: RecordType.lender);
+        await _pumpUntilSettled(tester);
+
+        await tester.ensureVisible(
+          find.byKey(const Key('linked_borrower_record_dropdown')),
+        );
+        await _pumpUntilSettled(tester);
+        await tester.tap(
+          find.byKey(const Key('linked_borrower_record_dropdown')),
+        );
+        await _pumpUntilSettled(tester);
+
+        // Already-linked borrower record displays 'Linked' badge & Lender info
+        expect(find.text('Linked'), findsOneWidget);
+        expect(
+          find.textContaining('Linked to Surya Finance (${linkedL.transactionId})'),
+          findsOneWidget,
+        );
+
+        // Search bar appears (>3 records) and filters options inside modal
+        final searchField = find.byKey(const Key('select_picker_search_field'));
+        expect(searchField, findsOneWidget);
+        await tester.enterText(searchField, 'Sita');
+        await _pumpUntilSettled(tester);
+        expect(find.textContaining('Sita Verma ·'), findsOneWidget);
+        expect(find.textContaining('Mohan Rao ·'), findsNothing);
+      } finally {
+        await cleanupApp(tester, container, router);
+      }
+    },
+  );
+
+  testWidgets(
+    'Keyboard Done/Enter closes keyboard only and never closes Record Entry modal',
+    (tester) async {
+      final (container, router) = await pumpApp(tester);
+      try {
+        final bRepo = container.read(borrowerRepositoryProvider);
+        await bRepo.insertBorrowerWithSequence(name: 'Ramesh');
+
+        final ctx = tester.element(find.byType(LedgerScreen));
+        AddEditRecordBottomSheet.show(ctx, initialType: RecordType.borrower);
+        await _pumpUntilSettled(tester);
+
+        // Select borrower so all required fields will become valid
+        await tester.tap(find.textContaining('Ramesh').first);
+        await _pumpUntilSettled(tester);
+
+        final principalField =
+            find.byKey(const Key('record_principal_field'));
+        await tester.ensureVisible(principalField);
+        await _pumpUntilSettled(tester);
+        await tester.tap(principalField);
+        await _pumpUntilSettled(tester);
+        await tester.enterText(principalField, '12000');
+        await _pumpUntilSettled(tester);
+
+        final rateField =
+            find.byKey(const Key('record_interest_rate_field'));
+        await tester.ensureVisible(rateField);
+        await _pumpUntilSettled(tester);
+        await tester.tap(rateField);
+        await _pumpUntilSettled(tester);
+        await tester.enterText(rateField, '2');
+        await _pumpUntilSettled(tester);
+
+        // Trigger both Done action and Enter key — sheet MUST remain open!
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _pumpUntilSettled(tester);
+        expect(find.byType(AddEditRecordBottomSheet), findsOneWidget);
+
+        await tester.tap(rateField);
+        await _pumpUntilSettled(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await _pumpUntilSettled(tester);
+        expect(find.byType(AddEditRecordBottomSheet), findsOneWidget);
+
+        // Record should NOT have been saved yet
+        expect(
+          await container.read(recordRepositoryProvider).getAllActiveRecordsOnce(),
+          isEmpty,
+        );
+      } finally {
+        await cleanupApp(tester, container, router);
+      }
+    },
+  );
+
+  testWidgets(
+    'Ledger Lenders view & Parties detail screens show party and linked names cleanly',
+    (tester) async {
+      final (container, router) = await pumpApp(tester);
+      try {
+        final bRepo = container.read(borrowerRepositoryProvider);
+        final lRepo = container.read(lenderRepositoryProvider);
+        final rRepo = container.read(recordRepositoryProvider);
+
+        final borrower =
+            await bRepo.insertBorrowerWithSequence(name: 'Anita Sharma');
+        final lender = await lRepo.insertLenderWithSequence(
+          lenderType: LenderType.individual,
+          name: 'Vikram Capital',
+        );
+
+        final bRec = await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: borrower.id,
+            startDate: const DateOnly(2026, 8, 1),
+            principalAmount: const Money(1000000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+        final lRec = await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.lender,
+            lenderId: lender.id,
+            linkedRecordId: bRec.id,
+            startDate: const DateOnly(2026, 8, 5),
+            principalAmount: const Money(500000),
+            interestRate: 100,
+          ),
+          const [],
+        );
+
+        // 1. Ledger -> Lenders filter shows Lender name AND Linked borrower name
+        await _pumpUntilSettled(tester);
+        await tester.tap(find.text('Lenders'));
+        await _pumpUntilSettled(tester);
+
+        expect(find.text('Vikram Capital'), findsOneWidget);
+        expect(
+          find.byKey(ValueKey('ledger_row_linked_borrower_${lRec.id}')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Linked borrower: Anita Sharma · ${bRec.transactionId}'),
+          findsOneWidget,
+        );
+
+        // Searching borrower name in Lenders filter finds the linked Lender record
+        await tester.enterText(
+          find.byKey(const Key('ledger_search_field')),
+          'Anita',
+        );
+        await _pumpUntilSettled(tester);
+        expect(find.text('Vikram Capital'), findsOneWidget);
+
+        // 2. Parties -> Lender detail shows Lender name + Linked borrower name on record card
+        router.go('/lender/${lender.id}');
+        await _pumpUntilSettled(tester);
+        expect(
+          find.text('Vikram Capital · ${lRec.transactionId}'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ValueKey('lender_record_linked_borrower_${lRec.id}')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Linked borrower: Anita Sharma · ${bRec.transactionId}'),
+          findsOneWidget,
+        );
+
+        // 3. Parties -> Borrower detail shows Borrower name + Linked lender name on record card
+        router.go('/borrower/${borrower.id}');
+        await _pumpUntilSettled(tester);
+        expect(
+          find.text('Anita Sharma · ${bRec.transactionId}'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ValueKey('borrower_record_linked_lender_${bRec.id}')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Linked lender: Vikram Capital · ${lRec.transactionId}'),
+          findsOneWidget,
+        );
+
+        // 4. Record detail shows clickable linked borrower / lender link button
+        router.go('/record/${lRec.id}');
+        await _pumpUntilSettled(tester);
+        expect(
+          find.byKey(const Key('record_detail_linked_borrower_btn')),
+          findsOneWidget,
+        );
+      } finally {
+        await cleanupApp(tester, container, router);
+      }
+    },
+  );
+}

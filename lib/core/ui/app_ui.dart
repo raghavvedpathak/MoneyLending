@@ -563,6 +563,14 @@ abstract final class AppTheme {
       canvasColor: colorScheme.surfaceContainerLowest,
       cardColor: colorScheme.surfaceContainerLowest,
       dividerColor: colorScheme.outlineVariant,
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          for (final platform in TargetPlatform.values)
+            platform: FadeForwardsPageTransitionsBuilder(
+              backgroundColor: colorScheme.surface,
+            ),
+        },
+      ),
       extensions: [semantic],
       appBarTheme: AppBarTheme(
         backgroundColor: colorScheme.surface,
@@ -1202,7 +1210,10 @@ class AppInput extends StatelessWidget {
       maxLines: obscureText ? 1 : maxLines,
       minLines: minLines,
       onChanged: onChanged,
-      onSubmitted: onSubmitted,
+      onSubmitted: onSubmitted ??
+          ((maxLines == 1)
+              ? (_) => FocusManager.instance.primaryFocus?.unfocus()
+              : null),
       onTap: onTap,
       style: theme.textTheme.bodyMedium?.copyWith(
         color: enabled
@@ -2208,11 +2219,21 @@ class AppShortcuts extends StatelessWidget {
 class AppSelectOption<T> {
   final T value;
   final String label;
+  final String? subtitle;
+  final String? badgeLabel;
+  final Color? badgeBackgroundColor;
+  final Color? badgeForegroundColor;
+  final String? searchTerms;
   final bool enabled;
 
   const AppSelectOption({
     required this.value,
     required this.label,
+    this.subtitle,
+    this.badgeLabel,
+    this.badgeBackgroundColor,
+    this.badgeForegroundColor,
+    this.searchTerms,
     this.enabled = true,
   });
 }
@@ -2300,6 +2321,8 @@ class AppSelect<T> extends StatelessWidget {
   final String placeholder;
   final ValueChanged<T?>? onChanged;
   final bool enabled;
+  final bool searchable;
+  final String? searchHint;
   final FocusNode? focusNode;
 
   const AppSelect({
@@ -2309,6 +2332,8 @@ class AppSelect<T> extends StatelessWidget {
     required this.onChanged,
     this.placeholder = 'Select an option',
     this.enabled = true,
+    this.searchable = false,
+    this.searchHint,
     this.focusNode,
   });
 
@@ -2318,46 +2343,13 @@ class AppSelect<T> extends StatelessWidget {
 
     final chosen = await showAdaptiveModal<T>(
       context: context,
-      builder: (modalCtx) {
-        final theme = Theme.of(modalCtx);
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppTokens.space16,
-            AppTokens.space8,
-            AppTokens.space16,
-            AppTokens.space16,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppTokens.space8,
-                  vertical: AppTokens.space8,
-                ),
-                child: Text(
-                  placeholder,
-                  style: theme.textTheme.titleMedium,
-                ),
-              ),
-              for (final opt in enabledOptions)
-                AppListTile(
-                  selected: opt.value == value,
-                  title: Text(opt.label),
-                  trailing: opt.value == value
-                      ? Icon(
-                          AppIcons.check,
-                          size: 18,
-                          color: theme.colorScheme.primary,
-                        )
-                      : null,
-                  onTap: () => closeAppModal<T>(modalCtx, opt.value),
-                ),
-            ],
-          ),
-        );
-      },
+      builder: (_) => _AppSelectPickerModal<T>(
+        title: placeholder,
+        selectedValue: value,
+        options: enabledOptions,
+        searchable: searchable,
+        searchHint: searchHint ?? 'Search options',
+      ),
     );
 
     if (chosen != null) {
@@ -2406,6 +2398,170 @@ class AppSelect<T> extends StatelessWidget {
                     : colors.onSurfaceVariant),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AppSelectPickerModal<T> extends StatefulWidget {
+  final String title;
+  final T? selectedValue;
+  final List<AppSelectOption<T>> options;
+  final bool searchable;
+  final String searchHint;
+
+  const _AppSelectPickerModal({
+    required this.title,
+    required this.selectedValue,
+    required this.options,
+    required this.searchable,
+    required this.searchHint,
+  });
+
+  @override
+  State<_AppSelectPickerModal<T>> createState() =>
+      _AppSelectPickerModalState<T>();
+}
+
+class _AppSelectPickerModalState<T> extends State<_AppSelectPickerModal<T>> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<AppSelectOption<T>> _filteredOptions() {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return widget.options;
+    return widget.options.where((opt) {
+      return opt.label.toLowerCase().contains(q) ||
+          (opt.subtitle?.toLowerCase().contains(q) ?? false) ||
+          (opt.badgeLabel?.toLowerCase().contains(q) ?? false) ||
+          (opt.searchTerms?.toLowerCase().contains(q) ?? false);
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final filtered = _filteredOptions();
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.space24,
+              AppTokens.space16,
+              AppTokens.space24,
+              AppTokens.space8,
+            ),
+            child: Text(
+              widget.title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (widget.searchable)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppTokens.space16,
+                0,
+                AppTokens.space16,
+                AppTokens.space8,
+              ),
+              child: AppInput(
+                key: const Key('select_picker_search_field'),
+                controller: _searchController,
+                placeholder: Text(widget.searchHint),
+                leading: const Icon(
+                  AppIcons.search,
+                  size: AppTokens.iconSizeSmall,
+                ),
+                trailing: _query.isNotEmpty
+                    ? ExcludeFocus(
+                        child: AppIconButton.ghost(
+                          width: 28,
+                          height: 28,
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(AppIcons.close, size: 16),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                        ),
+                      )
+                    : null,
+                onChanged: (v) => setState(() => _query = v),
+              ),
+            ),
+          Flexible(
+            child: filtered.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(AppTokens.space24),
+                    child: Text(
+                      'No matching options found.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppTokens.space16,
+                      0,
+                      AppTokens.space16,
+                      AppTokens.space16,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final opt in filtered)
+                          AppListTile(
+                            selected: opt.value == widget.selectedValue,
+                            title: opt.badgeLabel == null
+                                ? Text(opt.label)
+                                : Row(
+                                    children: [
+                                      Expanded(child: Text(opt.label)),
+                                      const Gap(AppTokens.space8),
+                                      AppBadge(
+                                        backgroundColor:
+                                            opt.badgeBackgroundColor,
+                                        foregroundColor:
+                                            opt.badgeForegroundColor,
+                                        child: Text(opt.badgeLabel!),
+                                      ),
+                                    ],
+                                  ),
+                            subtitle: opt.subtitle != null
+                                ? Text(opt.subtitle!)
+                                : null,
+                            trailing: opt.value == widget.selectedValue
+                                ? Icon(
+                                    AppIcons.check,
+                                    size: 18,
+                                    color: colors.primary,
+                                  )
+                                : null,
+                            onTap: () => closeAppModal<T>(context, opt.value),
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }

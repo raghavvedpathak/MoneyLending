@@ -741,13 +741,25 @@ void main() {
           expect(find.byType(AddEditRecordBottomSheet), findsOneWidget);
           expect(find.byKey(const ValueKey('committed_item_0')), findsOneWidget);
 
-          // Enter outside sub-form (on Principal) submits the whole record!
+          // Enter outside sub-form (on Principal) ONLY unfocuses keyboard — does NOT close sheet!
           await scrollAndTap(
             tester,
             find.byKey(const Key('record_principal_field')),
           );
           await tester.testTextInput.receiveAction(TextInputAction.done);
           await _pumpUntilSettled(tester);
+          expect(find.byType(AddEditRecordBottomSheet), findsOneWidget);
+          expect(
+            tester.binding.focusManager.primaryFocus?.context
+                ?.findAncestorWidgetOfExactType<EditableText>(),
+            isNull,
+          );
+
+          // Explicit tap on Save submits & closes cleanly
+          await scrollAndTap(
+            tester,
+            find.byKey(const Key('record_save_btn')),
+          );
           expect(find.byType(AddEditRecordBottomSheet), findsNothing);
 
           final saved = (await container

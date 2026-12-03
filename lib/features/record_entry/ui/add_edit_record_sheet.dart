@@ -183,16 +183,20 @@ class _AddEditRecordBottomSheetState
     final borrowersAsync = ref.watch(borrowersProvider);
     final lendersAsync = ref.watch(lendersProvider);
     final activeRecordsAsync = ref.watch(allActiveRecordsProvider);
+    final allRecordsAsync = ref.watch(allRecordsProvider);
 
     final borrowers = borrowersAsync.asData?.value ?? const <Borrower>[];
     final lenders = lendersAsync.asData?.value ?? const <Lender>[];
     final activeRecords =
         activeRecordsAsync.asData?.value ?? const <LedgerRecord>[];
+    final allRecords = allRecordsAsync.asData?.value ?? activeRecords;
 
     final borrowersById = {for (final b in borrowers) b.id: b};
+    final lendersById = {for (final l in lenders) l.id: l};
     final activeCountByBorrower = <String, int>{};
     final activeCountByLender = <String, int>{};
     final activeBorrowerRecords = <LedgerRecord>[];
+    final linkedLendersByBorrowerRecordId = <String, List<LedgerRecord>>{};
     for (final rec in activeRecords) {
       if (rec.type.isBorrower) {
         activeBorrowerRecords.add(rec);
@@ -203,6 +207,13 @@ class _AddEditRecordBottomSheetState
       } else if (rec.lenderId != null) {
         activeCountByLender[rec.lenderId!] =
             (activeCountByLender[rec.lenderId!] ?? 0) + 1;
+      }
+    }
+    for (final rec in allRecords) {
+      if (rec.type.isLender && rec.linkedRecordId != null) {
+        linkedLendersByBorrowerRecordId
+            .putIfAbsent(rec.linkedRecordId!, () => <LedgerRecord>[])
+            .add(rec);
       }
     }
     activeBorrowerRecords.sort((a, b) => b.startDate.compareTo(a.startDate));
@@ -396,6 +407,9 @@ class _AddEditRecordBottomSheetState
                   state: state,
                   activeBorrowerRecords: activeBorrowerRecords,
                   borrowersById: borrowersById,
+                  lendersById: lendersById,
+                  linkedLendersByBorrowerRecordId:
+                      linkedLendersByBorrowerRecordId,
                   onSelectLinked: (rec) =>
                       notifier.selectLinkedBorrowerRecord(
                     rec,
@@ -434,7 +448,7 @@ class _AddEditRecordBottomSheetState
                 helperText: state.dateLocked ? AppText.dateLockedHint : null,
                 errorText: state.startDateError,
                 textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _handleSave(notifier),
+                onSubmitted: (_) => FocusScope.of(context).unfocus(),
                 onChanged: notifier.setStartDate,
                 onValidationError: notifier.setStartDateValidationError,
               ),
@@ -463,7 +477,7 @@ class _AddEditRecordBottomSheetState
                 beforeMinErrorBuilder: (_) => AppText.errorEndDateBeforeStart,
                 errorText: state.endDateError,
                 textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _handleSave(notifier),
+                onSubmitted: (_) => FocusScope.of(context).unfocus(),
                 onChanged: notifier.setEndDate,
                 onValidationError: notifier.setEndDateValidationError,
               ),
@@ -479,7 +493,7 @@ class _AddEditRecordBottomSheetState
                 label: '${labels.amountLabel} *',
                 errorText: state.principalError,
                 textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _handleSave(notifier),
+                onSubmitted: (_) => FocusScope.of(context).unfocus(),
                 onRawChanged: notifier.onPrincipalRawChanged,
               ),
               const Gap(AppTokens.space12),
@@ -495,7 +509,7 @@ class _AddEditRecordBottomSheetState
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _handleSave(notifier),
+                  onSubmitted: (_) => FocusScope.of(context).unfocus(),
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
                   ],
@@ -571,16 +585,6 @@ class _AddEditRecordBottomSheetState
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             _handleCancel(notifier),
-        const SingleActivator(LogicalKeyboardKey.enter): () {
-          if (!_subformFocusNode.hasFocus) {
-            _handleSave(notifier);
-          }
-        },
-        const SingleActivator(LogicalKeyboardKey.numpadEnter): () {
-          if (!_subformFocusNode.hasFocus) {
-            _handleSave(notifier);
-          }
-        },
       },
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -709,6 +713,8 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
   final AddEditRecordState state;
   final List<LedgerRecord> activeBorrowerRecords;
   final Map<String, Borrower> borrowersById;
+  final Map<String, Lender> lendersById;
+  final Map<String, List<LedgerRecord>> linkedLendersByBorrowerRecordId;
   final ValueChanged<LedgerRecord?> onSelectLinked;
   final void Function(LedgerItem item, bool checked) onToggleLinkedItem;
 
@@ -716,6 +722,8 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
     required this.state,
     required this.activeBorrowerRecords,
     required this.borrowersById,
+    required this.lendersById,
+    required this.linkedLendersByBorrowerRecordId,
     required this.onSelectLinked,
     required this.onToggleLinkedItem,
   });
@@ -723,6 +731,7 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final semantic = context.appColors;
     final linkedCustody = state.linkedRecordId == null
         ? RecordCustodyInfo.empty
         : (ref
@@ -770,6 +779,20 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
             (r) => r.id == validValue,
           );
 
+    List<LedgerRecord> otherLinkedLendersFor(String borrowerRecordId) {
+      final list =
+          linkedLendersByBorrowerRecordId[borrowerRecordId] ?? const [];
+      return list.where((lr) => lr.id != state.recordId).toList();
+    }
+
+    String linkedSummaryFor(List<LedgerRecord> lenderRecords) {
+      return lenderRecords.map((lr) {
+        final lenderName =
+            lendersById[lr.lenderId]?.name ?? AppText.emptyValueDash;
+        return '$lenderName (${lr.transactionId})';
+      }).join(', ');
+    }
+
     String displayForKey(String key) {
       if (key == _noneKey) return 'None';
       final matched = activeBorrowerRecords.firstWhere(
@@ -781,30 +804,67 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
       return '$name · ${matched.transactionId} (${formatDate(matched.startDate)})';
     }
 
+    final selectedOtherLinked =
+        rec == null ? const <LedgerRecord>[] : otherLinkedLendersFor(rec.id);
+    final String? helperText;
+    if (activeBorrowerRecords.isEmpty) {
+      helperText = AppText.emptyLinkedActiveBorrowerRecords;
+    } else if (rec != null) {
+      final base =
+          'Borrower rate: ${formatRate(rec.interestRate)}%/month · Principal ${formatCurrency(rec.principalAmount)}';
+      helperText = selectedOtherLinked.isEmpty
+          ? base
+          : '$base · Linked to ${linkedSummaryFor(selectedOtherLinked)}';
+    } else {
+      helperText = null;
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppFormField(
           label: 'Linked Borrower Record (optional)',
-          helperText: activeBorrowerRecords.isEmpty
-              ? AppText.emptyLinkedActiveBorrowerRecords
-              : (rec != null
-                  ? 'Borrower rate: ${formatRate(rec.interestRate)}%/month · Principal ${formatCurrency(rec.principalAmount)}'
-                  : null),
+          helperText: helperText,
           child: AppSelect<String>(
             key: const Key('linked_borrower_record_dropdown'),
             value: validValue,
             enabled: !state.isSaving,
+            searchable: activeBorrowerRecords.length > 3,
+            searchHint: 'Search borrower name, TRAN ID, or linked lender',
             options: [
               const AppSelectOption<String>(
                 value: _noneKey,
                 label: 'None',
               ),
-              for (final rec in activeBorrowerRecords)
-                AppSelectOption<String>(
-                  value: rec.id,
-                  label: displayForKey(rec.id),
-                ),
+              for (final bRec in activeBorrowerRecords)
+                () {
+                  final existingLinks = otherLinkedLendersFor(bRec.id);
+                  final baseSub =
+                      'Principal ${formatCurrency(bRec.principalAmount)} · ${formatRate(bRec.interestRate)}%/mo';
+                  final linkedText = existingLinks.isEmpty
+                      ? null
+                      : 'Linked to ${linkedSummaryFor(existingLinks)}';
+                  final borrower = borrowersById[bRec.borrowerId];
+                  return AppSelectOption<String>(
+                    value: bRec.id,
+                    label: displayForKey(bRec.id),
+                    subtitle: linkedText == null
+                        ? baseSub
+                        : '$baseSub\n$linkedText',
+                    badgeLabel: existingLinks.isEmpty
+                        ? null
+                        : (existingLinks.length == 1
+                            ? 'Linked'
+                            : 'Linked (${existingLinks.length})'),
+                    badgeBackgroundColor: existingLinks.isEmpty
+                        ? null
+                        : semantic.amberContainer,
+                    badgeForegroundColor:
+                        existingLinks.isEmpty ? null : semantic.amber,
+                    searchTerms:
+                        '${borrower?.name ?? ''} ${borrower?.displayId ?? ''} ${bRec.transactionId} ${linkedText ?? ''}',
+                  );
+                }(),
             ],
             onChanged: state.isSaving
                 ? null

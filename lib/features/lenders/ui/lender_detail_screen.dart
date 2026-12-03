@@ -360,6 +360,8 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                       );
                       final profitState =
                           data.profitByRecordId[rec.id] ?? const NoProfit();
+                      final linkedBorrowerLabel =
+                          data.linkedBorrowerLabelByRecordId[rec.id];
                       final isActive = rec.status == RecordStatus.active;
                       return AppCard(
                         padding: EdgeInsets.zero,
@@ -367,10 +369,11 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                           key: ValueKey('lender_record_row_${rec.id}'),
                           title: Wrap(
                             spacing: AppTokens.space8,
+                            runSpacing: 4,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                rec.transactionId,
+                                '${l.name} · ${rec.transactionId}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -381,6 +384,20 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (linkedBorrowerLabel != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 2),
+                                  child: Text(
+                                    'Linked borrower: $linkedBorrowerLabel',
+                                    key: ValueKey(
+                                      'lender_record_linked_borrower_${rec.id}',
+                                    ),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.primary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
                               Text(
                                 '${formatDate(rec.startDate)} · Principal ${formatCurrency(rec.principalAmount)}',
                               ),

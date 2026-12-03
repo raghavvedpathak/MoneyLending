@@ -127,6 +127,9 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     }
 
     final records = recordsAsync.asData?.value ?? const [];
+    final recordsById = {
+      for (final r in records) r.id: r,
+    };
     final borrowers = {
       for (final b in (borrowersAsync.asData?.value ?? const <Borrower>[]))
         b.id: b,
@@ -164,11 +167,25 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
         final partyId = rec.type == RecordType.borrower
             ? (borrowers[rec.borrowerId]?.displayId ?? '')
             : (lenders[rec.lenderId]?.displayId ?? '');
+        final linkedRec = rec.type == RecordType.lender && rec.linkedRecordId != null
+            ? recordsById[rec.linkedRecordId!]
+            : null;
+        final linkedBorrower = linkedRec?.borrowerId != null
+            ? borrowers[linkedRec!.borrowerId!]
+            : null;
 
         final matchesTx = rec.transactionId.toLowerCase().contains(query);
         final matchesName = partyName.toLowerCase().contains(query);
         final matchesPartyId = partyId.toLowerCase().contains(query);
-        if (!matchesTx && !matchesName && !matchesPartyId) {
+        final matchesLinkedBorrower = linkedRec != null &&
+            ((linkedBorrower?.name.toLowerCase().contains(query) ?? false) ||
+                (linkedBorrower?.displayId.toLowerCase().contains(query) ??
+                    false) ||
+                linkedRec.transactionId.toLowerCase().contains(query));
+        if (!matchesTx &&
+            !matchesName &&
+            !matchesPartyId &&
+            !matchesLinkedBorrower) {
           continue;
         }
       }
@@ -309,6 +326,13 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     : (party is Lender
                         ? party.displayId
                         : AppText.emptyValueDash);
+                final linkedBorrowerRec =
+                    !isBorrower && rec.linkedRecordId != null
+                        ? recordsById[rec.linkedRecordId!]
+                        : null;
+                final linkedBorrower = linkedBorrowerRec?.borrowerId != null
+                    ? borrowers[linkedBorrowerRec!.borrowerId!]
+                    : null;
                 final fin = calculateRecordFinancials(rec, today);
                 final isActive = rec.status == RecordStatus.active;
                 final highScale =
@@ -403,6 +427,35 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                   ),
                                 ],
                               ),
+                              if (linkedBorrowerRec != null) ...[
+                                const Gap(4),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Icon(
+                                        AppIcons.link,
+                                        size: 14,
+                                        color: theme.colorScheme.primary,
+                                      ),
+                                    ),
+                                    const Gap(4),
+                                    Expanded(
+                                      child: Text(
+                                        'Linked borrower: ${linkedBorrower?.name ?? AppText.emptyValueDash} · ${linkedBorrowerRec.transactionId}',
+                                        key: ValueKey(
+                                          'ledger_row_linked_borrower_${rec.id}',
+                                        ),
+                                        style: theme.textTheme.bodySmall?.copyWith(
+                                          color: theme.colorScheme.primary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                               const Gap(4),
                               Text(
                                 'Principal: ${formatCurrency(rec.principalAmount)}',

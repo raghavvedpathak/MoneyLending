@@ -273,6 +273,7 @@ class RecordDetailScreen extends ConsumerWidget {
     // Keep autoDispose action notifier mounted for the lifetime of this screen.
     ref.watch(recordDetailNotifierProvider(recordId));
     final recordAsync = ref.watch(recordByIdProvider(recordId));
+    final allRecordsAsync = ref.watch(allRecordsProvider);
     final auditAsync = ref.watch(auditForRecordProvider(recordId));
     final borrowersAsync = ref.watch(borrowersProvider);
     final lendersAsync = ref.watch(lendersProvider);
@@ -338,6 +339,22 @@ class RecordDetailScreen extends ConsumerWidget {
         for (final l in (lendersAsync.asData?.value ?? const <Lender>[]))
           l.id: l,
       };
+      final allRecords = allRecordsAsync.asData?.value ?? const <LedgerRecord>[];
+      final allRecordsById = {for (final r in allRecords) r.id: r};
+
+      LedgerRecord? linkedBorrowerRec;
+      Borrower? linkedBorrower;
+      if (record.type.isLender && record.linkedRecordId != null) {
+        linkedBorrowerRec = allRecordsById[record.linkedRecordId!];
+        if (linkedBorrowerRec?.borrowerId != null) {
+          linkedBorrower = borrowers[linkedBorrowerRec!.borrowerId!];
+        }
+      }
+      final linkedLenderRecords = record.type.isBorrower
+          ? allRecords
+              .where((r) => r.type.isLender && r.linkedRecordId == record.id)
+              .toList()
+          : const <LedgerRecord>[];
 
       String partyLabel = AppText.emptyValueDash;
       if (record.type.isBorrower && record.borrowerId != null) {
@@ -492,6 +509,53 @@ class RecordDetailScreen extends ConsumerWidget {
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
+                    if (linkedBorrowerRec != null) ...[
+                      const Gap(AppTokens.space8),
+                      AppButton.outline(
+                        key: const Key('record_detail_linked_borrower_btn'),
+                        size: AppButtonSize.sm,
+                        leading: const Icon(AppIcons.link, size: 16),
+                        onPressed: () {
+                          final target = AppRoute.recordDetail(linkedBorrowerRec!.id);
+                          if (showAppBar) {
+                            openPush(context, target);
+                          } else {
+                            openDetail(context, target);
+                          }
+                        },
+                        child: Text(
+                          'Linked borrower: ${linkedBorrower?.name ?? AppText.emptyValueDash} · ${linkedBorrowerRec.transactionId}',
+                          softWrap: true,
+                        ),
+                      ),
+                    ],
+                    if (linkedLenderRecords.isNotEmpty) ...[
+                      const Gap(AppTokens.space8),
+                      Wrap(
+                        spacing: AppTokens.space8,
+                        runSpacing: AppTokens.space6,
+                        children: [
+                          for (final lRec in linkedLenderRecords)
+                            AppButton.outline(
+                              key: ValueKey('record_detail_linked_lender_${lRec.id}'),
+                              size: AppButtonSize.sm,
+                              leading: const Icon(AppIcons.link, size: 16),
+                              onPressed: () {
+                                final target = AppRoute.recordDetail(lRec.id);
+                                if (showAppBar) {
+                                  openPush(context, target);
+                                } else {
+                                  openDetail(context, target);
+                                }
+                              },
+                              child: Text(
+                                'Linked lender: ${lenders[lRec.lenderId]?.name ?? AppText.emptyValueDash} · ${lRec.transactionId}',
+                                softWrap: true,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

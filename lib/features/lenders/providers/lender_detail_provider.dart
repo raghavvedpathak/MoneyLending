@@ -17,11 +17,13 @@ class LenderDetailData {
   final Lender? lender;
   final List<LedgerRecord> records;
   final Map<String, ProfitState> profitByRecordId;
+  final Map<String, String> linkedBorrowerLabelByRecordId;
 
   const LenderDetailData({
     required this.lender,
     required this.records,
     required this.profitByRecordId,
+    this.linkedBorrowerLabelByRecordId = const {},
   });
 }
 
@@ -32,6 +34,7 @@ final lenderDetailDataProvider =
     final lenderAsync = ref.watch(lenderByIdProvider(lenderId));
     final lenderRecordsAsync = ref.watch(recordsByLenderProvider(lenderId));
     final allRecordsAsync = ref.watch(allRecordsProvider);
+    final borrowersAsync = ref.watch(borrowersProvider);
     final today = ref.watch(todayProvider);
 
     if (lenderAsync.isLoading || lenderRecordsAsync.isLoading) {
@@ -49,6 +52,11 @@ final lenderDetailDataProvider =
 
     final lender = lenderAsync.asData?.value;
     final allRecords = allRecordsAsync.asData?.value ?? const <LedgerRecord>[];
+    final allRecordsById = {for (final r in allRecords) r.id: r};
+    final borrowersById = {
+      for (final b in (borrowersAsync.asData?.value ?? const <Borrower>[]))
+        b.id: b,
+    };
     final records = List<LedgerRecord>.from(
       (lenderRecordsAsync.asData?.value ?? const <LedgerRecord>[])
           .where((r) => r.type == RecordType.lender),
@@ -60,12 +68,24 @@ final lenderDetailDataProvider =
       });
 
     final profitMap = <String, ProfitState>{};
+    final linkedBorrowerLabelMap = <String, String>{};
     for (final rec in records) {
       profitMap[rec.id] = resolveProfitState(
         lenderRecord: rec,
         allRecords: allRecords,
         today: today,
       );
+      if (rec.linkedRecordId != null) {
+        final linkedRec = allRecordsById[rec.linkedRecordId!];
+        if (linkedRec != null) {
+          final borrowerName = linkedRec.borrowerId != null
+              ? borrowersById[linkedRec.borrowerId!]?.name
+              : null;
+          linkedBorrowerLabelMap[rec.id] = borrowerName != null
+              ? '$borrowerName · ${linkedRec.transactionId}'
+              : linkedRec.transactionId;
+        }
+      }
     }
 
     return AsyncData(
@@ -73,6 +93,7 @@ final lenderDetailDataProvider =
         lender: lender,
         records: records,
         profitByRecordId: profitMap,
+        linkedBorrowerLabelByRecordId: linkedBorrowerLabelMap,
       ),
     );
   },

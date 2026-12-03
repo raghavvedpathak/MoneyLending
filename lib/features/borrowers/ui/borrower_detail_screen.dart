@@ -172,10 +172,25 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
   Widget build(BuildContext context) {
     final borrowerAsync = ref.watch(borrowerByIdProvider(widget.borrowerId));
     final recordsAsync = ref.watch(recordsByBorrowerProvider(widget.borrowerId));
+    final allRecordsAsync = ref.watch(allRecordsProvider);
+    final lendersAsync = ref.watch(lendersProvider);
     final photoStore = ref.watch(photoStoreProvider);
     final today = ref.watch(todayProvider);
     final theme = Theme.of(context);
     final semantic = context.appColors;
+
+    final lendersById = {
+      for (final l in (lendersAsync.asData?.value ?? const <Lender>[])) l.id: l,
+    };
+    final linkedLendersByBorrowerRecordId = <String, List<LedgerRecord>>{};
+    for (final rec
+        in (allRecordsAsync.asData?.value ?? const <LedgerRecord>[])) {
+      if (rec.type.isLender && rec.linkedRecordId != null) {
+        linkedLendersByBorrowerRecordId
+            .putIfAbsent(rec.linkedRecordId!, () => <LedgerRecord>[])
+            .add(rec);
+      }
+    }
 
     final borrower = borrowerAsync.asData?.value;
     final allPartyRecords = List<LedgerRecord>.from(
@@ -387,16 +402,27 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                         2,
                       );
                       final isActive = rec.status == RecordStatus.active;
+                      final linkedLenders =
+                          linkedLendersByBorrowerRecordId[rec.id] ??
+                              const <LedgerRecord>[];
+                      final linkedLenderSummary = linkedLenders.isEmpty
+                          ? null
+                          : linkedLenders.map((lr) {
+                              final lName = lendersById[lr.lenderId]?.name ??
+                                  AppText.emptyValueDash;
+                              return '$lName · ${lr.transactionId}';
+                            }).join(', ');
                       return AppCard(
                         padding: EdgeInsets.zero,
                         child: AppListTile(
                           key: ValueKey('borrower_record_row_${rec.id}'),
                           title: Wrap(
                             spacing: AppTokens.space8,
+                            runSpacing: 4,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                rec.transactionId,
+                                '${borrower.name} · ${rec.transactionId}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -407,6 +433,20 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (linkedLenderSummary != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 2),
+                                  child: Text(
+                                    'Linked lender: $linkedLenderSummary',
+                                    key: ValueKey(
+                                      'borrower_record_linked_lender_${rec.id}',
+                                    ),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: semantic.amber,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
                               Text(
                                 '${formatDate(rec.startDate)} · Principal ${formatCurrency(rec.principalAmount)}',
                               ),
