@@ -75,15 +75,17 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           ),
         ),
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: AdaptiveListDetail(
-          selectedId: widget.selectedRecordId,
-          onShrinkWithSelection: widget.onShrinkWithSelection,
-          listBuilder: _buildListPane,
-          detailBuilder: widget.detailBuilder ??
-              (context, id) => _RecordDetailPlaceholder(recordId: id),
+      body: AppCanvasBackdrop(
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: AdaptiveListDetail(
+            selectedId: widget.selectedRecordId,
+            onShrinkWithSelection: widget.onShrinkWithSelection,
+            listBuilder: _buildListPane,
+            detailBuilder: widget.detailBuilder ??
+                (context, id) => _RecordDetailPlaceholder(recordId: id),
+          ),
         ),
       ),
     );
@@ -100,6 +102,9 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
       onSelected: (_) => onPressed(),
       showCheckmark: false,
       visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
     );
   }
 
@@ -185,83 +190,86 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
               AppTokens.space12,
-              AppTokens.space12,
-              AppTokens.space12,
               AppTokens.space8,
+              AppTokens.space12,
+              AppTokens.space4,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppInput(
-                  key: const Key('ledger_search_field'),
-                  controller: _searchController,
-                  placeholder: const Text('Search party, ID, or TRAN ID'),
-                  leading: const Icon(
-                    AppIcons.search,
-                    size: AppTokens.iconSizeSmall,
+            child: AppGlassCard(
+              padding: const EdgeInsets.all(AppTokens.space8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppInput(
+                    key: const Key('ledger_search_field'),
+                    controller: _searchController,
+                    placeholder: const Text('Search party, ID, or TRAN ID'),
+                    leading: const Icon(
+                      AppIcons.search,
+                      size: AppTokens.iconSizeSmall,
+                    ),
+                    trailing: _searchQuery.isNotEmpty
+                        ? ExcludeFocus(
+                            child: AppIconButton.ghost(
+                              width: 28,
+                              height: 28,
+                              padding: EdgeInsets.zero,
+                              icon: const Icon(AppIcons.close, size: 16),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            ),
+                          )
+                        : null,
+                    onChanged: (value) => setState(() => _searchQuery = value),
                   ),
-                  trailing: _searchQuery.isNotEmpty
-                      ? ExcludeFocus(
-                          child: AppIconButton.ghost(
-                            width: 28,
-                            height: 28,
-                            padding: EdgeInsets.zero,
-                            icon: const Icon(AppIcons.close, size: 16),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          ),
-                        )
-                      : null,
-                  onChanged: (value) => setState(() => _searchQuery = value),
-                ),
-                const Gap(AppTokens.space8),
-                AppTabs<LedgerTypeFilter>(
-                  value: _typeFilter,
-                  onChanged: (next) => setState(() => _typeFilter = next),
-                  tabs: const [
-                    AppTab(
-                      value: LedgerTypeFilter.all,
-                      child: Text('All types'),
-                    ),
-                    AppTab(
-                      value: LedgerTypeFilter.borrower,
-                      child: Text(AppText.tabBorrowers),
-                    ),
-                    AppTab(
-                      value: LedgerTypeFilter.lender,
-                      child: Text(AppText.tabLenders),
-                    ),
-                  ],
-                ),
-                const Gap(AppTokens.space8),
-                Wrap(
-                  spacing: AppTokens.space6,
-                  runSpacing: AppTokens.space6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _buildFilterChip(
-                      label: 'All statuses',
-                      selected: _statusFilter == LedgerStatusFilter.all,
-                      onPressed: () => setState(
-                          () => _statusFilter = LedgerStatusFilter.all),
-                    ),
-                    _buildFilterChip(
-                      label: 'Active',
-                      selected: _statusFilter == LedgerStatusFilter.active,
-                      onPressed: () => setState(
-                          () => _statusFilter = LedgerStatusFilter.active),
-                    ),
-                    _buildFilterChip(
-                      label: 'Settled',
-                      selected: _statusFilter == LedgerStatusFilter.settled,
-                      onPressed: () => setState(
-                          () => _statusFilter = LedgerStatusFilter.settled),
-                    ),
-                  ],
-                ),
-              ],
+                  const Gap(AppTokens.space6),
+                  AppTabs<LedgerTypeFilter>(
+                    value: _typeFilter,
+                    onChanged: (next) => setState(() => _typeFilter = next),
+                    tabs: const [
+                      AppTab(
+                        value: LedgerTypeFilter.all,
+                        child: Text('All types'),
+                      ),
+                      AppTab(
+                        value: LedgerTypeFilter.borrower,
+                        child: Text(AppText.tabBorrowers),
+                      ),
+                      AppTab(
+                        value: LedgerTypeFilter.lender,
+                        child: Text(AppText.tabLenders),
+                      ),
+                    ],
+                  ),
+                  const Gap(AppTokens.space6),
+                  Wrap(
+                    spacing: AppTokens.space6,
+                    runSpacing: AppTokens.space4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _buildFilterChip(
+                        label: 'All statuses',
+                        selected: _statusFilter == LedgerStatusFilter.all,
+                        onPressed: () => setState(
+                            () => _statusFilter = LedgerStatusFilter.all),
+                      ),
+                      _buildFilterChip(
+                        label: 'Active',
+                        selected: _statusFilter == LedgerStatusFilter.active,
+                        onPressed: () => setState(
+                            () => _statusFilter = LedgerStatusFilter.active),
+                      ),
+                      _buildFilterChip(
+                        label: 'Settled',
+                        selected: _statusFilter == LedgerStatusFilter.settled,
+                        onPressed: () => setState(
+                            () => _statusFilter = LedgerStatusFilter.settled),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -335,8 +343,8 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                   child: Padding(
                     key: ValueKey('ledger_row_${rec.id}'),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space16,
-                      vertical: AppTokens.space12,
+                      horizontal: AppTokens.space12,
+                      vertical: AppTokens.space8,
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -370,6 +378,15 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                 spacing: AppTokens.space6,
                                 runSpacing: 2,
                                 children: [
+                                  Text(
+                                    isBorrower ? 'Lent' : 'Borrowed',
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: isBorrower
+                                          ? theme.colorScheme.primary
+                                          : semantic.amber,
+                                    ),
+                                  ),
                                   Text(
                                     '${rec.transactionId} · $partyDisplayId',
                                     style: theme.textTheme.labelMedium?.copyWith(

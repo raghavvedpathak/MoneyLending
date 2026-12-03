@@ -465,10 +465,10 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
 
           if (preview.newTotalDue != null) ...[
             const Gap(AppTokens.space12),
-            AppCard(
+            AppGlassCard(
               key: const Key('payment_live_preview_card'),
-              backgroundColor: theme.colorScheme.primaryContainer.withValues(
-                alpha: 0.45,
+              tintColor: theme.colorScheme.primaryContainer.withValues(
+                alpha: 0.55,
               ),
               padding: const EdgeInsets.all(AppTokens.space12),
               child: Column(

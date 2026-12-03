@@ -383,25 +383,20 @@ class _AppShellScaffold extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final selectedIndex = navigationShell.currentIndex;
-    final navBg = theme.brightness == Brightness.dark
-        ? colors.surfaceContainerLow
-        : colors.surfaceContainerLowest;
 
     final Widget shellScaffold;
     if (windowClass.isCompact) {
       shellScaffold = Scaffold(
         body: navigationShell,
-        bottomNavigationBar: DecoratedBox(
-          decoration: BoxDecoration(
-            color: navBg,
-            border: Border(
-              top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
-            ),
-            boxShadow: theme.brightness == Brightness.dark
-                ? AppTokens.navDockShadowsDark
-                : AppTokens.navDockShadows,
+        bottomNavigationBar: AppGlassBar(
+          border: Border(
+            top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.85)),
           ),
+          boxShadow: theme.brightness == Brightness.dark
+              ? AppTokens.navDockShadowsDark
+              : AppTokens.navDockShadows,
           child: NavigationBar(
+            backgroundColor: Colors.transparent,
             selectedIndex: selectedIndex,
             onDestinationSelected: _onSelectIndex,
             destinations: [
@@ -421,12 +416,9 @@ class _AppShellScaffold extends StatelessWidget {
           children: [
             SizedBox(
               width: 244,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: navBg,
-                  border: Border(
-                    right: BorderSide(color: colors.outlineVariant),
-                  ),
+              child: AppGlassBar(
+                border: Border(
+                  right: BorderSide(color: colors.outlineVariant),
                 ),
                 child: SafeArea(
                   right: false,
@@ -472,19 +464,16 @@ class _AppShellScaffold extends StatelessWidget {
           children: [
             SizedBox(
               width: 96,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: navBg,
-                  border: Border(
-                    right: BorderSide(color: colors.outlineVariant),
-                  ),
+              child: AppGlassBar(
+                border: Border(
+                  right: BorderSide(color: colors.outlineVariant),
                 ),
                 child: SafeArea(
                   right: false,
                   bottom: false,
                   child: NavigationRail(
                     labelType: NavigationRailLabelType.all,
-                    backgroundColor: navBg,
+                    backgroundColor: Colors.transparent,
                     selectedIndex: selectedIndex,
                     onDestinationSelected: _onSelectIndex,
                     leading: const Padding(

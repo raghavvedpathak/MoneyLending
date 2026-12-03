@@ -243,7 +243,7 @@ class ReportsOverviewTab extends StatelessWidget {
       storageKey: const PageStorageKey<String>('reports_tab_scroll_0'),
       child: ResponsiveCardGrid(
         children: [
-          AppCard(
+          AppGlassCard(
             key: const Key('reports_overview_borrowers_card'),
             padding: const EdgeInsets.all(AppTokens.space16),
             child: Column(
@@ -285,39 +285,27 @@ class ReportsOverviewTab extends StatelessWidget {
                   ],
                 ),
                 const Gap(AppTokens.space12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppTokens.space12),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(AppTokens.radius12),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AppMetricCell(
-                          label: 'Principal lent',
-                          value: formatCurrency(stats.totalPrincipalLent),
-                        ),
+                AppKpiGrid(
+                  items: [
+                    AppKpiTileData(
+                      label: 'Principal lent',
+                      value: formatCurrency(stats.totalPrincipalLent),
+                    ),
+                    AppKpiTileData(
+                      label: 'Interest accrued',
+                      value: formatCurrency(
+                        stats.totalInterestAccruedBorrowers,
                       ),
-                      const Gap(AppTokens.space12),
-                      Expanded(
-                        child: AppMetricCell(
-                          label: 'Interest accrued',
-                          value: formatCurrency(
-                            stats.totalInterestAccruedBorrowers,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          AppCard(
+          AppGlassCard(
             key: const Key('reports_overview_lenders_card'),
             padding: const EdgeInsets.all(AppTokens.space16),
+            borderColor: semantic.amber.withValues(alpha: 0.30),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -360,37 +348,24 @@ class ReportsOverviewTab extends StatelessWidget {
                   ],
                 ),
                 const Gap(AppTokens.space12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppTokens.space12),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(AppTokens.radius12),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AppMetricCell(
-                          label: 'Principal borrowed',
-                          value: formatCurrency(stats.totalPrincipalBorrowed),
-                        ),
+                AppKpiGrid(
+                  items: [
+                    AppKpiTileData(
+                      label: 'Principal borrowed',
+                      value: formatCurrency(stats.totalPrincipalBorrowed),
+                    ),
+                    AppKpiTileData(
+                      label: 'Interest payable',
+                      value: formatCurrency(
+                        stats.totalInterestPayableLenders,
                       ),
-                      const Gap(AppTokens.space12),
-                      Expanded(
-                        child: AppMetricCell(
-                          label: 'Interest payable',
-                          value: formatCurrency(
-                            stats.totalInterestPayableLenders,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          AppCard(
+          AppGlassCard(
             key: const Key('reports_overview_net_interest_card'),
             padding: const EdgeInsets.all(AppTokens.space16),
             child: Column(
@@ -427,6 +402,23 @@ class ReportsOverviewTab extends StatelessWidget {
                         ? semantic.red
                         : (isPos ? semantic.green : null),
                   ),
+                ),
+                const Gap(AppTokens.space12),
+                AppKpiGrid(
+                  items: [
+                    AppKpiTileData(
+                      label: 'Earned (Borrowers)',
+                      value: formatCurrency(
+                        stats.totalInterestAccruedBorrowers,
+                      ),
+                      valueColor: semantic.green,
+                    ),
+                    AppKpiTileData(
+                      label: 'Owed (Lenders)',
+                      value: formatCurrency(stats.totalInterestPayableLenders),
+                      valueColor: semantic.amber,
+                    ),
+                  ],
                 ),
               ],
             ),

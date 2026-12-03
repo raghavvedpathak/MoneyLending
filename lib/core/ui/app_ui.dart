@@ -167,7 +167,7 @@ abstract final class AppTokens {
     FontFeature.tabularFigures(),
   ];
 
-  // Charcoal + Warm Gold/Saffron Jewellery & Collateral Ledger Palette
+  // Charcoal + Warm Gold/Saffron on Crisp Pure White Palette
   static const Color primaryNavy = Color(0xFF1E293B); // Deep Slate Charcoal
   static const Color primaryNavyLight = Color(0xFF334155);
   static const Color primaryTint = Color(0xFFE2E8F0); // Crisp Charcoal Slate Tint
@@ -175,14 +175,14 @@ abstract final class AppTokens {
   static const Color brandSaffronLight = Color(0xFFFFF4EB);
   static const Color accentGold = Color(0xFFB45309); // Burnished Gold
   static const Color accentGoldLight = Color(0xFFFEF3C7);
-  static const Color surfaceLight = Color(0xFFF6F3EE);
+  static const Color surfaceLight = Color(0xFFF8FAFC);
   static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color surfaceSubtle = Color(0xFFFAF8F5); // Warm Ivory Canvas
-  static const Color surfaceTonal = Color(0xFFF2ECE4); // Warm Stone Tonal
-  static const Color borderSubtle = Color(0xFFE7E0D6);
-  static const Color borderStrong = Color(0xFFD6CEC2);
-  static const Color textPrimary = Color(0xFF14171D);
-  static const Color textMuted = Color(0xFF5D6575);
+  static const Color surfaceSubtle = Color(0xFFFFFFFF); // Pure White Page Canvas
+  static const Color surfaceTonal = Color(0xFFF1F5F9); // Cool Slate Tonal Inset
+  static const Color borderSubtle = Color(0xFFE2E8F0);
+  static const Color borderStrong = Color(0xFFCBD5E1);
+  static const Color textPrimary = Color(0xFF0F172A);
+  static const Color textMuted = Color(0xFF64748B);
 
   // Dark Surface Palette (Rich Charcoal & Warm Metal)
   static const Color surfaceDark = Color(0xFF111317);
@@ -418,13 +418,13 @@ abstract final class AppTheme {
     onSurfaceVariant: AppTokens.textMuted,
     outline: AppTokens.borderStrong,
     outlineVariant: AppTokens.borderSubtle,
-    shadow: Color(0x1414171D),
-    scrim: Color(0x7314171D),
+    shadow: Color(0x140F172A),
+    scrim: Color(0x730F172A),
     surfaceContainerLowest: AppTokens.surfaceWhite,
-    surfaceContainerLow: Color(0xFFFDFBF8),
+    surfaceContainerLow: Color(0xFFF8FAFC),
     surfaceContainer: AppTokens.surfaceTonal,
-    surfaceContainerHigh: Color(0xFFEDE7DE),
-    surfaceContainerHighest: Color(0xFFE5DDD2),
+    surfaceContainerHigh: Color(0xFFE2E8F0),
+    surfaceContainerHighest: Color(0xFFCBD5E1),
     inverseSurface: AppTokens.textPrimary,
     onInverseSurface: Colors.white,
     inversePrimary: Color(0xFFCBD5E1),
@@ -555,6 +555,7 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: colorScheme.brightness,
       colorScheme: colorScheme,
+      splashFactory: InkRipple.splashFactory,
       fontFamily: AppTokens.fontSans,
       fontFamilyFallback: AppTokens.fontFallbacks,
       textTheme: textTheme,
@@ -845,7 +846,7 @@ class AppCard extends StatelessWidget {
             ? Border.all(color: borderColor!, width: 1)
             : (isDark
                 ? Border.all(color: colors.outlineVariant.withValues(alpha: 0.7))
-                : Border.all(color: colors.outlineVariant.withValues(alpha: 0.65))),
+                : Border.all(color: colors.outlineVariant)),
         boxShadow: (backgroundColor != null || tonal)
             ? null
             : (isDark ? AppTokens.cardShadowsDark : AppTokens.cardShadows),
@@ -2659,6 +2660,288 @@ class AppMetricCell extends StatelessWidget {
             fontFeatures: AppTokens.tabularFigures,
           ),
         ),
+      ],
+    );
+  }
+}
+
+// ============================================================================
+// GLASSMORPHISM & MODERN READABILITY PRIMITIVES
+// ============================================================================
+
+/// Places soft ambient saffron & slate radial glows over the clean canvas so
+/// frosted glass cards and sticky bars refract subtle depth behind text.
+class AppCanvasBackdrop extends StatelessWidget {
+  final Widget child;
+  final bool showTopGlow;
+
+  const AppCanvasBackdrop({
+    super.key,
+    required this.child,
+    this.showTopGlow = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: colors.surface,
+      child: child,
+    );
+  }
+}
+
+/// Crisp layered glass-style card container (specular sheen, hairline border,
+/// and ambient shadow) safe across all Impeller GLES & desktop GPUs.
+class AppGlassCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+  final BorderRadius? borderRadius;
+  final Color? tintColor;
+  final Color? borderColor;
+  final VoidCallback? onTap;
+  final double blurSigma;
+
+  const AppGlassCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(AppTokens.space16),
+    this.borderRadius,
+    this.tintColor,
+    this.borderColor,
+    this.onTap,
+    this.blurSigma = 16.0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final radius = borderRadius ?? BorderRadius.circular(AppTokens.radius16);
+
+    final Color baseFill = tintColor ??
+        (isDark
+            ? AppTokens.cardDarkElevated
+            : Colors.white);
+    final Color secondaryFill = tintColor != null
+        ? Color.alphaBlend(
+            tintColor!.withValues(alpha: isDark ? 0.25 : 0.45),
+            isDark ? AppTokens.cardDark : Colors.white,
+          )
+        : (isDark
+            ? AppTokens.cardDark
+            : colors.surfaceContainerLow);
+    final Color resolvedBorder = borderColor ??
+        (isDark
+            ? Colors.white.withValues(alpha: 0.14)
+            : colors.outlineVariant);
+
+    Widget content = child;
+    if (padding != null) {
+      content = Padding(padding: padding!, child: content);
+    }
+    if (onTap != null) {
+      content = Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: content,
+        ),
+      );
+    }
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [baseFill, secondaryFill],
+        ),
+        border: Border.all(color: resolvedBorder, width: 1),
+        boxShadow: isDark ? AppTokens.cardShadowsDark : AppTokens.cardShadows,
+      ),
+      child: content,
+    );
+  }
+}
+
+/// Elevated glass-sheen bar for navigation docks, sticky headers & action bars.
+class AppGlassBar extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+  final Border? border;
+  final BorderRadius? borderRadius;
+  final List<BoxShadow>? boxShadow;
+  final double blurSigma;
+
+  const AppGlassBar({
+    super.key,
+    required this.child,
+    this.padding,
+    this.border,
+    this.borderRadius,
+    this.boxShadow,
+    this.blurSigma = 18.0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final radius = borderRadius ?? BorderRadius.zero;
+
+    Widget content = child;
+    if (padding != null) {
+      content = Padding(padding: padding!, child: content);
+    }
+
+    return Container(
+      clipBehavior: radius == BorderRadius.zero ? Clip.none : Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        color: isDark ? colors.surfaceContainerLow : Colors.white,
+        border: border,
+        boxShadow: boxShadow,
+      ),
+      child: content,
+    );
+  }
+}
+
+/// Compact plain-English badge with optional icon for directional/status cues.
+class AppFlowPill extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final Color backgroundColor;
+  final Color foregroundColor;
+
+  const AppFlowPill({
+    super.key,
+    required this.label,
+    this.icon,
+    required this.backgroundColor,
+    required this.foregroundColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBadge(
+      backgroundColor: backgroundColor,
+      foregroundColor: foregroundColor,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            if (icon != null)
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Icon(icon, size: 12, color: foregroundColor),
+                ),
+              ),
+            TextSpan(text: label),
+          ],
+        ),
+        softWrap: true,
+      ),
+    );
+  }
+}
+
+/// Responsive metric grid rendering 2 tiles per row on regular widths and
+/// collapsing cleanly to 1 column on tight viewports or >= 1.5x text scale.
+class AppKpiTileData {
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final Key? tileKey;
+
+  const AppKpiTileData({
+    required this.label,
+    required this.value,
+    this.valueColor,
+    this.tileKey,
+  });
+}
+
+class AppKpiGrid extends StatelessWidget {
+  final List<AppKpiTileData> items;
+  final double spacing;
+
+  const AppKpiGrid({
+    super.key,
+    required this.items,
+    this.spacing = AppTokens.space8,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final singleCol = items.length <= 1 || screenWidth < 340 || textScale >= 1.55;
+
+    Widget buildTile(AppKpiTileData item) {
+      return Container(
+        key: item.tileKey,
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTokens.space12,
+          vertical: AppTokens.space12,
+        ),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(AppTokens.radius12),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.75),
+          ),
+        ),
+        child: AppMetricCell(
+          label: item.label,
+          value: item.value,
+          valueColor: item.valueColor,
+        ),
+      );
+    }
+
+    if (singleCol) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (int i = 0; i < items.length; i++) ...[
+            if (i > 0) Gap(spacing),
+            buildTile(items[i]),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (int i = 0; i < items.length; i += 2) ...[
+          if (i > 0) Gap(spacing),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: buildTile(items[i])),
+              if (i + 1 < items.length) ...[
+                Gap(spacing),
+                Expanded(child: buildTile(items[i + 1])),
+              ] else
+                const Spacer(),
+            ],
+          ),
+        ],
       ],
     );
   }

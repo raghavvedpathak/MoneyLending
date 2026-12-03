@@ -285,26 +285,55 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
               ),
               const Gap(AppTokens.space16),
 
-              AppCard(
-                tonal: true,
+              AppGlassCard(
                 padding: const EdgeInsets.all(AppTokens.space16),
-                child: Wrap(
-                  spacing: AppTokens.space16,
-                  runSpacing: AppTokens.space6,
+                borderColor: semantic.amber.withValues(alpha: 0.30),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Active records: $activeCount'),
-                    Text(
-                      'Principal borrowed: ${formatCurrency(Money(activePrincipalPaise))}',
-                    ),
-                    Text(
-                      'Interest payable: ${formatCurrency(Money(activeInterestPaise))}',
-                      key: const Key('lender_detail_total_interest'),
-                    ),
-                    Text(
-                      'Total due to lender today: ${formatCurrency(Money(activeDuePaise))}',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: AppFlowPill(
+                        label: 'MONEY BORROWED · TO PAY',
+                        icon: AppIcons.trendingDown,
+                        backgroundColor: semantic.amberContainer,
+                        foregroundColor: semantic.amber,
                       ),
+                    ),
+                    const Gap(AppTokens.space12),
+                    Text(
+                      'Total due to lender today',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const Gap(2),
+                    Text(
+                      formatCurrency(Money(activeDuePaise)),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: semantic.amber,
+                        fontFeatures: AppTokens.tabularFigures,
+                      ),
+                    ),
+                    const Gap(AppTokens.space12),
+                    AppKpiGrid(
+                      items: [
+                        AppKpiTileData(
+                          label: 'Active records',
+                          value: '$activeCount',
+                        ),
+                        AppKpiTileData(
+                          label: 'Principal borrowed',
+                          value: formatCurrency(Money(activePrincipalPaise)),
+                        ),
+                        AppKpiTileData(
+                          tileKey: const Key('lender_detail_total_interest'),
+                          label: 'Interest payable',
+                          value: formatCurrency(Money(activeInterestPaise)),
+                          valueColor: semantic.amber,
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -377,18 +406,26 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                                 ),
                               // Profit label rendered solely from ProfitState (R66-9)
                               switch (profitState) {
-                                InterimProfit(:final amount) => Text(
-                                    '${AppText.profitInterim}: ${formatCurrency(amount)}',
-                                    key: ValueKey('lender_profit_${rec.id}'),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
+                                InterimProfit(:final amount) => Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: AppBadge(
+                                      backgroundColor: semantic.greenContainer,
+                                      foregroundColor: semantic.green,
+                                      child: Text(
+                                        '${AppText.profitInterim}: ${formatCurrency(amount)}',
+                                        key: ValueKey('lender_profit_${rec.id}'),
+                                      ),
                                     ),
                                   ),
-                                NetProfit(:final amount) => Text(
-                                    '${AppText.profitNet}: ${formatCurrency(amount)}',
-                                    key: ValueKey('lender_profit_${rec.id}'),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
+                                NetProfit(:final amount) => Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: AppBadge(
+                                      backgroundColor: semantic.greenContainer,
+                                      foregroundColor: semantic.green,
+                                      child: Text(
+                                        '${AppText.profitNet}: ${formatCurrency(amount)}',
+                                        key: ValueKey('lender_profit_${rec.id}'),
+                                      ),
                                     ),
                                   ),
                                 NoProfit() => const SizedBox.shrink(),
@@ -431,10 +468,12 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
           ),
         ),
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: buildBody(),
+      body: AppCanvasBackdrop(
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: buildBody(),
+        ),
       ),
     );
   }

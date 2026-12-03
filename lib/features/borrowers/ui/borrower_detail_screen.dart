@@ -314,26 +314,54 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
               ),
               const Gap(AppTokens.space16),
 
-              AppCard(
-                tonal: true,
+              AppGlassCard(
                 padding: const EdgeInsets.all(AppTokens.space16),
-                child: Wrap(
-                  spacing: AppTokens.space16,
-                  runSpacing: AppTokens.space6,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Active records: $activeCount'),
-                    Text(
-                      'Principal lent: ${formatCurrency(Money(activePrincipalPaise))}',
-                    ),
-                    Text(
-                      'Total interest accrued: ${formatCurrency(Money(activeInterestPaise))}',
-                      key: const Key('borrower_detail_total_interest'),
-                    ),
-                    Text(
-                      'Total due today: ${formatCurrency(Money(activeTotalDuePaise))}',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: AppFlowPill(
+                        label: 'MONEY LENT · TO COLLECT',
+                        icon: AppIcons.trendingUp,
+                        backgroundColor: theme.colorScheme.primaryContainer,
+                        foregroundColor: theme.colorScheme.onPrimaryContainer,
                       ),
+                    ),
+                    const Gap(AppTokens.space12),
+                    Text(
+                      'Total due today',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const Gap(2),
+                    Text(
+                      formatCurrency(Money(activeTotalDuePaise)),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: theme.colorScheme.primary,
+                        fontFeatures: AppTokens.tabularFigures,
+                      ),
+                    ),
+                    const Gap(AppTokens.space12),
+                    AppKpiGrid(
+                      items: [
+                        AppKpiTileData(
+                          label: 'Active records',
+                          value: '$activeCount',
+                        ),
+                        AppKpiTileData(
+                          label: 'Principal lent',
+                          value: formatCurrency(Money(activePrincipalPaise)),
+                        ),
+                        AppKpiTileData(
+                          tileKey: const Key('borrower_detail_total_interest'),
+                          label: 'Total interest accrued',
+                          value: formatCurrency(Money(activeInterestPaise)),
+                          valueColor: semantic.green,
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -440,10 +468,12 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
           ),
         ),
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: buildBody(),
+      body: AppCanvasBackdrop(
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: buildBody(),
+        ),
       ),
     );
   }

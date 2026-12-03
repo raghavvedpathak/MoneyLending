@@ -137,42 +137,44 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               label: const Text('New Record'),
             )
           : null,
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: switch (uiState) {
-          UiLoading<DashboardViewData>() => const Center(
-              child: CircularProgressIndicator(),
-            ),
-          UiError<DashboardViewData>(:final message) => Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppTokens.space24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      AppIcons.errorOutline,
-                      color: semantic.red,
-                      size: AppTokens.iconSizeLarge,
-                    ),
-                    const Gap(AppTokens.space12),
-                    Text(message, textAlign: TextAlign.center),
-                  ],
+      body: AppCanvasBackdrop(
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: switch (uiState) {
+            UiLoading<DashboardViewData>() => const Center(
+                child: CircularProgressIndicator(),
+              ),
+            UiError<DashboardViewData>(:final message) => Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppTokens.space24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        AppIcons.errorOutline,
+                        color: semantic.red,
+                        size: AppTokens.iconSizeLarge,
+                      ),
+                      const Gap(AppTokens.space12),
+                      Text(message, textAlign: TextAlign.center),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          UiSuccess<DashboardViewData>(:final data) => _DashboardBody(
-              scrollController: _scrollController,
-              rateCardKey: _rateCardKey,
-              alertsSectionKey: _alertsSectionKey,
-              data: data,
-              liveRates: liveRatesAsync.asData?.value ?? data.debouncedRates,
-              backupBannerSlot: widget.backupBannerSlot,
-              onTapStaleRatesBanner: _scrollToRateCard,
-              onTapOverdueBanner: widget.onOpenOverdue ??
-                  () => context.go(AppRoute.reportsOverdue.path),
-            ),
-        },
+            UiSuccess<DashboardViewData>(:final data) => _DashboardBody(
+                scrollController: _scrollController,
+                rateCardKey: _rateCardKey,
+                alertsSectionKey: _alertsSectionKey,
+                data: data,
+                liveRates: liveRatesAsync.asData?.value ?? data.debouncedRates,
+                backupBannerSlot: widget.backupBannerSlot,
+                onTapStaleRatesBanner: _scrollToRateCard,
+                onTapOverdueBanner: widget.onOpenOverdue ??
+                    () => context.go(AppRoute.reportsOverdue.path),
+              ),
+          },
+        ),
       ),
     );
   }
@@ -930,8 +932,8 @@ class _SummaryCardsGrid extends StatelessWidget {
 
     return ResponsiveCardGrid(
       children: [
-        // Borrowers card (money lent)
-        AppCard(
+        // Borrowers card (money lent · coming in)
+        AppGlassCard(
           key: const Key('dashboard_borrowers_card'),
           padding: const EdgeInsets.all(AppTokens.space16),
           onTap: () => context.go(AppRoute.borrowers.path),
@@ -954,7 +956,7 @@ class _SummaryCardsGrid extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          AppText.dashboardBorrowersSubtitle,
+                          '${AppText.dashboardBorrowersSubtitle} · To collect',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
@@ -997,41 +999,29 @@ class _SummaryCardsGrid extends StatelessWidget {
                 ],
               ),
               const Gap(AppTokens.space12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppTokens.space12),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(AppTokens.radius12),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: AppMetricCell(
-                        label: 'Principal lent',
-                        value: formatCurrency(stats.totalPrincipalLent),
-                      ),
+              AppKpiGrid(
+                items: [
+                  AppKpiTileData(
+                    label: 'Principal lent',
+                    value: formatCurrency(stats.totalPrincipalLent),
+                  ),
+                  AppKpiTileData(
+                    label: 'Interest accrued',
+                    value: formatCurrency(
+                      stats.totalInterestAccruedBorrowers,
                     ),
-                    const Gap(AppTokens.space12),
-                    Expanded(
-                      child: AppMetricCell(
-                        label: 'Interest accrued',
-                        value: formatCurrency(
-                          stats.totalInterestAccruedBorrowers,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
 
-        // Lenders card (money borrowed)
-        AppCard(
+        // Lenders card (money borrowed · going out)
+        AppGlassCard(
           key: const Key('dashboard_lenders_card'),
           padding: const EdgeInsets.all(AppTokens.space16),
+          borderColor: semantic.amber.withValues(alpha: 0.30),
           onTap: () => context.go(AppRoute.borrowersLendersSegment.path),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1056,7 +1046,7 @@ class _SummaryCardsGrid extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          AppText.dashboardLendersSubtitle,
+                          '${AppText.dashboardLendersSubtitle} · To pay',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
@@ -1099,39 +1089,26 @@ class _SummaryCardsGrid extends StatelessWidget {
                 ],
               ),
               const Gap(AppTokens.space12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppTokens.space12),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(AppTokens.radius12),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: AppMetricCell(
-                        label: 'Principal borrowed',
-                        value: formatCurrency(stats.totalPrincipalBorrowed),
-                      ),
+              AppKpiGrid(
+                items: [
+                  AppKpiTileData(
+                    label: 'Principal borrowed',
+                    value: formatCurrency(stats.totalPrincipalBorrowed),
+                  ),
+                  AppKpiTileData(
+                    label: 'Interest payable',
+                    value: formatCurrency(
+                      stats.totalInterestPayableLenders,
                     ),
-                    const Gap(AppTokens.space12),
-                    Expanded(
-                      child: AppMetricCell(
-                        label: 'Interest payable',
-                        value: formatCurrency(
-                          stats.totalInterestPayableLenders,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
 
         // Net interest (accrued) card
-        AppCard(
+        AppGlassCard(
           key: const Key('dashboard_net_interest_card'),
           padding: const EdgeInsets.all(AppTokens.space16),
           child: Column(
@@ -1161,7 +1138,7 @@ class _SummaryCardsGrid extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          'Accrued spread (Lent minus Borrowed)',
+                          'Earned on lending minus owed on borrowing',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
@@ -1171,7 +1148,7 @@ class _SummaryCardsGrid extends StatelessWidget {
                   ),
                 ],
               ),
-              const Gap(AppTokens.space16),
+              const Gap(AppTokens.space12),
               Text(
                 formatCurrency(stats.netInterest),
                 key: const Key('dashboard_net_interest_value'),
@@ -1182,6 +1159,21 @@ class _SummaryCardsGrid extends StatelessWidget {
                       : (isPos ? semantic.green : null),
                   fontFeatures: AppTokens.tabularFigures,
                 ),
+              ),
+              const Gap(AppTokens.space12),
+              AppKpiGrid(
+                items: [
+                  AppKpiTileData(
+                    label: 'Earned (Borrowers)',
+                    value: formatCurrency(stats.totalInterestAccruedBorrowers),
+                    valueColor: semantic.green,
+                  ),
+                  AppKpiTileData(
+                    label: 'Owed (Lenders)',
+                    value: formatCurrency(stats.totalInterestPayableLenders),
+                    valueColor: semantic.amber,
+                  ),
+                ],
               ),
             ],
           ),

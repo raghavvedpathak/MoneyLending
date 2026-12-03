@@ -176,14 +176,15 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
                   child: Scaffold(
                     key: const Key('app_lock_gate_screen'),
                     backgroundColor: colors.surface,
-                    body: SafeArea(
-                      child: Center(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(AppTokens.space24),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 400),
-                            child: AppCard(
-                              padding: const EdgeInsets.all(AppTokens.space24),
+                    body: AppCanvasBackdrop(
+                      child: SafeArea(
+                        child: Center(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(AppTokens.space24),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 400),
+                              child: AppGlassCard(
+                                padding: const EdgeInsets.all(AppTokens.space24),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -318,6 +319,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
                     ),
                   ),
                 ),
+              ),
               ],
             ),
           ),

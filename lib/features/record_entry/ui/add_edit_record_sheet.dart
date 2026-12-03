@@ -1075,9 +1075,11 @@ class _InterestCalculationPreviewCard extends StatelessWidget {
       }
     }
 
-    return AppCard(
+    return AppGlassCard(
       key: const Key('record_interest_preview_card'),
-      tonal: true,
+      tintColor: state.type.isBorrower
+          ? colors.primaryContainer.withValues(alpha: 0.45)
+          : context.appColors.amberContainer.withValues(alpha: 0.55),
       padding: const EdgeInsets.all(AppTokens.space12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

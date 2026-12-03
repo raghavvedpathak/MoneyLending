@@ -1304,7 +1304,8 @@ void main() {
             find.byKey(const Key('lender_detail_total_interest')),
             findsOneWidget,
           );
-          expect(find.text('Interest payable: ₹300.00'), findsOneWidget);
+          expect(find.text('Interest payable'), findsOneWidget);
+          expect(find.text('₹300.00'), findsWidgets);
           expect(
             find.byKey(ValueKey('lender_record_interest_${lRec.id}')),
             findsOneWidget,

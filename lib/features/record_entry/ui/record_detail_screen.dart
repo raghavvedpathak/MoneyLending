@@ -412,9 +412,11 @@ class RecordDetailScreen extends ConsumerWidget {
                 ),
 
               // Hero Summary Header Card
-              AppCard(
-                tonal: true,
+              AppGlassCard(
                 padding: const EdgeInsets.all(AppTokens.space16),
+                borderColor: record.type.isBorrower
+                    ? null
+                    : colors.amber.withValues(alpha: 0.30),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -423,6 +425,20 @@ class RecordDetailScreen extends ConsumerWidget {
                       runSpacing: AppTokens.space4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        AppFlowPill(
+                          label: record.type.isBorrower
+                              ? 'COLLECT FROM BORROWER'
+                              : 'PAY TO LENDER',
+                          icon: record.type.isBorrower
+                              ? AppIcons.trendingUp
+                              : AppIcons.trendingDown,
+                          backgroundColor: record.type.isBorrower
+                              ? theme.colorScheme.primaryContainer
+                              : colors.amberContainer,
+                          foregroundColor: record.type.isBorrower
+                              ? theme.colorScheme.onPrimaryContainer
+                              : colors.amber,
+                        ),
                         Text(
                           record.transactionId,
                           style: theme.textTheme.titleMedium?.copyWith(
@@ -860,17 +876,19 @@ class RecordDetailScreen extends ConsumerWidget {
           if (record != null) _buildOverflowMenu(context, ref, record, today),
         ],
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: buildBody(),
+      body: AppCanvasBackdrop(
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: buildBody(),
+        ),
       ),
       bottomNavigationBar: useStickyBottomActions
-          ? Container(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                border: Border(top: BorderSide(color: colors.borderSubtle)),
-              ),
+          ? AppGlassBar(
+              border: Border(top: BorderSide(color: colors.borderSubtle)),
+              boxShadow: theme.brightness == Brightness.dark
+                  ? AppTokens.navDockShadowsDark
+                  : AppTokens.navDockShadows,
               child: SafeArea(
                 top: false,
                 child: Padding(

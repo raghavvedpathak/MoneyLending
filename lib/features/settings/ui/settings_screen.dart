@@ -646,10 +646,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       appBar: AppBar(
         title: const Text(AppText.tabSettings),
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: ContentFrame(
+      body: AppCanvasBackdrop(
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: ContentFrame(
           child: settingsAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (err, _) => Center(child: Text(err.toString())),
@@ -1280,6 +1281,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               );
             },
           ),
+        ),
         ),
       ),
     );
