@@ -236,41 +236,65 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
         leading: const AppBackButton(),
         title: const Text('Item Market Rates'),
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: ContentFrame(
-          child: ratesAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (err, _) => Center(child: Text(err.toString())),
-            data: (rates) {
-              final sortedRates = List<ItemRate>.from(rates)
-                ..sort((a, b) => a.itemCategory
-                    .toLowerCase()
-                    .compareTo(b.itemCategory.toLowerCase()));
+      body: AppCanvasBackdrop(
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: ContentFrame(
+            child: ratesAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Center(child: Text(err.toString())),
+              data: (rates) {
+                final sortedRates = List<ItemRate>.from(rates)
+                  ..sort((a, b) => a.itemCategory
+                      .toLowerCase()
+                      .compareTo(b.itemCategory.toLowerCase()));
 
-              return SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  AppTokens.space16,
-                  AppTokens.space12,
-                  AppTokens.space16,
-                  MediaQuery.paddingOf(context).bottom + AppTokens.space24,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AppCard(
-                      padding: const EdgeInsets.all(AppTokens.space16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Add Category / Rate',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
+                return SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    AppTokens.space16,
+                    AppTokens.space12,
+                    AppTokens.space16,
+                    MediaQuery.paddingOf(context).bottom + AppTokens.space24,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppGlassCard(
+                        padding: const EdgeInsets.all(AppTokens.space16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                AppIconBadge(
+                                  icon: AppIcons.add,
+                                  backgroundColor: colors.amberContainer,
+                                  foregroundColor: colors.amber,
+                                ),
+                                const Gap(AppTokens.space12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Add Category / Rate',
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Create a new collateral item category and starting per-gram rate',
+                                        style: theme.textTheme.bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          const Gap(AppTokens.space12),
+                            const Gap(AppTokens.space12),
                           AppFormField(
                             label: 'Category name',
                             child: AppInput(
@@ -370,19 +394,21 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
                     ),
                     const Gap(AppTokens.space8),
                     if (sortedRates.isEmpty)
-                      const AppCard(
+                      const AppGlassCard(
                         padding: EdgeInsets.all(AppTokens.space16),
                         child: Text(AppText.emptyItemCategories),
                       )
                     else
                       for (final rate in sortedRates) ...[
-                        AppCard(
+                        AppGlassCard(
                           key: ValueKey('item_rates_row_${rate.itemCategory}'),
                           padding: EdgeInsets.zero,
                           child: AppListTile(
-                            leading: const AppIconBadge(
+                            leading: AppIconBadge(
                               icon: AppIcons.category,
                               size: 36,
+                              backgroundColor: colors.amberContainer,
+                              foregroundColor: colors.amber,
                             ),
                             title: Text(rate.itemCategory),
                             subtitle: Text(
@@ -394,11 +420,12 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
                                 Text(
                                   '${formatCurrency(rate.ratePerUnit)}/g',
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: AppTokens.tabularFigures,
                                   ),
                                 ),
                                 const Gap(AppTokens.space8),
-                                AppButton.outline(
+                                AppButton.tonal(
                                   key: ValueKey(
                                     'item_rates_update_${rate.itemCategory}',
                                   ),
@@ -418,6 +445,7 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
               );
             },
           ),
+        ),
         ),
       ),
     );

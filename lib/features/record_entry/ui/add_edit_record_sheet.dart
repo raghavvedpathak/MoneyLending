@@ -67,6 +67,7 @@ class _AddEditRecordBottomSheetState
   late final AddEditRecordArgs _args;
   late final TextEditingController _rateController;
   late final FocusNode _subformFocusNode;
+  final GlobalKey _formBodyKey = GlobalKey();
   final GlobalKey<DateInputFieldState> _startDateFieldKey = GlobalKey();
   final GlobalKey<DateInputFieldState> _endDateFieldKey = GlobalKey();
   bool _syncingRateController = false;
@@ -246,9 +247,6 @@ class _AddEditRecordBottomSheetState
     final labels = RecordLabels.forType(state.type);
     final media = MediaQuery.of(context);
     final screenHeight = media.size.height;
-    final availableHeight =
-        (screenHeight - media.viewInsets.bottom).clamp(160.0, screenHeight);
-    final isCrampedViewport = availableHeight < 480.0;
 
     final startMinDate = state.type.isLender &&
             state.linkedRecordStartDate != null &&
@@ -581,40 +579,29 @@ class _AddEditRecordBottomSheetState
       );
     }
 
+    final keyedFormBody = KeyedSubtree(
+      key: _formBodyKey,
+      child: formBodyContent,
+    );
+
+    // Base scrollable layout strictly on static screen size / text scale —
+    // never on viewInsets.bottom — so opening the soft keyboard never swaps the
+    // widget tree or unmounts the focused TextField.
+    final useSingleScrollLayout =
+        screenHeight < 700.0 || media.textScaler.scale(14.0) > 20.0;
+
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             _handleCancel(notifier),
       },
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isCramped =
-              isCrampedViewport || constraints.maxHeight < 480.0;
-          return ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: screenHeight * 0.9),
-            child: isCramped
-                ? SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        headerWidget,
-                        Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: colors.borderSubtle,
-                        ),
-                        formBodyContent,
-                        Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: colors.borderSubtle,
-                        ),
-                        footerWidget,
-                      ],
-                    ),
-                  )
-                : Column(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: screenHeight * 0.9),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+          child: useSingleScrollLayout
+              ? SingleChildScrollView(
+                  child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -624,11 +611,7 @@ class _AddEditRecordBottomSheetState
                         thickness: 1,
                         color: colors.borderSubtle,
                       ),
-                      Flexible(
-                        child: SingleChildScrollView(
-                          child: formBodyContent,
-                        ),
-                      ),
+                      keyedFormBody,
                       Divider(
                         height: 1,
                         thickness: 1,
@@ -637,8 +620,31 @@ class _AddEditRecordBottomSheetState
                       footerWidget,
                     ],
                   ),
-          );
-        },
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    headerWidget,
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: colors.borderSubtle,
+                    ),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: keyedFormBody,
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: colors.borderSubtle,
+                    ),
+                    footerWidget,
+                  ],
+                ),
+        ),
       ),
     );
   }

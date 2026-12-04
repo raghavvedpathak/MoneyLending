@@ -638,9 +638,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(appSettingsProvider);
+    final ratesAsync = ref.watch(currentRatesProvider);
     final lockState = ref.watch(appLockControllerProvider);
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final colors = context.appColors;
+    final rateCount = ratesAsync.asData?.value.length;
 
     return Scaffold(
       appBar: AppBar(
@@ -678,53 +681,230 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         : () => _chooseBackupFolder(settings),
                   ),
 
+                  // Modern Status Summary Card
+                  AppGlassCard(
+                    padding: const EdgeInsets.all(AppTokens.space16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            AppIconBadge(
+                              icon: AppIcons.lenders,
+                              size: 42,
+                              backgroundColor: colors.amberContainer,
+                              foregroundColor: colors.amber,
+                            ),
+                            const Gap(AppTokens.space12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    settings.name.trim().isEmpty
+                                        ? 'Your Lending Business'
+                                        : settings.name.trim(),
+                                    style: theme.textTheme.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const Gap(2),
+                                  Text(
+                                    'Default rate ${formatRate(settings.defaultInterestRate)}%/month${settings.phone.trim().isNotEmpty ? ' · ${settings.phone.trim()}' : ''}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Gap(AppTokens.space12),
+                        Wrap(
+                          spacing: AppTokens.space8,
+                          runSpacing: AppTokens.space6,
+                          children: [
+                            AppFlowPill(
+                              icon: AppIcons.backup,
+                              label: decodedFolder == null
+                                  ? 'No backup folder'
+                                  : (settings.lastBackupAt != null
+                                      ? 'Backup ready'
+                                      : 'Folder selected'),
+                              backgroundColor: decodedFolder != null &&
+                                      settings.lastBackupAt != null
+                                  ? colors.greenContainer
+                                  : (decodedFolder != null
+                                      ? colors.amberContainer
+                                      : colorScheme.surfaceContainer),
+                              foregroundColor: decodedFolder != null &&
+                                      settings.lastBackupAt != null
+                                  ? colors.green
+                                  : (decodedFolder != null
+                                      ? colors.amber
+                                      : colorScheme.onSurfaceVariant),
+                            ),
+                            AppFlowPill(
+                              icon: AppIcons.lock,
+                              label: lockState.enabled
+                                  ? 'PIN Lock Active'
+                                  : 'PIN Lock Off',
+                              backgroundColor: lockState.enabled
+                                  ? colors.greenContainer
+                                  : colorScheme.surfaceContainer,
+                              foregroundColor: lockState.enabled
+                                  ? colors.green
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Gap(AppTokens.space16),
+
+                  // Quick Navigation: Item Market Rates + Audit Log
+                  const AppSectionHeader(
+                    title: 'Rates & History',
+                  ),
+                  AppGlassCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        AppListTile(
+                          key: const Key('settings_item_rates_tile'),
+                          leading: AppIconBadge(
+                            icon: AppIcons.category,
+                            backgroundColor: colors.amberContainer,
+                            foregroundColor: colors.amber,
+                          ),
+                          title: const Text('Item Market Rates'),
+                          subtitle: const Text(
+                            'Add categories, edit per-gram rates, and set effective dates',
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (rateCount != null) ...[
+                                AppBadge(
+                                  child: Text('$rateCount'),
+                                ),
+                                const Gap(AppTokens.space6),
+                              ],
+                              const Icon(AppIcons.arrowForward, size: 18),
+                            ],
+                          ),
+                          onTap: () =>
+                              openPush(context, AppRoute.settingsItemRates),
+                        ),
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: colors.borderSubtle,
+                        ),
+                        AppListTile(
+                          key: const Key('settings_audit_log_tile'),
+                          leading: const AppIconBadge(icon: AppIcons.history),
+                          title: const Text('Audit Log'),
+                          subtitle: const Text(
+                            'View record, party, and restore history',
+                          ),
+                          trailing:
+                              const Icon(AppIcons.arrowForward, size: 18),
+                          onTap: () =>
+                              openPush(context, AppRoute.settingsAuditLog),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Gap(AppTokens.space16),
+
                   // Business Info & Default Interest Rate
                   const AppSectionHeader(
                     title: 'Business & Interest Defaults',
                   ),
-                  AppCard(
+                  AppGlassCard(
                     padding: const EdgeInsets.all(AppTokens.space16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(
                           children: [
-                            const AppIconBadge(icon: AppIcons.lenders),
+                            AppIconBadge(
+                              icon: AppIcons.lenders,
+                              backgroundColor: colors.amberContainer,
+                              foregroundColor: colors.amber,
+                            ),
                             const Gap(AppTokens.space12),
                             Expanded(
-                              child: Text(
-                                'Business Info & Default Rate',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Business Info & Default Rate',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Appears on PDF statements and pre-fills new records',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                        const Gap(AppTokens.space12),
-                        AppFormField(
-                          label: 'Business / Lender Name',
-                          child: AppInput(
-                            key: const Key('settings_business_name_field'),
-                            controller: _nameCtrl,
-                            onChanged: (_) {
-                              if (_syncingControllers) return;
-                              _businessDirty = true;
-                            },
-                          ),
-                        ),
-                        const Gap(AppTokens.space12),
-                        AppFormField(
-                          label: 'Phone Number',
-                          child: AppInput(
-                            key: const Key('settings_business_phone_field'),
-                            controller: _phoneCtrl,
-                            keyboardType: TextInputType.phone,
-                            onChanged: (_) {
-                              if (_syncingControllers) return;
-                              _businessDirty = true;
-                            },
-                          ),
+                        const Gap(AppTokens.space16),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final nameField = AppFormField(
+                              label: 'Business / Lender Name',
+                              child: AppInput(
+                                key: const Key('settings_business_name_field'),
+                                controller: _nameCtrl,
+                                textInputAction: TextInputAction.next,
+                                onChanged: (_) {
+                                  if (_syncingControllers) return;
+                                  _businessDirty = true;
+                                },
+                              ),
+                            );
+                            final phoneField = AppFormField(
+                              label: 'Phone Number',
+                              child: AppInput(
+                                key: const Key('settings_business_phone_field'),
+                                controller: _phoneCtrl,
+                                keyboardType: TextInputType.phone,
+                                textInputAction: TextInputAction.next,
+                                onChanged: (_) {
+                                  if (_syncingControllers) return;
+                                  _businessDirty = true;
+                                },
+                              ),
+                            );
+                            if (constraints.maxWidth >= 520) {
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: nameField),
+                                  const Gap(AppTokens.space12),
+                                  Expanded(child: phoneField),
+                                ],
+                              );
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                nameField,
+                                const Gap(AppTokens.space12),
+                                phoneField,
+                              ],
+                            );
+                          },
                         ),
                         const Gap(AppTokens.space12),
                         AppFormField(
@@ -751,6 +931,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
+                            textInputAction: TextInputAction.done,
+                            trailing: Text(
+                              '%',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
                             onChanged: (v) {
                               if (_syncingControllers) return;
                               _businessDirty = true;
@@ -769,54 +957,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             key: const Key('settings_save_business_button'),
                             enabled: !_isBusy,
                             onPressed: _saveBusinessInfo,
+                            leading: const Icon(AppIcons.check, size: 16),
                             child: const Text('Save business info'),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Gap(AppTokens.space16),
-
-                  // Existing Item Market Rates + Audit Log
-                  const AppSectionHeader(
-                    title: 'Rates & History',
-                  ),
-                  AppCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        AppListTile(
-                          key: const Key('settings_item_rates_tile'),
-                          leading: AppIconBadge(
-                            icon: AppIcons.category,
-                            backgroundColor: colors.amberContainer,
-                            foregroundColor: colors.amber,
-                          ),
-                          title: const Text('Item Market Rates'),
-                          subtitle: const Text(
-                            'Manage categories, live rates per gram, and effective dates',
-                          ),
-                          trailing:
-                              const Icon(AppIcons.arrowForward, size: 18),
-                          onTap: () =>
-                              openPush(context, AppRoute.settingsItemRates),
-                        ),
-                        Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: colors.borderSubtle,
-                        ),
-                        AppListTile(
-                          key: const Key('settings_audit_log_tile'),
-                          leading: const AppIconBadge(icon: AppIcons.history),
-                          title: const Text('Audit Log'),
-                          subtitle: const Text(
-                            'View record, party, and restore history',
-                          ),
-                          trailing:
-                              const Icon(AppIcons.arrowForward, size: 18),
-                          onTap: () =>
-                              openPush(context, AppRoute.settingsAuditLog),
                         ),
                       ],
                     ),
@@ -827,7 +970,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const AppSectionHeader(
                     title: 'Backup & Data Portability',
                   ),
-                  AppCard(
+                  AppGlassCard(
                     padding: const EdgeInsets.all(AppTokens.space16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -837,120 +980,160 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             const AppIconBadge(icon: AppIcons.backup),
                             const Gap(AppTokens.space12),
                             Expanded(
-                              child: Text(
-                                'Backup & Restore',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Backup & Restore',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    AppText.crossDeviceTransferNote,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                        const Gap(AppTokens.space8),
-                        Text(
-                          AppText.crossDeviceTransferNote,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
                         const Gap(AppTokens.space12),
-                        AppListTile(
-                          key: const Key('settings_backup_folder_tile'),
+                        Container(
                           padding: const EdgeInsets.symmetric(
-                            vertical: AppTokens.space8,
+                            horizontal: AppTokens.space12,
+                            vertical: AppTokens.space4,
                           ),
-                          leading: const Icon(AppIcons.folder, size: 18),
-                          title: const Text('Backup folder'),
-                          subtitle: Text(
-                            decodedFolder?.displayName ??
-                                AppText.noBackupFolderSet,
-                          ),
-                          trailing: AppButton.outline(
-                            key: const Key('settings_choose_folder_button'),
-                            size: AppButtonSize.sm,
-                            enabled: !_isBusy,
-                            onPressed: () => _chooseBackupFolder(settings),
-                            child: const Text('Choose'),
-                          ),
-                        ),
-                        InkWell(
-                          key: const Key('settings_auto_backup_switch'),
-                          borderRadius:
-                              BorderRadius.circular(AppTokens.radius8),
-                          onTap: _isBusy
-                              ? null
-                              : () async {
-                                  await ref
-                                      .read(settingsRepositoryProvider)
-                                      .updateDeviceLocalSettings(
-                                        autoBackupEnabled:
-                                            !settings.autoBackupEnabled,
-                                      );
-                                },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: AppTokens.space8,
+                          decoration: BoxDecoration(
+                            color: colorScheme.surfaceContainerLow,
+                            borderRadius:
+                                BorderRadius.circular(AppTokens.radius12),
+                            border: Border.all(
+                              color: colorScheme.outlineVariant
+                                  .withValues(alpha: 0.75),
                             ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                          ),
+                          child: Column(
+                            children: [
+                              AppListTile(
+                                key: const Key('settings_backup_folder_tile'),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: AppTokens.space8,
+                                ),
+                                leading: const Icon(AppIcons.folder, size: 18),
+                                title: const Text('Backup folder'),
+                                subtitle: Text(
+                                  decodedFolder?.displayName ??
+                                      AppText.noBackupFolderSet,
+                                ),
+                                trailing: AppButton.outline(
+                                  key:
+                                      const Key('settings_choose_folder_button'),
+                                  size: AppButtonSize.sm,
+                                  enabled: !_isBusy,
+                                  onPressed: () => _chooseBackupFolder(settings),
+                                  child: const Text('Choose'),
+                                ),
+                              ),
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: colors.borderSubtle,
+                              ),
+                              InkWell(
+                                key: const Key('settings_auto_backup_switch'),
+                                borderRadius:
+                                    BorderRadius.circular(AppTokens.radius8),
+                                onTap: _isBusy
+                                    ? null
+                                    : () async {
+                                        await ref
+                                            .read(settingsRepositoryProvider)
+                                            .updateDeviceLocalSettings(
+                                              autoBackupEnabled:
+                                                  !settings.autoBackupEnabled,
+                                            );
+                                      },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: AppTokens.space8,
+                                  ),
+                                  child: Row(
                                     children: [
-                                      Text(
-                                        'Automatic backups',
-                                        style:
-                                            theme.textTheme.bodyMedium?.copyWith(
-                                          fontWeight: FontWeight.w500,
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Automatic backups',
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            Text(
+                                              'Save to backup folder on launch and when leaving',
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                color: colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      Text(
-                                        'Automatically save to your backup folder on launch and when leaving the app',
-                                        style:
-                                            theme.textTheme.bodySmall?.copyWith(
-                                          color: theme
-                                              .colorScheme.onSurfaceVariant,
-                                        ),
+                                      const Gap(AppTokens.space8),
+                                      AppSwitch(
+                                        value: settings.autoBackupEnabled,
+                                        enabled: !_isBusy,
+                                        onChanged: _isBusy
+                                            ? null
+                                            : (val) async {
+                                                await ref
+                                                    .read(
+                                                      settingsRepositoryProvider,
+                                                    )
+                                                    .updateDeviceLocalSettings(
+                                                      autoBackupEnabled: val,
+                                                    );
+                                              },
                                       ),
                                     ],
                                   ),
                                 ),
-                                const Gap(AppTokens.space8),
-                                AppSwitch(
-                                  value: settings.autoBackupEnabled,
-                                  enabled: !_isBusy,
-                                  onChanged: _isBusy
-                                      ? null
-                                      : (val) async {
-                                          await ref
-                                              .read(settingsRepositoryProvider)
-                                              .updateDeviceLocalSettings(
-                                                autoBackupEnabled: val,
-                                              );
-                                        },
+                              ),
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: colors.borderSubtle,
+                              ),
+                              AppListTile(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: AppTokens.space8,
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        AppListTile(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppTokens.space8,
-                          ),
-                          leading: const Icon(AppIcons.backup, size: 18),
-                          title: const Text('Last backup'),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(_formatEpochLocal(settings.lastBackupAt)),
-                              if (settings.lastBackupError != null &&
-                                  settings.lastBackupError!.trim().isNotEmpty)
-                                Text(
-                                  settings.lastBackupError!,
-                                  key: const Key('settings_last_backup_error'),
-                                  style: TextStyle(color: colors.red),
+                                leading: const Icon(AppIcons.backup, size: 18),
+                                title: const Text('Last backup'),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(_formatEpochLocal(settings.lastBackupAt)),
+                                    if (settings.lastBackupError != null &&
+                                        settings.lastBackupError!
+                                            .trim()
+                                            .isNotEmpty)
+                                      Text(
+                                        settings.lastBackupError!,
+                                        key: const Key(
+                                          'settings_last_backup_error',
+                                        ),
+                                        style: TextStyle(color: colors.red),
+                                      ),
+                                  ],
                                 ),
+                              ),
                             ],
                           ),
                         ),
@@ -1026,13 +1209,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
                   ),
-                  const Gap(AppTokens.space12),
+                  const Gap(AppTokens.space16),
 
                   // App Lock & Security
                   const AppSectionHeader(
                     title: 'Security & Privacy',
                   ),
-                  AppCard(
+                  AppGlassCard(
                     key: const Key('settings_app_lock_card'),
                     padding: const EdgeInsets.all(AppTokens.space16),
                     child: Column(
@@ -1049,6 +1232,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
+                            ),
+                            AppBadge(
+                              backgroundColor: lockState.enabled
+                                  ? colors.greenContainer
+                                  : colorScheme.surfaceContainer,
+                              foregroundColor: lockState.enabled
+                                  ? colors.green
+                                  : colorScheme.onSurfaceVariant,
+                              child: Text(lockState.enabled ? 'Active' : 'Off'),
                             ),
                           ],
                         ),
@@ -1094,8 +1286,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                             : 'Disabled',
                                         style:
                                             theme.textTheme.bodySmall?.copyWith(
-                                          color: theme
-                                              .colorScheme.onSurfaceVariant,
+                                          color: colorScheme.onSurfaceVariant,
                                         ),
                                       ),
                                     ],
@@ -1172,7 +1363,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       ? 'Biometrics / Windows Hello ready on unlock screen'
                                       : 'Biometrics / Windows Hello not configured on this device (PIN required)',
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                    color: colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                               ),
@@ -1185,7 +1376,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const Gap(AppTokens.space12),
 
                   // Notifications Privacy Detail
-                  AppCard(
+                  AppGlassCard(
                     key: const Key('settings_notifications_card'),
                     padding: const EdgeInsets.all(AppTokens.space16),
                     child: Column(
@@ -1195,15 +1386,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           children: [
                             const AppIconBadge(icon: AppIcons.notifications),
                             const Gap(AppTokens.space12),
-                            Text(
-                              'Notifications',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Notifications',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Choose how much detail appears in reminder alerts',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                        const Gap(AppTokens.space8),
+                        const Gap(AppTokens.space12),
                         _NotifRadioOption(
                           key: const Key('settings_notif_counts_only'),
                           selected: !settings.notificationDetail,
@@ -1216,7 +1420,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 notificationDetail: false,
                               ),
                         ),
-                        const Gap(AppTokens.space6),
+                        const Gap(AppTokens.space8),
                         _NotifRadioOption(
                           key: const Key('settings_notif_names_amounts'),
                           selected: settings.notificationDetail,
@@ -1232,21 +1436,45 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
                   ),
-                  const Gap(AppTokens.space12),
+                  const Gap(AppTokens.space16),
 
                   // Danger Zone
-                  AppCard(
+                  AppGlassCard(
+                    tintColor: colors.redContainer.withValues(alpha: 0.35),
                     borderColor: colors.red.withValues(alpha: 0.4),
                     padding: const EdgeInsets.all(AppTokens.space16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          'Danger Zone',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colors.red,
-                          ),
+                        Row(
+                          children: [
+                            AppIconBadge(
+                              icon: AppIcons.warning,
+                              backgroundColor: colors.redContainer,
+                              foregroundColor: colors.red,
+                            ),
+                            const Gap(AppTokens.space12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Danger Zone',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: colors.red,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Permanently erase ledger data or reset app defaults',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                         const Gap(AppTokens.space12),
                         Wrap(
@@ -1340,36 +1568,54 @@ class _NotifRadioOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppTokens.radius8),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppTokens.space6),
-        child: Row(
-          children: [
-            _RadioDot(selected: selected),
-            const Gap(AppTokens.space12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w500,
+    final colors = theme.colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: selected
+            ? colors.primaryContainer.withValues(alpha: 0.45)
+            : colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        border: Border.all(
+          color: selected
+              ? colors.secondary.withValues(alpha: 0.45)
+              : colors.outlineVariant.withValues(alpha: 0.7),
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTokens.space12,
+            vertical: AppTokens.space8,
+          ),
+          child: Row(
+            children: [
+              _RadioDot(selected: selected),
+              const Gap(AppTokens.space12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ),
                     ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1402,8 +1648,6 @@ class _SetOrChangePinDialogState extends ConsumerState<_SetOrChangePinDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final theme = Theme.of(context);
     return AppDialog(
       title: Text(widget.requireCurrentPin ? 'Change PIN' : 'Set App Lock PIN'),
       actions: [
@@ -1489,15 +1733,6 @@ class _SetOrChangePinDialogState extends ConsumerState<_SetOrChangePinDialog> {
                 ],
               ),
             ),
-            if (_errorMsg != null) ...[
-              const Gap(AppTokens.space4),
-              Text(
-                _errorMsg!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.red,
-                ),
-              ),
-            ],
           ],
         ),
       ),

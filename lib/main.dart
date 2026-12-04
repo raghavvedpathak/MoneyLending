@@ -120,20 +120,18 @@ class _MoneyLendingAppState extends ConsumerState<MoneyLendingApp>
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) =>
           ref.read(appLockControllerProvider.notifier).recordUserActivity(),
-      child: AppShortcuts(
-        child: MaterialApp.router(
-          title: 'Money Lending',
-          theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
-          themeMode: ThemeMode.light,
-          routerConfig: router,
-          debugShowCheckedModeBanner: false,
-          builder: (context, child) {
-            return AppLockGate(
-              child: child ?? const SizedBox.shrink(),
-            );
-          },
-        ),
+      child: MaterialApp.router(
+        title: 'Money Lending',
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: ThemeMode.light,
+        routerConfig: router,
+        debugShowCheckedModeBanner: false,
+        builder: (context, child) {
+          return AppLockGate(
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
       ),
     );
   }

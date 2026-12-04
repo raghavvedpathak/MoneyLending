@@ -371,7 +371,7 @@ class _StaleRateBanner extends StatelessWidget {
   }
 }
 
-class _RateManagementCard extends ConsumerStatefulWidget {
+class _RateManagementCard extends StatelessWidget {
   final List<ItemRate> rates;
 
   const _RateManagementCard({
@@ -380,184 +380,108 @@ class _RateManagementCard extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<_RateManagementCard> createState() =>
-      _RateManagementCardState();
-}
-
-class _RateManagementCardState extends ConsumerState<_RateManagementCard> {
-  final TextEditingController _newNameController = TextEditingController();
-  Money? _newRate;
-  String? _addCategoryError;
-
-  @override
-  void dispose() {
-    _newNameController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _handleAddCategory() async {
-    final notifier = ref.read(dashboardNotifierProvider.notifier);
-    final error = await notifier.addCategory(
-      name: _newNameController.text,
-      rate: _newRate,
-      existingRates: widget.rates,
-    );
-    if (!mounted) return;
-    if (error != null) {
-      setState(() {
-        _addCategoryError = error;
-      });
-    } else {
-      setState(() {
-        _addCategoryError = null;
-        _newNameController.clear();
-        _newRate = null;
-      });
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final semantic = context.appColors;
-    final sortedRates = List<ItemRate>.from(widget.rates)
+    final sortedRates = List<ItemRate>.from(rates)
       ..sort((a, b) =>
           a.itemCategory.toLowerCase().compareTo(b.itemCategory.toLowerCase()));
 
-    return AppCard(
+    return AppGlassCard(
       padding: const EdgeInsets.all(AppTokens.space16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isTightHeader = constraints.maxWidth < 340 ||
+              MediaQuery.textScalerOf(context).scale(14.0) > 20.0;
+          final manageButton = AppButton.ghost(
+            key: const Key('dash_manage_rates_btn'),
+            size: AppButtonSize.sm,
+            onPressed: () => openPush(context, AppRoute.settingsItemRates),
+            trailing: const Icon(AppIcons.arrowForward, size: 16),
+            child: const Text('Manage'),
+          );
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppIconBadge(
-                icon: AppIcons.category,
-                backgroundColor: semantic.amberContainer,
-                foregroundColor: semantic.amber,
-              ),
-              const Gap(AppTokens.space12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppText.dashboardRateManagementTitle,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    Text(
-                      'Live market rates per gram',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const Gap(AppTokens.space12),
-          for (final rate in sortedRates) ...[
-            _RateCategoryRow(
-              key: ValueKey('dash_rate_${rate.itemCategory}'),
-              rate: rate,
-            ),
-            const Gap(AppTokens.space8),
-          ],
-          Divider(height: 1, thickness: 1, color: colors.outlineVariant),
-          const Gap(AppTokens.space12),
-          Container(
-            padding: const EdgeInsets.all(AppTokens.space12),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(AppTokens.radius12),
-              border: Border.all(
-                color: colors.outlineVariant.withValues(alpha: 0.6),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Add category',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
+              Row(
+                children: [
+                  AppIconBadge(
+                    icon: AppIcons.category,
+                    backgroundColor: semantic.amberContainer,
+                    foregroundColor: semantic.amber,
                   ),
-                ),
-                const Gap(AppTokens.space8),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final narrow = constraints.maxWidth < 460;
-                    final nameField = AppFormField(
-                      label: 'Category name',
-                      child: AppInput(
-                        key: const Key('dash_add_category_name'),
-                        controller: _newNameController,
-                        placeholder: const Text('e.g., Gold 22K'),
-                      ),
-                    );
-                    final rateField = MoneyInputField(
-                      key: const Key('dash_add_category_rate'),
-                      value: _newRate,
-                      label: 'Rate (₹/g)',
-                      onChanged: (val) {
-                        setState(() {
-                          _newRate = val;
-                          _addCategoryError = null;
-                        });
-                      },
-                    );
-                    final addButton = AppButton(
-                      key: const Key('dash_add_category_btn'),
-                      onPressed: _handleAddCategory,
-                      leading: const Icon(AppIcons.add, size: 16),
-                      child: const Text('Add'),
-                    );
-
-                    if (narrow) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          nameField,
-                          const Gap(AppTokens.space8),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Expanded(child: rateField),
-                              const Gap(AppTokens.space8),
-                              addButton,
-                            ],
-                          ),
-                        ],
-                      );
-                    }
-
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                  const Gap(AppTokens.space12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(flex: 3, child: nameField),
-                        const Gap(AppTokens.space8),
-                        Expanded(flex: 2, child: rateField),
-                        const Gap(AppTokens.space8),
-                        addButton,
+                        Text(
+                          AppText.dashboardRateManagementTitle,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        Text(
+                          'Update live market rates per gram',
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ],
-                    );
-                  },
+                    ),
+                  ),
+                  if (!isTightHeader) manageButton,
+                ],
+              ),
+              if (isTightHeader) ...[
+                const Gap(AppTokens.space6),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: manageButton,
                 ),
               ],
-            ),
-          ),
-          if (_addCategoryError != null) ...[
-            const Gap(AppTokens.space8),
-            Text(
-              _addCategoryError!,
-              key: const Key('dash_add_category_error'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.error,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ],
+              const Gap(AppTokens.space12),
+              if (sortedRates.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(AppTokens.space12),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(AppTokens.radius12),
+                    border: Border.all(
+                      color: colors.outlineVariant.withValues(alpha: 0.75),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        AppText.emptyItemCategories,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const Gap(AppTokens.space8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: AppButton.tonal(
+                          size: AppButtonSize.sm,
+                          onPressed: () =>
+                              openPush(context, AppRoute.settingsItemRates),
+                          child: const Text('Add in Settings'),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                for (int i = 0; i < sortedRates.length; i++) ...[
+                  if (i > 0) const Gap(AppTokens.space8),
+                  _RateCategoryRow(
+                    key: ValueKey('dash_rate_${sortedRates[i].itemCategory}'),
+                    rate: sortedRates[i],
+                  ),
+                ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -609,71 +533,87 @@ class _RateCategoryRowState extends ConsumerState<_RateCategoryRow> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 460;
-        final labelBlock = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.rate.itemCategory,
-              style: theme.textTheme.titleSmall,
-            ),
-            Text(
-              formatDate(widget.rate.effectiveDate),
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-        );
-
-        final input = MoneyInputField(
-          key: Key('dash_rate_input_${widget.rate.itemCategory}'),
-          value: _editedRate,
-          label: '₹/g',
-          errorText: _errorText,
-          onChanged: (v) {
-            setState(() {
-              _editedRate = v;
-              _errorText = null;
-            });
-          },
-        );
-
-        final button = AppButton.outline(
-          key: Key('dash_rate_update_${widget.rate.itemCategory}'),
-          onPressed: _onUpdatePressed,
-          child: const Text('Update'),
-        );
-
-        if (narrow) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    final colors = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(AppTokens.space12),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.75),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow = constraints.maxWidth < 460;
+          final labelBlock = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              labelBlock,
-              const Gap(AppTokens.space4),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(child: input),
-                  const Gap(AppTokens.space8),
-                  button,
-                ],
+              Text(
+                widget.rate.itemCategory,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                'Effective: ${formatDate(widget.rate.effectiveDate)}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
           );
-        }
 
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(flex: 2, child: labelBlock),
-            const Gap(AppTokens.space12),
-            Expanded(flex: 2, child: input),
-            const Gap(AppTokens.space8),
-            button,
-          ],
-        );
-      },
+          final input = MoneyInputField(
+            key: Key('dash_rate_input_${widget.rate.itemCategory}'),
+            value: _editedRate,
+            label: 'Rate (₹/g)',
+            errorText: _errorText,
+            textInputAction: TextInputAction.done,
+            onChanged: (v) {
+              setState(() {
+                _editedRate = v;
+                _errorText = null;
+              });
+            },
+          );
+
+          final button = AppButton.tonal(
+            key: Key('dash_rate_update_${widget.rate.itemCategory}'),
+            onPressed: _onUpdatePressed,
+            child: const Text('Update'),
+          );
+
+          if (narrow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                labelBlock,
+                const Gap(AppTokens.space8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(child: input),
+                    const Gap(AppTokens.space8),
+                    button,
+                  ],
+                ),
+              ],
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(flex: 2, child: labelBlock),
+              const Gap(AppTokens.space12),
+              Expanded(flex: 2, child: input),
+              const Gap(AppTokens.space8),
+              button,
+            ],
+          );
+        },
+      ),
     );
   }
 }

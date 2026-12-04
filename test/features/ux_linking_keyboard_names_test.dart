@@ -564,4 +564,52 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'Amount field keeps focus and stays visible when soft keyboard viewInsets animate open',
+    (tester) async {
+      final (container, router) = await pumpApp(
+        tester,
+        size: const Size(390, 844),
+      );
+      addTearDown(tester.view.resetViewInsets);
+      try {
+        final ctx = tester.element(find.byType(LedgerScreen));
+        AddEditRecordBottomSheet.show(ctx, initialType: RecordType.borrower);
+        await _pumpUntilSettled(tester);
+
+        final principalField =
+            find.byKey(const Key('record_principal_field'));
+        await tester.ensureVisible(principalField);
+        await _pumpUntilSettled(tester);
+        await tester.tap(principalField);
+        await _pumpUntilSettled(tester);
+
+        final editableFinder = find.descendant(
+          of: principalField,
+          matching: find.byType(EditableText),
+        );
+        final stateBefore = tester.state<EditableTextState>(editableFinder);
+        expect(stateBefore.widget.focusNode.hasFocus, isTrue);
+
+        // Simulate Android soft keyboard opening past 480 dp remaining height
+        tester.view.viewInsets = const FakeViewPadding(bottom: 380);
+        await _pumpUntilSettled(tester);
+
+        final stateAfter = tester.state<EditableTextState>(editableFinder);
+        expect(identical(stateBefore, stateAfter), isTrue);
+        expect(stateAfter.widget.focusNode.hasFocus, isTrue);
+
+        await tester.ensureVisible(principalField);
+        await _pumpUntilSettled(tester);
+        expect(tester.getRect(principalField).bottom, lessThanOrEqualTo(844 - 380 + 4.0));
+
+        await tester.enterText(principalField, '5000');
+        await _pumpUntilSettled(tester);
+        expect(stateAfter.textEditingValue.text, '5000');
+      } finally {
+        await cleanupApp(tester, container, router);
+      }
+    },
+  );
 }

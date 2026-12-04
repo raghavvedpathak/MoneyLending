@@ -120,16 +120,16 @@ abstract final class AppTokens {
   // Soft Ambient Card Shadows (lightweight for 60fps scrolling)
   static const List<BoxShadow> cardShadows = [
     BoxShadow(
-      color: Color(0x080F172A),
-      blurRadius: 6,
-      offset: Offset(0, 2),
+      color: Color(0x0D1C1917),
+      blurRadius: 12,
+      offset: Offset(0, 3),
     ),
   ];
   static const List<BoxShadow> cardShadowsDark = [
     BoxShadow(
-      color: Color(0x26000000),
-      blurRadius: 6,
-      offset: Offset(0, 2),
+      color: Color(0x33000000),
+      blurRadius: 12,
+      offset: Offset(0, 3),
     ),
   ];
   static const List<BoxShadow> navDockShadows = [
@@ -167,29 +167,29 @@ abstract final class AppTokens {
     FontFeature.tabularFigures(),
   ];
 
-  // Charcoal + Warm Gold/Saffron on Crisp Pure White Palette
-  static const Color primaryNavy = Color(0xFF1E293B); // Deep Slate Charcoal
-  static const Color primaryNavyLight = Color(0xFF334155);
-  static const Color primaryTint = Color(0xFFE2E8F0); // Crisp Charcoal Slate Tint
+  // Charcoal + Burnished Gold on Crisp Warm Alabaster Canvas Palette
+  static const Color primaryNavy = Color(0xFF1C1917); // Deep Warm Charcoal
+  static const Color primaryNavyLight = Color(0xFF292524);
+  static const Color primaryTint = Color(0xFFFEF3C7); // Warm Champagne Gold Tint
   static const Color brandSaffron = Color(0xFFFF671F); // Brand Icon Saffron
   static const Color brandSaffronLight = Color(0xFFFFF4EB);
   static const Color accentGold = Color(0xFFB45309); // Burnished Gold
   static const Color accentGoldLight = Color(0xFFFEF3C7);
-  static const Color surfaceLight = Color(0xFFF8FAFC);
+  static const Color surfaceLight = Color(0xFFFBF9F5); // Soft Warm Ivory
   static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color surfaceSubtle = Color(0xFFFFFFFF); // Pure White Page Canvas
-  static const Color surfaceTonal = Color(0xFFF1F5F9); // Cool Slate Tonal Inset
-  static const Color borderSubtle = Color(0xFFE2E8F0);
-  static const Color borderStrong = Color(0xFFCBD5E1);
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textMuted = Color(0xFF64748B);
+  static const Color surfaceSubtle = Color(0xFFF8F7F4); // Warm Alabaster Off-White Canvas
+  static const Color surfaceTonal = Color(0xFFF3F0EA); // Warm Stone Tonal Inset
+  static const Color borderSubtle = Color(0xFFE7E3DA);
+  static const Color borderStrong = Color(0xFFC7C0B3);
+  static const Color textPrimary = Color(0xFF1C1917);
+  static const Color textMuted = Color(0xFF57534E);
 
-  // Dark Surface Palette (Rich Charcoal & Warm Metal)
-  static const Color surfaceDark = Color(0xFF111317);
-  static const Color cardDark = Color(0xFF1A1D23);
-  static const Color cardDarkElevated = Color(0xFF22262E);
-  static const Color borderDark = Color(0xFF2E3440);
-  static const Color textMutedDark = Color(0xFF9CA3AF);
+  // Dark Surface Palette (Rich Charcoal & Warm Gold)
+  static const Color surfaceDark = Color(0xFF141312);
+  static const Color cardDark = Color(0xFF1C1A18);
+  static const Color cardDarkElevated = Color(0xFF24211E);
+  static const Color borderDark = Color(0xFF332E2A);
+  static const Color textMutedDark = Color(0xFFA8A29E);
 
   // Semantic Colors
   static const Color semanticGreen = Color(0xFF059669);
@@ -400,15 +400,15 @@ abstract final class AppTheme {
     primary: AppTokens.primaryNavy,
     onPrimary: Colors.white,
     primaryContainer: AppTokens.primaryTint,
-    onPrimaryContainer: Color(0xFF0F172A),
-    secondary: Color(0xFFC2590A),
+    onPrimaryContainer: Color(0xFF451A03),
+    secondary: AppTokens.accentGold,
     onSecondary: Colors.white,
-    secondaryContainer: AppTokens.brandSaffronLight,
-    onSecondaryContainer: Color(0xFF7C2D12),
-    tertiary: AppTokens.accentGold,
+    secondaryContainer: AppTokens.accentGoldLight,
+    onSecondaryContainer: Color(0xFF78350F),
+    tertiary: Color(0xFF92400E),
     onTertiary: Colors.white,
-    tertiaryContainer: AppTokens.accentGoldLight,
-    onTertiaryContainer: Color(0xFF78350F),
+    tertiaryContainer: AppTokens.brandSaffronLight,
+    onTertiaryContainer: Color(0xFF7C2D12),
     error: AppTokens.semanticRed,
     onError: Colors.white,
     errorContainer: AppTokens.semanticRedContainer,
@@ -418,29 +418,29 @@ abstract final class AppTheme {
     onSurfaceVariant: AppTokens.textMuted,
     outline: AppTokens.borderStrong,
     outlineVariant: AppTokens.borderSubtle,
-    shadow: Color(0x140F172A),
-    scrim: Color(0x730F172A),
+    shadow: Color(0x141C1917),
+    scrim: Color(0x731C1917),
     surfaceContainerLowest: AppTokens.surfaceWhite,
-    surfaceContainerLow: Color(0xFFF8FAFC),
+    surfaceContainerLow: AppTokens.surfaceLight,
     surfaceContainer: AppTokens.surfaceTonal,
-    surfaceContainerHigh: Color(0xFFE2E8F0),
-    surfaceContainerHighest: Color(0xFFCBD5E1),
+    surfaceContainerHigh: Color(0xFFE7E3DA),
+    surfaceContainerHighest: Color(0xFFD6D0C4),
     inverseSurface: AppTokens.textPrimary,
     onInverseSurface: Colors.white,
-    inversePrimary: Color(0xFFCBD5E1),
+    inversePrimary: Color(0xFFFDE68A),
   );
 
   static const ColorScheme _darkColorScheme = ColorScheme(
     brightness: Brightness.dark,
-    primary: Color(0xFFE2E8F0),
-    onPrimary: Color(0xFF0F172A),
-    primaryContainer: Color(0xFF273244),
-    onPrimaryContainer: Color(0xFFF1F5F9),
-    secondary: Color(0xFFFF8A50),
-    onSecondary: Color(0xFF331100),
+    primary: Color(0xFFFDE68A),
+    onPrimary: Color(0xFF1C1917),
+    primaryContainer: Color(0xFF451A03),
+    onPrimaryContainer: Color(0xFFFEF3C7),
+    secondary: Color(0xFFFBBF24),
+    onSecondary: Color(0xFF451A03),
     secondaryContainer: Color(0xFF431A05),
     onSecondaryContainer: Color(0xFFFFE4D1),
-    tertiary: Color(0xFFFBBF24),
+    tertiary: Color(0xFFF59E0B),
     onTertiary: Color(0xFF451A03),
     tertiaryContainer: Color(0xFF451A03),
     onTertiaryContainer: Color(0xFFFEF3C7),
@@ -451,15 +451,15 @@ abstract final class AppTheme {
     surface: AppTokens.surfaceDark,
     onSurface: Color(0xFFF5F3EF),
     onSurfaceVariant: AppTokens.textMutedDark,
-    outline: Color(0xFF3D4452),
+    outline: Color(0xFF44403C),
     outlineVariant: AppTokens.borderDark,
     shadow: Color(0x66000000),
     scrim: Color(0x99000000),
-    surfaceContainerLowest: Color(0xFF0C0E12),
+    surfaceContainerLowest: Color(0xFF0E0D0C),
     surfaceContainerLow: AppTokens.cardDark,
     surfaceContainer: AppTokens.cardDarkElevated,
-    surfaceContainerHigh: Color(0xFF282D37),
-    surfaceContainerHighest: Color(0xFF323844),
+    surfaceContainerHigh: Color(0xFF2C2824),
+    surfaceContainerHighest: Color(0xFF38332E),
     inverseSurface: Color(0xFFF5F3EF),
     onInverseSurface: AppTokens.textPrimary,
     inversePrimary: AppTokens.primaryNavy,
@@ -549,7 +549,7 @@ abstract final class AppTheme {
     final isDark = colorScheme.brightness == Brightness.dark;
     final inputFill = isDark
         ? colorScheme.surfaceContainerHigh
-        : colorScheme.surfaceContainer;
+        : colorScheme.surfaceContainerLow;
 
     return ThemeData(
       useMaterial3: true,
@@ -646,11 +646,11 @@ abstract final class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
+          borderSide: BorderSide(color: colorScheme.outline),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
+          borderSide: BorderSide(color: colorScheme.outline),
         ),
         disabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -660,7 +660,7 @@ abstract final class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: colorScheme.primary, width: 1.8),
+          borderSide: BorderSide(color: colorScheme.secondary, width: 1.8),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -808,7 +808,7 @@ class AppCard extends StatelessWidget {
     this.backgroundColor,
     this.borderColor,
     this.borderRadius,
-    this.clipBehavior = Clip.none,
+    this.clipBehavior = Clip.antiAlias,
     this.tonal = false,
     this.onTap,
   });
@@ -2874,7 +2874,6 @@ class AppGlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final radius = borderRadius ?? BorderRadius.circular(AppTokens.radius16);
 
@@ -2889,11 +2888,11 @@ class AppGlassCard extends StatelessWidget {
           )
         : (isDark
             ? AppTokens.cardDark
-            : colors.surfaceContainerLow);
+            : const Color(0xFFFAF6EE));
     final Color resolvedBorder = borderColor ??
         (isDark
             ? Colors.white.withValues(alpha: 0.14)
-            : colors.outlineVariant);
+            : const Color(0xFFE6DEC8));
 
     Widget content = child;
     if (padding != null) {
@@ -3127,16 +3126,11 @@ class AppSlideFadePageTransitionsBuilder extends PageTransitionsBuilder {
 }
 
 final Animatable<Offset> _smoothSlideTween = Tween<Offset>(
-  begin: const Offset(0.06, 0.0),
+  begin: const Offset(1.0, 0.0),
   end: Offset.zero,
 ).chain(CurveTween(curve: Curves.easeOutCubic));
 
-final Animatable<double> _smoothFadeTween = Tween<double>(
-  begin: 0.0,
-  end: 1.0,
-).chain(CurveTween(curve: Curves.easeOut));
-
-/// Shared GPU slide + fade transition builder for routes and pages.
+/// Shared GPU horizontal slide transition builder for routes and pages (zero saveLayer overhead).
 Widget buildSmoothRouteTransition(
   BuildContext context,
   Animation<double> animation,
@@ -3145,9 +3139,6 @@ Widget buildSmoothRouteTransition(
 ) {
   return SlideTransition(
     position: animation.drive(_smoothSlideTween),
-    child: FadeTransition(
-      opacity: animation.drive(_smoothFadeTween),
-      child: child,
-    ),
+    child: child,
   );
 }

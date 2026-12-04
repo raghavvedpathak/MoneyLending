@@ -349,38 +349,19 @@ void main() {
         );
         await _pumpUntilSettled(tester);
 
-        // Add Category validation checks on Dashboard: blank, case-insensitive duplicate, 0 rate
-        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
-        await _pumpUntilSettled(tester);
-        expect(find.text(AppText.errorCategoryNameBlank), findsOneWidget);
+        // Rate management on Home shows only rate updates (Add Category lives in Settings -> Item Market Rates)
+        expect(find.byKey(const Key('dash_add_category_btn')), findsNothing);
+        expect(find.byKey(const Key('dash_add_category_name')), findsNothing);
+        expect(find.byKey(const Key('dash_manage_rates_btn')), findsOneWidget);
+        expect(find.byKey(const ValueKey('dash_rate_Gold')), findsOneWidget);
 
+        // Zero-rate update is rejected inline on Dashboard
         await tester.enterText(
-            find.byKey(const Key('dash_add_category_name')), 'gOlD');
-        await tester.enterText(
-            find.byKey(const Key('dash_add_category_rate')), '100');
-        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
-        await _pumpUntilSettled(tester);
-        expect(find.text(AppText.errorCategoryAlreadyExists), findsOneWidget);
-
-        await tester.enterText(
-            find.byKey(const Key('dash_add_category_name')), 'Platinum');
-        await tester.enterText(
-            find.byKey(const Key('dash_add_category_rate')), '0');
-        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
+            find.byKey(const Key('dash_rate_input_Gold')), '0');
+        await tester.ensureVisible(find.byKey(const Key('dash_rate_update_Gold')));
+        await tester.tap(find.byKey(const Key('dash_rate_update_Gold')));
         await _pumpUntilSettled(tester);
         expect(find.text(AppText.errorRateMustBePositive), findsOneWidget);
-        expect(
-          await container.read(itemRateRepositoryProvider).getCurrentRatesOnce(),
-          hasLength(1),
-        );
-
-        // Valid add category writes and appears
-        await tester.enterText(
-            find.byKey(const Key('dash_add_category_rate')), '3500');
-        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
-        await tester.pump(const Duration(milliseconds: 350));
-        await _pumpUntilSettled(tester);
-        expect(find.byKey(const ValueKey('dash_rate_Platinum')), findsOneWidget);
 
         // Update Gold rate to ₹4,000/g (< ₹5,100 totalDue -> triggers collateralDrop!)
         // Must debounce alert refresh by 300ms: NOT updated at 100ms, updated after 350ms!
