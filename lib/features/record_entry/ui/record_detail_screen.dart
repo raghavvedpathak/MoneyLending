@@ -357,12 +357,19 @@ class RecordDetailScreen extends ConsumerWidget {
           : const <LedgerRecord>[];
 
       String partyLabel = AppText.emptyValueDash;
+      AppRoute? partyTargetRoute;
       if (record.type.isBorrower && record.borrowerId != null) {
         final b = borrowers[record.borrowerId!];
-        if (b != null) partyLabel = '${b.name} (${b.displayId})';
+        if (b != null) {
+          partyLabel = '${b.name} (${b.displayId})';
+          partyTargetRoute = AppRoute.borrowerDetail(b.id);
+        }
       } else if (record.type.isLender && record.lenderId != null) {
         final l = lenders[record.lenderId!];
-        if (l != null) partyLabel = '${l.name} (${l.displayId})';
+        if (l != null) {
+          partyLabel = '${l.name} (${l.displayId})';
+          partyTargetRoute = AppRoute.lenderDetail(l.id);
+        }
       }
 
       // Compute live collateral item values at today's usable rates
@@ -463,14 +470,48 @@ class RecordDetailScreen extends ConsumerWidget {
                           ),
                         ),
                         AppStatusBadge(isActive: isActive),
-                        Text(
-                          partyLabel,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
                       ],
                     ),
+                    const Gap(AppTokens.space8),
+                    if (partyTargetRoute != null)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(AppTokens.radius8),
+                        onTap: () => openPush(context, partyTargetRoute!),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              record.type.isBorrower
+                                  ? AppIcons.borrowers
+                                  : AppIcons.lenders,
+                              size: 16,
+                              color: theme.colorScheme.secondary,
+                            ),
+                            const Gap(AppTokens.space6),
+                            Flexible(
+                              child: Text(
+                                partyLabel,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const Gap(4),
+                            Icon(
+                              AppIcons.arrowForward,
+                              size: 16,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Text(
+                        partyLabel,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     const Gap(AppTokens.space12),
                     Text(
                       record.status.isSettled
@@ -485,29 +526,40 @@ class RecordDetailScreen extends ConsumerWidget {
                       formatCurrency(fin.totalDue),
                       style: theme.textTheme.headlineMedium?.copyWith(
                         fontWeight: FontWeight.w700,
+                        fontFeatures: AppTokens.tabularFigures,
                         color: record.type.isBorrower
                             ? colors.green
                             : colors.red,
                       ),
                     ),
                     const Gap(AppTokens.space12),
-                    Text('${labels.dateLabel}: ${formatDate(record.startDate)}'),
-                    if (record.endDate != null)
-                      Text(
-                        AppText.formatInterestStopsOn(record.endDate!),
-                        key: const Key('record_detail_end_date_text'),
-                      ),
-                    if (record.status.isSettled && record.settledDate != null)
-                      Text(
-                        'Settled on ${formatDate(record.settledDate!)}',
-                        key: const Key('record_detail_settled_date_text'),
-                      ),
-                    const Gap(AppTokens.space4),
-                    Text(
-                      'Record: ${record.id}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                    Wrap(
+                      spacing: AppTokens.space8,
+                      runSpacing: AppTokens.space6,
+                      children: [
+                        AppBadge.secondary(
+                          child: Text(
+                            '${labels.dateLabel}: ${formatDate(record.startDate)}',
+                          ),
+                        ),
+                        if (record.endDate != null)
+                          AppBadge.secondary(
+                            child: Text(
+                              AppText.formatInterestStopsOn(record.endDate!),
+                              key: const Key('record_detail_end_date_text'),
+                            ),
+                          ),
+                        if (record.status.isSettled &&
+                            record.settledDate != null)
+                          AppBadge(
+                            backgroundColor: colors.greenContainer,
+                            foregroundColor: colors.green,
+                            child: Text(
+                              'Settled on ${formatDate(record.settledDate!)}',
+                              key: const Key('record_detail_settled_date_text'),
+                            ),
+                          ),
+                      ],
                     ),
                     if (linkedBorrowerRec != null) ...[
                       const Gap(AppTokens.space8),
@@ -562,9 +614,9 @@ class RecordDetailScreen extends ConsumerWidget {
 
               if (fin.overpaymentAmount > Money.zero) ...[
                 const Gap(AppTokens.space8),
-                AppCard(
+                AppGlassCard(
                   key: const Key('record_detail_refund_banner'),
-                  backgroundColor: colors.redContainer,
+                  tintColor: colors.redContainer,
                   borderColor: colors.red,
                   padding: const EdgeInsets.all(AppTokens.space12),
                   child: Row(
@@ -590,9 +642,9 @@ class RecordDetailScreen extends ConsumerWidget {
               ] else if (record.status.isActive &&
                   fin.totalDue == Money.zero) ...[
                 const Gap(AppTokens.space8),
-                AppCard(
+                AppGlassCard(
                   key: const Key('record_detail_fully_settled_banner'),
-                  backgroundColor: colors.greenContainer,
+                  tintColor: colors.greenContainer,
                   borderColor: colors.green,
                   padding: const EdgeInsets.all(AppTokens.space12),
                   child: Text(
@@ -608,19 +660,15 @@ class RecordDetailScreen extends ConsumerWidget {
               const Gap(AppTokens.space12),
 
               // Financials Summary Block (above collateral items; R67-2, R68-1, FIX-FINANCIALS-BREAKDOWN-1)
-              AppCard(
+              AppGlassSection(
                 key: const Key('record_detail_financials_summary'),
-                padding: const EdgeInsets.all(AppTokens.space16),
+                title: 'Financials Summary',
+                icon: AppIcons.ledger,
+                iconBackgroundColor: colors.amberContainer,
+                iconForegroundColor: colors.amber,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Financials Summary',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const Gap(AppTokens.space12),
                     _RepaymentProgressStrip(
                       paidPaise: fin.totalPaid.paise,
                       lifetimePaise: lifetimeTotal.paise,
@@ -684,34 +732,70 @@ class RecordDetailScreen extends ConsumerWidget {
                 Text(
                   'Collateral Items (${record.items.length})',
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const Gap(AppTokens.space8),
                 for (final item in record.items) ...[
-                  AppCard(
+                  AppGlassCard(
                     padding: const EdgeInsets.all(AppTokens.space12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          '${item.name} (${item.itemCategory})',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.name,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const Gap(AppTokens.space8),
+                            AppBadge(child: Text(item.itemCategory)),
+                          ],
                         ),
                         if (item.description != null &&
-                            item.description!.isNotEmpty)
-                          Text(item.description!),
-                        Text(
-                          '${formatWeight(item.weightMg)} g · ${formatRate(item.purityBp)}% · ${formatCurrency(item.itemValue)} · Lendable ${formatCurrency(item.lendableAmount)}',
+                            item.description!.isNotEmpty) ...[
+                          const Gap(4),
+                          Text(
+                            item.description!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        const Gap(AppTokens.space8),
+                        Wrap(
+                          spacing: AppTokens.space6,
+                          runSpacing: AppTokens.space6,
+                          children: [
+                            AppBadge.secondary(
+                              child: Text('${formatWeight(item.weightMg)} g'),
+                            ),
+                            AppBadge.secondary(
+                              child: Text('${formatRate(item.purityBp)}%'),
+                            ),
+                            AppBadge.secondary(
+                              child: Text(
+                                'At lending: ${formatCurrency(item.itemValue)}',
+                              ),
+                            ),
+                            AppBadge.secondary(
+                              child: Text(
+                                'Lendable: ${formatCurrency(item.lendableAmount)}',
+                              ),
+                            ),
+                          ],
                         ),
-                        const Gap(AppTokens.space4),
+                        const Gap(AppTokens.space8),
                         Text(
                           'Value today: ${liveItemValues[item.id] != null ? formatCurrency(liveItemValues[item.id]!) : AppText.emptyValueDash}',
                           key: ValueKey('item_live_value_${item.id}'),
                           style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w500,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: AppTokens.tabularFigures,
                           ),
                         ),
                         if (liveItemValues[item.id] == null)
@@ -822,11 +906,19 @@ class RecordDetailScreen extends ConsumerWidget {
                   ),
                   const Gap(AppTokens.space8),
                 ],
-                Text(
-                  '${AppText.financialsTotalCollateralToday}: ${totalCollateralToday != null ? formatCurrency(totalCollateralToday) : AppText.emptyValueDash}',
-                  key: const Key('record_detail_total_collateral_today'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+                AppGlassCard(
+                  tonal: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space12,
+                    vertical: AppTokens.space8,
+                  ),
+                  child: Text(
+                    '${AppText.financialsTotalCollateralToday}: ${totalCollateralToday != null ? formatCurrency(totalCollateralToday) : AppText.emptyValueDash}',
+                    key: const Key('record_detail_total_collateral_today'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: AppTokens.tabularFigures,
+                    ),
                   ),
                 ),
                 const Gap(AppTokens.space16),
@@ -836,21 +928,40 @@ class RecordDetailScreen extends ConsumerWidget {
               Text(
                 'Payments (${record.payments.length})',
                 style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const Gap(AppTokens.space8),
               if (record.payments.isEmpty)
-                const Text('No payments recorded yet')
+                const AppGlassCard(
+                  tonal: true,
+                  padding: EdgeInsets.all(AppTokens.space12),
+                  child: Text('No payments recorded yet'),
+                )
               else
                 for (final p in record.payments) ...[
-                  AppCard(
+                  AppGlassCard(
                     key: ValueKey('payment_row_${p.id}'),
                     padding: EdgeInsets.zero,
                     child: AppListTile(
+                      leading: AppIconBadge(
+                        icon: p.amount.paise < 0
+                            ? AppIcons.trendingDown
+                            : AppIcons.check,
+                        size: 36,
+                        backgroundColor: p.amount.paise < 0
+                            ? colors.amberContainer
+                            : colors.greenContainer,
+                        foregroundColor: p.amount.paise < 0
+                            ? colors.amber
+                            : colors.green,
+                      ),
                       title: Text(
                         '${p.paymentId} · ${formatDate(p.date)} · ${formatCurrency(p.amount)}',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
                       ),
                       subtitle: Text(
                         [
@@ -884,15 +995,19 @@ class RecordDetailScreen extends ConsumerWidget {
               Text(
                 'History (${audits.length})',
                 style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const Gap(AppTokens.space8),
               if (audits.isEmpty)
-                const Text('No history entries yet')
+                const AppGlassCard(
+                  tonal: true,
+                  padding: EdgeInsets.all(AppTokens.space12),
+                  child: Text('No history entries yet'),
+                )
               else
                 for (final entry in audits) ...[
-                  AppCard(
+                  AppGlassCard(
                     padding: EdgeInsets.zero,
                     child: AppListTile(
                       leading: const AppIconBadge(
@@ -910,6 +1025,13 @@ class RecordDetailScreen extends ConsumerWidget {
                   ),
                   const Gap(AppTokens.space6),
                 ],
+              const Gap(AppTokens.space12),
+              Text(
+                'Record: ${record.id}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+                ),
+              ),
             ],
           ),
         ),
@@ -1038,8 +1160,7 @@ class RecordDetailScreen extends ConsumerWidget {
       if (decoded is Map<String, dynamic>) {
         final entries = <String>[];
         for (final kv in decoded.entries) {
-          final label = _friendlyAuditKey(kv.key);
-          entries.add('$label: ${kv.value}');
+          entries.add(_formatAuditEntryPair(kv.key, kv.value));
         }
         return entries.join(', ');
       }
@@ -1049,14 +1170,26 @@ class RecordDetailScreen extends ConsumerWidget {
     }
   }
 
+  String _formatAuditEntryPair(String key, dynamic value) {
+    if ((key == 'principalAmount' || key == 'amount') && value is int) {
+      final label = key == 'principalAmount' ? 'Principal' : 'Amount';
+      return '$label: ${formatCurrency(Money(value))}';
+    }
+    if (key == 'interestRate' && value is int) {
+      return 'Rate: ${formatRate(value)}%/mo';
+    }
+    final label = _friendlyAuditKey(key);
+    return '$label: $value';
+  }
+
   String _friendlyAuditKey(String key) {
     return switch (key) {
-      'principalAmount' => 'Principal (paise)',
-      'interestRate' => 'Rate (bp)',
+      'principalAmount' => 'Principal',
+      'interestRate' => 'Rate',
       'startDate' => 'Start date',
       'endDate' => 'End date',
       'settledDate' => 'Settled date',
-      'amount' => 'Amount (paise)',
+      'amount' => 'Amount',
       'notes' => 'Notes',
       'status' => 'Status',
       'items' => 'Items',

@@ -254,88 +254,91 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (hasFullPhoto)
-                    ClipOval(
-                      key: ValueKey('borrower_detail_photo_${borrower.id}'),
-                      child: Image(
-                        image: ResizeImage(
-                          FileImage(fullFile),
-                          width: 256,
-                          height: 256,
+              AppGlassCard(
+                padding: const EdgeInsets.all(AppTokens.space16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (hasFullPhoto)
+                      ClipOval(
+                        key: ValueKey('borrower_detail_photo_${borrower.id}'),
+                        child: Image(
+                          image: ResizeImage(
+                            FileImage(fullFile),
+                            width: 256,
+                            height: 256,
+                          ),
+                          width: 72,
+                          height: 72,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => BorrowerThumbnailAvatar(
+                            borrower: borrower,
+                            photoStore: photoStore,
+                            radius: 36,
+                          ),
                         ),
-                        width: 80,
-                        height: 80,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => BorrowerThumbnailAvatar(
-                          borrower: borrower,
-                          photoStore: photoStore,
-                          radius: 40,
-                        ),
+                      )
+                    else
+                      BorrowerThumbnailAvatar(
+                        borrower: borrower,
+                        photoStore: photoStore,
+                        radius: 36,
                       ),
-                    )
-                  else
-                    BorrowerThumbnailAvatar(
-                      borrower: borrower,
-                      photoStore: photoStore,
-                      radius: 40,
+                    const Gap(AppTokens.space16),
+                    Expanded(
+                      child: Wrap(
+                        spacing: AppTokens.space12,
+                        runSpacing: AppTokens.space8,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                borrower.name,
+                                style: theme.textTheme.headlineSmall,
+                              ),
+                              Text(
+                                borrower.displayId,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              if (borrower.phone.trim().isNotEmpty)
+                                Text(borrower.phone),
+                              if (borrower.address != null &&
+                                  borrower.address!.trim().isNotEmpty)
+                                Text(borrower.address!),
+                            ],
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppButton.tonal(
+                                key: ValueKey(
+                                  'borrower_detail_edit_${borrower.id}',
+                                ),
+                                size: AppButtonSize.sm,
+                                leading: const Icon(AppIcons.edit, size: 16),
+                                onPressed: () => AddEditBorrowerDialog.show(
+                                  context,
+                                  borrower: borrower,
+                                ),
+                                child: const Text('Edit'),
+                              ),
+                              if (!widget.showAppBar)
+                                _buildOverflow(
+                                  context,
+                                  ref,
+                                  borrower,
+                                  allPartyRecords,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  const Gap(AppTokens.space16),
-                  Expanded(
-                    child: Wrap(
-                      spacing: AppTokens.space12,
-                      runSpacing: AppTokens.space8,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              borrower.name,
-                              style: theme.textTheme.headlineSmall,
-                            ),
-                            Text(
-                              borrower.displayId,
-                              style: theme.textTheme.bodySmall,
-                            ),
-                            if (borrower.phone.trim().isNotEmpty)
-                              Text(borrower.phone),
-                            if (borrower.address != null &&
-                                borrower.address!.trim().isNotEmpty)
-                              Text(borrower.address!),
-                          ],
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AppButton.tonal(
-                              key: ValueKey(
-                                'borrower_detail_edit_${borrower.id}',
-                              ),
-                              size: AppButtonSize.sm,
-                              leading: const Icon(AppIcons.edit, size: 16),
-                              onPressed: () => AddEditBorrowerDialog.show(
-                                context,
-                                borrower: borrower,
-                              ),
-                              child: const Text('Edit'),
-                            ),
-                            if (!widget.showAppBar)
-                              _buildOverflow(
-                                context,
-                                ref,
-                                borrower,
-                                allPartyRecords,
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const Gap(AppTokens.space16),
 
@@ -460,7 +463,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                               return '$lName · ${lr.transactionId}';
                             }).join(', ');
                       return RepaintBoundary(
-                        child: AppCard(
+                        child: AppGlassCard(
                           padding: EdgeInsets.zero,
                           child: AppListTile(
                             key: ValueKey('borrower_record_row_${rec.id}'),

@@ -84,6 +84,8 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
       }
     }
 
+    final allLenders = lendersAsync.asData?.value ?? const <Lender>[];
+
     return Column(
       children: [
         Padding(
@@ -91,69 +93,88 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
             AppTokens.space12,
             AppTokens.space8,
             AppTokens.space12,
-            AppTokens.space8,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: AppInput(
-                  key: const Key('lender_search_field'),
-                  controller: _searchController,
-                  placeholder: const Text('Search lenders or LEND ID'),
-                  leading: const Icon(
-                    AppIcons.search,
-                    size: AppTokens.iconSizeSmall,
-                  ),
-                  trailing: _searchQuery.isNotEmpty
-                      ? ExcludeFocus(
-                          child: AppIconButton.ghost(
-                            width: 28,
-                            height: 28,
-                            padding: EdgeInsets.zero,
-                            icon: const Icon(AppIcons.close, size: 16),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          ),
-                        )
-                      : null,
-                  onChanged: (value) => setState(() => _searchQuery = value),
-                ),
-              ),
-              const Gap(AppTokens.space8),
-              AppButton.tonal(
-                key: const Key('lenders_new_btn'),
-                size: AppButtonSize.sm,
-                leading: const Icon(AppIcons.add, size: 16),
-                onPressed: () => AddEditLenderDialog.show(context),
-                child: const Text('New'),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppTokens.space12,
-            0,
-            AppTokens.space12,
             AppTokens.space6,
           ),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FilterChip(
-              key: const Key('lenders_sort_toggle_chip'),
-              avatar: const Icon(AppIcons.history, size: 14),
-              label: Text(
-                _newestFirst ? 'Newest → Oldest' : 'Oldest → Newest',
-              ),
-              selected: false,
-              onSelected: (_) => setState(() => _newestFirst = !_newestFirst),
-              showCheckmark: false,
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+          child: AppGlassCard(
+            padding: const EdgeInsets.all(AppTokens.space12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppInput(
+                        key: const Key('lender_search_field'),
+                        controller: _searchController,
+                        placeholder:
+                            const Text('Search lenders or LEND ID'),
+                        leading: const Icon(
+                          AppIcons.search,
+                          size: AppTokens.iconSizeSmall,
+                        ),
+                        trailing: _searchQuery.isNotEmpty
+                            ? ExcludeFocus(
+                                child: AppIconButton.ghost(
+                                  width: 28,
+                                  height: 28,
+                                  padding: EdgeInsets.zero,
+                                  icon: const Icon(AppIcons.close, size: 16),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                ),
+                              )
+                            : null,
+                        onChanged: (value) =>
+                            setState(() => _searchQuery = value),
+                      ),
+                    ),
+                    const Gap(AppTokens.space8),
+                    AppButton.tonal(
+                      key: const Key('lenders_new_btn'),
+                      size: AppButtonSize.sm,
+                      leading: const Icon(AppIcons.add, size: 16),
+                      onPressed: () => AddEditLenderDialog.show(context),
+                      child: const Text('New'),
+                    ),
+                  ],
+                ),
+                const Gap(AppTokens.space8),
+                Wrap(
+                  spacing: AppTokens.space8,
+                  runSpacing: AppTokens.space4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    FilterChip(
+                      key: const Key('lenders_sort_toggle_chip'),
+                      avatar: const Icon(AppIcons.history, size: 14),
+                      label: Text(
+                        _newestFirst ? 'Newest → Oldest' : 'Oldest → Newest',
+                      ),
+                      selected: false,
+                      onSelected: (_) =>
+                          setState(() => _newestFirst = !_newestFirst),
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                    Text(
+                      '${allLenders.length} ${allLenders.length == 1 ? 'lender' : 'lenders'}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
@@ -237,9 +258,11 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                   }
 
                   return RepaintBoundary(
-                    child: AppCard(
+                    child: AppGlassCard(
                       padding: EdgeInsets.zero,
-                      borderColor: isSelected ? theme.colorScheme.primary : null,
+                      borderColor: isSelected
+                          ? theme.colorScheme.secondary
+                          : semantic.amber.withValues(alpha: 0.22),
                       child: AppListTile(
                         key: ValueKey('lender_row_${l.id}'),
                         selected: isSelected,

@@ -219,70 +219,73 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AppCircleAvatar(
-                    radius: 28,
-                    child: Icon(
-                      l.lenderType == LenderType.institution
-                          ? AppIcons.lenders
-                          : AppIcons.person,
+              AppGlassCard(
+                padding: const EdgeInsets.all(AppTokens.space16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AppCircleAvatar(
+                      radius: 28,
+                      child: Icon(
+                        l.lenderType == LenderType.institution
+                            ? AppIcons.lenders
+                            : AppIcons.person,
+                      ),
                     ),
-                  ),
-                  const Gap(AppTokens.space16),
-                  Expanded(
-                    child: Wrap(
-                      spacing: AppTokens.space12,
-                      runSpacing: AppTokens.space8,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: AppTokens.space8,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  l.name,
-                                  style: theme.textTheme.headlineSmall,
-                                ),
-                                AppBadge.secondary(child: Text(typeLabel)),
-                              ],
-                            ),
-                            Text(
-                              l.displayId,
-                              style: theme.textTheme.bodySmall,
-                            ),
-                            if (l.institutionDetails != null &&
-                                l.institutionDetails!.trim().isNotEmpty)
-                              Text(l.institutionDetails!),
-                            if (l.phone.trim().isNotEmpty) Text(l.phone),
-                            if (l.notes != null && l.notes!.trim().isNotEmpty)
-                              Text(l.notes!),
-                          ],
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AppButton.tonal(
-                              key: ValueKey('lender_detail_edit_${l.id}'),
-                              size: AppButtonSize.sm,
-                              leading: const Icon(AppIcons.edit, size: 16),
-                              onPressed: () =>
-                                  AddEditLenderDialog.show(context, lender: l),
-                              child: const Text('Edit'),
-                            ),
-                            if (!widget.showAppBar)
-                              _buildOverflow(context, ref, l, partyRecords),
-                          ],
-                        ),
-                      ],
+                    const Gap(AppTokens.space16),
+                    Expanded(
+                      child: Wrap(
+                        spacing: AppTokens.space12,
+                        runSpacing: AppTokens.space8,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: AppTokens.space8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    l.name,
+                                    style: theme.textTheme.headlineSmall,
+                                  ),
+                                  AppBadge.secondary(child: Text(typeLabel)),
+                                ],
+                              ),
+                              Text(
+                                l.displayId,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              if (l.institutionDetails != null &&
+                                  l.institutionDetails!.trim().isNotEmpty)
+                                Text(l.institutionDetails!),
+                              if (l.phone.trim().isNotEmpty) Text(l.phone),
+                              if (l.notes != null && l.notes!.trim().isNotEmpty)
+                                Text(l.notes!),
+                            ],
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppButton.tonal(
+                                key: ValueKey('lender_detail_edit_${l.id}'),
+                                size: AppButtonSize.sm,
+                                leading: const Icon(AppIcons.edit, size: 16),
+                                onPressed: () =>
+                                    AddEditLenderDialog.show(context, lender: l),
+                                child: const Text('Edit'),
+                              ),
+                              if (!widget.showAppBar)
+                                _buildOverflow(context, ref, l, partyRecords),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const Gap(AppTokens.space16),
 
@@ -404,8 +407,9 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                         dateSpanSuffix = ' → Ongoing';
                       }
                       return RepaintBoundary(
-                        child: AppCard(
+                        child: AppGlassCard(
                           padding: EdgeInsets.zero,
+                          borderColor: semantic.amber.withValues(alpha: 0.22),
                           child: AppListTile(
                             key: ValueKey('lender_record_row_${rec.id}'),
                             title: Wrap(

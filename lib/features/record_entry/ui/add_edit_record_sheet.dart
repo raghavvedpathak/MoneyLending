@@ -260,23 +260,49 @@ class _AddEditRecordBottomSheetState
         ? state.earliestLinkedLenderStart!
         : state.today;
 
-    final headerWidget = Padding(
+    final headerWidget = AppGlassBar(
       padding: const EdgeInsets.fromLTRB(
         AppTokens.space16,
         AppTokens.space12,
         AppTokens.space8,
-        AppTokens.space8,
+        AppTokens.space12,
       ),
       child: Row(
         children: [
+          AppIconBadge(
+            icon: state.type.isBorrower
+                ? AppIcons.borrowers
+                : AppIcons.lenders,
+            size: 36,
+            backgroundColor: state.type.isBorrower
+                ? theme.colorScheme.primaryContainer
+                : colors.amberContainer,
+            foregroundColor: state.type.isBorrower
+                ? theme.colorScheme.onPrimaryContainer
+                : colors.amber,
+          ),
+          const Gap(AppTokens.space12),
           Expanded(
-            child: Text(
-              state.isEditMode
-                  ? 'Edit Record — ${labels.typeLabel}'
-                  : 'New Record — ${labels.typeLabel}',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  state.isEditMode
+                      ? 'Edit Record — ${labels.typeLabel}'
+                      : 'New Record — ${labels.typeLabel}',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  state.type.isBorrower
+                      ? 'Money you lend against collateral items'
+                      : 'Money you borrow from a lender',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
           AppIconButton.ghost(
@@ -289,7 +315,7 @@ class _AddEditRecordBottomSheetState
       ),
     );
 
-    final footerWidget = Padding(
+    final footerWidget = AppGlassBar(
       padding: const EdgeInsets.symmetric(
         horizontal: AppTokens.space16,
         vertical: AppTokens.space12,
@@ -336,240 +362,295 @@ class _AddEditRecordBottomSheetState
         ),
       );
     } else {
+      final startDateField = DateInputField(
+        key: _startDateFieldKey,
+        value: state.startDate,
+        enabled: !state.dateLocked && !state.isSaving,
+        label: '${labels.dateLabel} *',
+        minDate: startMinDate,
+        maxDate: startMaxDate,
+        todayForFutureCheck: state.today,
+        beforeMinErrorBuilder: (min) {
+          if (state.type.isLender &&
+              state.linkedRecordStartDate != null &&
+              min == state.linkedRecordStartDate) {
+            return AppText.formatCannotBeBefore(min);
+          }
+          return AppText.errorDateBefore(formatDate(min));
+        },
+        afterMaxErrorBuilder: (max) {
+          if (state.type.isBorrower &&
+              state.earliestLinkedLenderStart != null &&
+              max == state.earliestLinkedLenderStart) {
+            return AppText.formatCannotBeAfter(max);
+          }
+          return AppText.errorDateAfter(formatDate(max));
+        },
+        helperText: state.dateLocked ? AppText.dateLockedHint : null,
+        errorText: state.startDateError,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => FocusScope.of(context).unfocus(),
+        onChanged: notifier.setStartDate,
+        onValidationError: notifier.setStartDateValidationError,
+      );
+
+      final endDateField = DateInputField(
+        key: _endDateFieldKey,
+        value: state.noEndDate ? null : state.endDate,
+        enabled: !state.noEndDate && !state.isSaving,
+        label: 'End Date',
+        minDate: state.startDate,
+        beforeMinErrorBuilder: (_) => AppText.errorEndDateBeforeStart,
+        errorText: state.endDateError,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => FocusScope.of(context).unfocus(),
+        onChanged: notifier.setEndDate,
+        onValidationError: notifier.setEndDateValidationError,
+      );
+
+      final principalField = MoneyInputField(
+        key: const Key('record_principal_field'),
+        value: state.principalMoney,
+        rawValueText: state.principalText,
+        enabled: !state.isSaving,
+        allowUnformattedDecimalValidation: true,
+        label: '${labels.amountLabel} *',
+        errorText: state.principalError,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => FocusScope.of(context).unfocus(),
+        onRawChanged: notifier.onPrincipalRawChanged,
+      );
+
+      final rateField = AppFormField(
+        label: 'Interest rate (% per month) *',
+        errorText: state.interestRateError,
+        child: AppInput(
+          key: const Key('record_interest_rate_field'),
+          controller: _rateController,
+          enabled: !state.isSaving,
+          keyboardType:
+              const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => FocusScope.of(context).unfocus(),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
+          ],
+          trailing: Text(
+            '%',
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          onChanged: (v) {
+            if (_syncingRateController) return;
+            notifier.onInterestRateChanged(v);
+          },
+        ),
+      );
+
       formBodyContent = Padding(
-        padding: const EdgeInsets.all(AppTokens.space24),
+        padding: const EdgeInsets.all(AppTokens.space16),
         child: FocusTraversalGroup(
           policy: OrderedTraversalPolicy(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Type chip (fixed, never switchable after opening)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: AppBadge.secondary(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        state.type.isBorrower
-                            ? AppIcons.borrowers
-                            : AppIcons.lenders,
-                        size: 14,
+              // Section 1: Party & Optional Borrower Link
+              AppGlassSection(
+                title: state.type.isBorrower ? 'Borrower' : 'Lender & Link',
+                subtitle: state.type.isBorrower
+                    ? 'Choose who is taking this loan'
+                    : 'Choose lender and optionally link to a borrower record',
+                icon: state.type.isBorrower
+                    ? AppIcons.borrowers
+                    : AppIcons.lenders,
+                iconBackgroundColor: state.type.isBorrower
+                    ? theme.colorScheme.primaryContainer
+                    : colors.amberContainer,
+                iconForegroundColor: state.type.isBorrower
+                    ? theme.colorScheme.onPrimaryContainer
+                    : colors.amber,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (state.partyLocked)
+                      _ReadOnlyLockedPartyCard(
+                        name: state.lockedPartyName ??
+                            _findPartyName(
+                              partyOptions,
+                              state.selectedPartyId,
+                            ),
+                        displayId: state.lockedPartyDisplayId ??
+                            _findPartyDisplayId(
+                              partyOptions,
+                              state.selectedPartyId,
+                            ),
+                      )
+                    else if (state.type.isBorrower)
+                      BorrowerPicker(
+                        borrowers: partyOptions,
+                        selectedBorrowerId: state.selectedPartyId,
+                        searchQuery: state.partySearchQuery,
+                        onSearchChanged: notifier.setPartySearchQuery,
+                        onSelected: (opt) => notifier.selectParty(opt?.id),
+                        onCreateNewBorrower: () =>
+                            _handleCreateParty(state, notifier),
+                      )
+                    else
+                      LenderPicker(
+                        lenders: partyOptions,
+                        selectedLenderId: state.selectedPartyId,
+                        searchQuery: state.partySearchQuery,
+                        onSearchChanged: notifier.setPartySearchQuery,
+                        onSelected: (opt) => notifier.selectParty(opt?.id),
+                        onCreateNewLender: () =>
+                            _handleCreateParty(state, notifier),
                       ),
-                      const Gap(6),
-                      Flexible(child: Text(labels.typeLabel)),
+                    if (state.type.isLender) ...[
+                      const Gap(AppTokens.space16),
+                      _LinkedBorrowerRecordSection(
+                        state: state,
+                        activeBorrowerRecords: activeBorrowerRecords,
+                        borrowersById: borrowersById,
+                        lendersById: lendersById,
+                        linkedLendersByBorrowerRecordId:
+                            linkedLendersByBorrowerRecordId,
+                        onSelectLinked: (rec) =>
+                            notifier.selectLinkedBorrowerRecord(
+                          rec,
+                          borrowersById: borrowersById,
+                        ),
+                        onToggleLinkedItem: notifier.toggleLinkedItemCopy,
+                      ),
                     ],
-                  ),
-                ),
-              ),
-              const Gap(AppTokens.space16),
-
-              // Party section (picker if 0 payments, read-only + hint if locked)
-              if (state.partyLocked)
-                _ReadOnlyLockedPartyCard(
-                  name: state.lockedPartyName ??
-                      _findPartyName(
-                        partyOptions,
-                        state.selectedPartyId,
-                      ),
-                  displayId: state.lockedPartyDisplayId ??
-                      _findPartyDisplayId(
-                        partyOptions,
-                        state.selectedPartyId,
-                      ),
-                )
-              else if (state.type.isBorrower)
-                BorrowerPicker(
-                  borrowers: partyOptions,
-                  selectedBorrowerId: state.selectedPartyId,
-                  searchQuery: state.partySearchQuery,
-                  onSearchChanged: notifier.setPartySearchQuery,
-                  onSelected: (opt) => notifier.selectParty(opt?.id),
-                  onCreateNewBorrower: () =>
-                      _handleCreateParty(state, notifier),
-                )
-              else
-                LenderPicker(
-                  lenders: partyOptions,
-                  selectedLenderId: state.selectedPartyId,
-                  searchQuery: state.partySearchQuery,
-                  onSearchChanged: notifier.setPartySearchQuery,
-                  onSelected: (opt) => notifier.selectParty(opt?.id),
-                  onCreateNewLender: () => _handleCreateParty(state, notifier),
-                ),
-              const Gap(AppTokens.space16),
-
-              // Linked Borrower record (Lender records only)
-              if (state.type.isLender) ...[
-                _LinkedBorrowerRecordSection(
-                  state: state,
-                  activeBorrowerRecords: activeBorrowerRecords,
-                  borrowersById: borrowersById,
-                  lendersById: lendersById,
-                  linkedLendersByBorrowerRecordId:
-                      linkedLendersByBorrowerRecordId,
-                  onSelectLinked: (rec) =>
-                      notifier.selectLinkedBorrowerRecord(
-                    rec,
-                    borrowersById: borrowersById,
-                  ),
-                  onToggleLinkedItem: notifier.toggleLinkedItemCopy,
-                ),
-                const Gap(AppTokens.space16),
-              ],
-
-              // Start date ("Date lent" / "Date borrowed")
-              DateInputField(
-                key: _startDateFieldKey,
-                value: state.startDate,
-                enabled: !state.dateLocked && !state.isSaving,
-                label: '${labels.dateLabel} *',
-                minDate: startMinDate,
-                maxDate: startMaxDate,
-                todayForFutureCheck: state.today,
-                beforeMinErrorBuilder: (min) {
-                  if (state.type.isLender &&
-                      state.linkedRecordStartDate != null &&
-                      min == state.linkedRecordStartDate) {
-                    return AppText.formatCannotBeBefore(min);
-                  }
-                  return AppText.errorDateBefore(formatDate(min));
-                },
-                afterMaxErrorBuilder: (max) {
-                  if (state.type.isBorrower &&
-                      state.earliestLinkedLenderStart != null &&
-                      max == state.earliestLinkedLenderStart) {
-                    return AppText.formatCannotBeAfter(max);
-                  }
-                  return AppText.errorDateAfter(formatDate(max));
-                },
-                helperText: state.dateLocked ? AppText.dateLockedHint : null,
-                errorText: state.startDateError,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => FocusScope.of(context).unfocus(),
-                onChanged: notifier.setStartDate,
-                onValidationError: notifier.setStartDateValidationError,
-              ),
-              const Gap(AppTokens.space12),
-
-              // Optional End Date + "No end date" checkbox
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppTokens.space8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: AppCheckbox(
-                    key: const Key('no_end_date_checkbox'),
-                    value: state.noEndDate,
-                    enabled: !state.isSaving,
-                    onChanged: notifier.setNoEndDate,
-                    label: const Text(AppText.noEndDateLabel),
-                  ),
-                ),
-              ),
-              DateInputField(
-                key: _endDateFieldKey,
-                value: state.noEndDate ? null : state.endDate,
-                enabled: !state.noEndDate && !state.isSaving,
-                label: 'End Date',
-                minDate: state.startDate,
-                beforeMinErrorBuilder: (_) => AppText.errorEndDateBeforeStart,
-                errorText: state.endDateError,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => FocusScope.of(context).unfocus(),
-                onChanged: notifier.setEndDate,
-                onValidationError: notifier.setEndDateValidationError,
-              ),
-              const Gap(AppTokens.space16),
-
-              // Principal
-              MoneyInputField(
-                key: const Key('record_principal_field'),
-                value: state.principalMoney,
-                rawValueText: state.principalText,
-                enabled: !state.isSaving,
-                allowUnformattedDecimalValidation: true,
-                label: '${labels.amountLabel} *',
-                errorText: state.principalError,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => FocusScope.of(context).unfocus(),
-                onRawChanged: notifier.onPrincipalRawChanged,
-              ),
-              const Gap(AppTokens.space12),
-
-              // Interest rate (% per month)
-              AppFormField(
-                label: 'Interest rate (% per month) *',
-                errorText: state.interestRateError,
-                child: AppInput(
-                  key: const Key('record_interest_rate_field'),
-                  controller: _rateController,
-                  enabled: !state.isSaving,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => FocusScope.of(context).unfocus(),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
                   ],
-                  trailing: Text(
-                    '%',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  onChanged: (v) {
-                    if (_syncingRateController) return;
-                    notifier.onInterestRateChanged(v);
+                ),
+              ),
+              const Gap(AppTokens.space12),
+
+              // Section 2: Loan Terms & Dates
+              AppGlassSection(
+                title: 'Loan Terms & Dates',
+                subtitle: 'Set amount, monthly interest rate, and duration',
+                icon: AppIcons.calendar,
+                iconBackgroundColor: colors.amberContainer,
+                iconForegroundColor: colors.amber,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final canPair = constraints.maxWidth >= 460;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (canPair)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: startDateField),
+                              const Gap(AppTokens.space12),
+                              Expanded(child: endDateField),
+                            ],
+                          )
+                        else ...[
+                          startDateField,
+                          const Gap(AppTokens.space12),
+                        ],
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppTokens.space6,
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: AppCheckbox(
+                              key: const Key('no_end_date_checkbox'),
+                              value: state.noEndDate,
+                              enabled: !state.isSaving,
+                              onChanged: notifier.setNoEndDate,
+                              label: const Text(AppText.noEndDateLabel),
+                            ),
+                          ),
+                        ),
+                        if (!canPair) ...[
+                          endDateField,
+                          const Gap(AppTokens.space12),
+                        ] else
+                          const Gap(AppTokens.space8),
+                        if (canPair)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: principalField),
+                              const Gap(AppTokens.space12),
+                              Expanded(child: rateField),
+                            ],
+                          )
+                        else ...[
+                          principalField,
+                          const Gap(AppTokens.space12),
+                          rateField,
+                        ],
+                        if (state.principalMoney != null &&
+                            state.principalMoney! > Money.zero &&
+                            state.interestRateBp != null &&
+                            state.interestRateError == null) ...[
+                          const Gap(AppTokens.space12),
+                          _InterestCalculationPreviewCard(state: state),
+                        ],
+                      ],
+                    );
                   },
                 ),
               ),
-              if (state.principalMoney != null &&
-                  state.principalMoney! > Money.zero &&
-                  state.interestRateBp != null &&
-                  state.interestRateError == null) ...[
-                const Gap(AppTokens.space8),
-                _InterestCalculationPreviewCard(state: state),
-              ],
-              const Gap(AppTokens.space16),
+              const Gap(AppTokens.space12),
 
-              // Existing/Added Collateral Items list
-              if (state.items.isNotEmpty) ...[
-                Text(
-                  'Collateral Items (${state.items.length})',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+              // Section 3: Collateral Items
+              AppGlassSection(
+                title: 'Collateral Items',
+                subtitle: state.items.isEmpty
+                    ? 'Add pledged gold, silver, or other collateral items'
+                    : '${state.items.length} item(s) added to this record',
+                icon: AppIcons.category,
+                trailing: state.items.isNotEmpty
+                    ? AppBadge(child: Text('${state.items.length}'))
+                    : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (state.items.isNotEmpty) ...[
+                      for (int i = 0; i < state.items.length; i++) ...[
+                        _CommittedItemCard(
+                          row: state.items[i],
+                          index: i,
+                          onEdit: () => notifier.beginEditItem(i),
+                          onRemove: state.items[i].isPledgedOut
+                              ? null
+                              : () => notifier.removeItemAt(i),
+                        ),
+                        const Gap(AppTokens.space8),
+                      ],
+                      const Gap(AppTokens.space4),
+                    ],
+                    ItemEntrySubForm(
+                      args: _args,
+                      subformFocusNode: _subformFocusNode,
+                    ),
+                  ],
                 ),
-                const Gap(AppTokens.space8),
-                for (int i = 0; i < state.items.length; i++) ...[
-                  _CommittedItemCard(
-                    row: state.items[i],
-                    index: i,
-                    onEdit: () => notifier.beginEditItem(i),
-                    onRemove: state.items[i].isPledgedOut
-                        ? null
-                        : () => notifier.removeItemAt(i),
-                  ),
-                  const Gap(AppTokens.space8),
-                ],
-                const Gap(AppTokens.space8),
-              ],
-
-              // Item Entry Sub-Form (FIX-ITEM-FORM-1)
-              ItemEntrySubForm(
-                args: _args,
-                subformFocusNode: _subformFocusNode,
               ),
 
               if (state.submitError != null) ...[
                 const Gap(AppTokens.space12),
-                Text(
-                  state.submitError!,
-                  key: const Key('record_submit_error'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.red,
-                    fontWeight: FontWeight.w500,
+                AppGlassCard(
+                  tintColor: colors.redContainer,
+                  borderColor: colors.red.withValues(alpha: 0.45),
+                  padding: const EdgeInsets.all(AppTokens.space12),
+                  child: Text(
+                    state.submitError!,
+                    key: const Key('record_submit_error'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.red,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -678,7 +759,7 @@ class _ReadOnlyLockedPartyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return AppCard(
+    return AppGlassCard(
       key: const Key('locked_party_card'),
       tonal: true,
       padding: const EdgeInsets.all(AppTokens.space12),
@@ -747,7 +828,7 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
             RecordCustodyInfo.empty);
 
     if (state.linkedRecordIsReadOnlySettled) {
-      return AppCard(
+      return AppGlassCard(
         key: const Key('linked_record_readonly_card'),
         tonal: true,
         padding: const EdgeInsets.all(AppTokens.space12),
@@ -888,7 +969,8 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
         ),
         if (state.linkedRecordItems.isNotEmpty) ...[
           const Gap(AppTokens.space8),
-          AppCard(
+          AppGlassCard(
+            tonal: true,
             padding: const EdgeInsets.all(AppTokens.space12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1000,7 +1082,7 @@ class _CommittedItemCard extends ConsumerWidget {
     final fineMg = calculateFineWeightMg(d.weightMg, d.purityBp);
     final theme = Theme.of(context);
 
-    return AppCard(
+    return AppGlassCard(
       key: ValueKey('committed_item_$index'),
       padding: const EdgeInsets.all(AppTokens.space12),
       child: Column(
@@ -1048,16 +1130,28 @@ class _CommittedItemCard extends ConsumerWidget {
               child: Text(d.description!),
             ),
           Wrap(
-            spacing: AppTokens.space12,
-            runSpacing: AppTokens.space4,
+            spacing: AppTokens.space6,
+            runSpacing: AppTokens.space6,
             children: [
-              Text('Weight: ${formatWeight(d.weightMg)} g'),
-              Text('Purity: ${formatRate(d.purityBp)}%'),
-              Text('Fine: ${formatWeight(fineMg)} g'),
-              Text('Rate: ${formatCurrency(d.rate)}/g'),
-              Text('Value: ${formatCurrency(d.itemValue)}'),
-              Text(
-                'Lendable: ${formatCurrency(d.lendableAmount)} (${formatRate(d.lendPercentageBp)}%)',
+              AppBadge.secondary(
+                child: Text('Weight: ${formatWeight(d.weightMg)} g'),
+              ),
+              AppBadge.secondary(
+                child: Text('Purity: ${formatRate(d.purityBp)}%'),
+              ),
+              AppBadge.secondary(
+                child: Text('Fine: ${formatWeight(fineMg)} g'),
+              ),
+              AppBadge.secondary(
+                child: Text('Rate: ${formatCurrency(d.rate)}/g'),
+              ),
+              AppBadge.secondary(
+                child: Text('Value: ${formatCurrency(d.itemValue)}'),
+              ),
+              AppBadge(
+                child: Text(
+                  'Lendable: ${formatCurrency(d.lendableAmount)} (${formatRate(d.lendPercentageBp)}%)',
+                ),
               ),
             ],
           ),

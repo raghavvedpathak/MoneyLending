@@ -85,6 +85,8 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
       }
     }
 
+    final allBorrowers = borrowersAsync.asData?.value ?? const <Borrower>[];
+
     return Column(
       children: [
         Padding(
@@ -92,69 +94,88 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
             AppTokens.space12,
             AppTokens.space8,
             AppTokens.space12,
-            AppTokens.space8,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: AppInput(
-                  key: const Key('borrower_search_field'),
-                  controller: _searchController,
-                  placeholder: const Text('Search borrowers or CUST ID'),
-                  leading: const Icon(
-                    AppIcons.search,
-                    size: AppTokens.iconSizeSmall,
-                  ),
-                  trailing: _searchQuery.isNotEmpty
-                      ? ExcludeFocus(
-                          child: AppIconButton.ghost(
-                            width: 28,
-                            height: 28,
-                            padding: EdgeInsets.zero,
-                            icon: const Icon(AppIcons.close, size: 16),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          ),
-                        )
-                      : null,
-                  onChanged: (value) => setState(() => _searchQuery = value),
-                ),
-              ),
-              const Gap(AppTokens.space8),
-              AppButton.tonal(
-                key: const Key('borrowers_new_btn'),
-                size: AppButtonSize.sm,
-                leading: const Icon(AppIcons.add, size: 16),
-                onPressed: () => AddEditBorrowerDialog.show(context),
-                child: const Text('New'),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppTokens.space12,
-            0,
-            AppTokens.space12,
             AppTokens.space6,
           ),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FilterChip(
-              key: const Key('borrowers_sort_toggle_chip'),
-              avatar: const Icon(AppIcons.history, size: 14),
-              label: Text(
-                _newestFirst ? 'Newest → Oldest' : 'Oldest → Newest',
-              ),
-              selected: false,
-              onSelected: (_) => setState(() => _newestFirst = !_newestFirst),
-              showCheckmark: false,
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+          child: AppGlassCard(
+            padding: const EdgeInsets.all(AppTokens.space12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppInput(
+                        key: const Key('borrower_search_field'),
+                        controller: _searchController,
+                        placeholder:
+                            const Text('Search borrowers or CUST ID'),
+                        leading: const Icon(
+                          AppIcons.search,
+                          size: AppTokens.iconSizeSmall,
+                        ),
+                        trailing: _searchQuery.isNotEmpty
+                            ? ExcludeFocus(
+                                child: AppIconButton.ghost(
+                                  width: 28,
+                                  height: 28,
+                                  padding: EdgeInsets.zero,
+                                  icon: const Icon(AppIcons.close, size: 16),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                ),
+                              )
+                            : null,
+                        onChanged: (value) =>
+                            setState(() => _searchQuery = value),
+                      ),
+                    ),
+                    const Gap(AppTokens.space8),
+                    AppButton.tonal(
+                      key: const Key('borrowers_new_btn'),
+                      size: AppButtonSize.sm,
+                      leading: const Icon(AppIcons.add, size: 16),
+                      onPressed: () => AddEditBorrowerDialog.show(context),
+                      child: const Text('New'),
+                    ),
+                  ],
+                ),
+                const Gap(AppTokens.space8),
+                Wrap(
+                  spacing: AppTokens.space8,
+                  runSpacing: AppTokens.space4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    FilterChip(
+                      key: const Key('borrowers_sort_toggle_chip'),
+                      avatar: const Icon(AppIcons.history, size: 14),
+                      label: Text(
+                        _newestFirst ? 'Newest → Oldest' : 'Oldest → Newest',
+                      ),
+                      selected: false,
+                      onSelected: (_) =>
+                          setState(() => _newestFirst = !_newestFirst),
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                    Text(
+                      '${allBorrowers.length} ${allBorrowers.length == 1 ? 'borrower' : 'borrowers'}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
@@ -233,9 +254,9 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                   }
 
                   return RepaintBoundary(
-                    child: AppCard(
+                    child: AppGlassCard(
                       padding: EdgeInsets.zero,
-                      borderColor: isSelected ? colors.primary : null,
+                      borderColor: isSelected ? colors.secondary : null,
                       child: AppListTile(
                         key: ValueKey('borrower_row_${b.id}'),
                         selected: isSelected,

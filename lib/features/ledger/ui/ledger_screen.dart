@@ -241,106 +241,131 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
               AppTokens.space4,
             ),
             child: AppGlassCard(
-              padding: const EdgeInsets.all(AppTokens.space6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+              padding: const EdgeInsets.all(AppTokens.space12),
+              child: Builder(
+                builder: (context) {
+                  final highScale =
+                      MediaQuery.textScalerOf(context).scale(14) > 20;
+                  final searchField = AppInput(
+                    key: const Key('ledger_search_field'),
+                    controller: _searchController,
+                    placeholder: const Text('Search party, ID, or TRAN ID'),
+                    leading: const Icon(
+                      AppIcons.search,
+                      size: AppTokens.iconSizeSmall,
+                    ),
+                    trailing: _searchQuery.isNotEmpty
+                        ? ExcludeFocus(
+                            child: AppIconButton.ghost(
+                              width: 28,
+                              height: 28,
+                              padding: EdgeInsets.zero,
+                              icon: const Icon(AppIcons.close, size: 16),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            ),
+                          )
+                        : null,
+                    onChanged: (value) => setState(() => _searchQuery = value),
+                  );
+                  final sortChip = FilterChip(
+                    key: const Key('ledger_sort_toggle_chip'),
+                    label: Text(_newestFirst ? 'Newest' : 'Oldest'),
+                    selected: false,
+                    onSelected: (_) =>
+                        setState(() => _newestFirst = !_newestFirst),
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  );
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: AppInput(
-                          key: const Key('ledger_search_field'),
-                          controller: _searchController,
-                          placeholder:
-                              const Text('Search party, ID, or TRAN ID'),
-                          leading: const Icon(
-                            AppIcons.search,
-                            size: AppTokens.iconSizeSmall,
+                      if (highScale)
+                        searchField
+                      else
+                        Row(
+                          children: [
+                            Expanded(child: searchField),
+                            const Gap(AppTokens.space8),
+                            sortChip,
+                          ],
+                        ),
+                      const Gap(AppTokens.space8),
+                      AppTabs<LedgerTypeFilter>(
+                        value: _typeFilter,
+                        scrollable: highScale,
+                        onChanged: (next) => setState(() => _typeFilter = next),
+                        tabs: const [
+                          AppTab(
+                            value: LedgerTypeFilter.all,
+                            child: Text('All types'),
                           ),
-                          trailing: _searchQuery.isNotEmpty
-                              ? ExcludeFocus(
-                                  child: AppIconButton.ghost(
-                                    width: 28,
-                                    height: 28,
-                                    padding: EdgeInsets.zero,
-                                    icon: const Icon(AppIcons.close, size: 16),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _searchQuery = '');
-                                    },
-                                  ),
-                                )
-                              : null,
-                          onChanged: (value) =>
-                              setState(() => _searchQuery = value),
-                        ),
+                          AppTab(
+                            value: LedgerTypeFilter.borrower,
+                            child: Text(AppText.tabBorrowers),
+                          ),
+                          AppTab(
+                            value: LedgerTypeFilter.lender,
+                            child: Text(AppText.tabLenders),
+                          ),
+                        ],
                       ),
-                      const Gap(AppTokens.space6),
-                      FilterChip(
-                        key: const Key('ledger_sort_toggle_chip'),
-                        label: Text(_newestFirst ? 'Newest' : 'Oldest'),
-                        selected: false,
-                        onSelected: (_) =>
-                            setState(() => _newestFirst = !_newestFirst),
-                        showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize:
-                            MaterialTapTargetSize.shrinkWrap,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        labelPadding:
-                            const EdgeInsets.symmetric(horizontal: 4),
-                      ),
-                    ],
-                  ),
-                  const Gap(AppTokens.space4),
-                  AppTabs<LedgerTypeFilter>(
-                    value: _typeFilter,
-                    onChanged: (next) => setState(() => _typeFilter = next),
-                    tabs: const [
-                      AppTab(
-                        value: LedgerTypeFilter.all,
-                        child: Text('All types'),
-                      ),
-                      AppTab(
-                        value: LedgerTypeFilter.borrower,
-                        child: Text(AppText.tabBorrowers),
-                      ),
-                      AppTab(
-                        value: LedgerTypeFilter.lender,
-                        child: Text(AppText.tabLenders),
-                      ),
-                    ],
-                  ),
-                  const Gap(AppTokens.space4),
-                  Wrap(
-                    spacing: AppTokens.space6,
-                    runSpacing: AppTokens.space4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _buildFilterChip(
-                        label: 'All statuses',
-                        selected: _statusFilter == LedgerStatusFilter.all,
-                        onPressed: () => setState(
-                            () => _statusFilter = LedgerStatusFilter.all),
-                      ),
-                      _buildFilterChip(
-                        label: 'Active',
-                        selected: _statusFilter == LedgerStatusFilter.active,
-                        onPressed: () => setState(
-                            () => _statusFilter = LedgerStatusFilter.active),
-                      ),
-                      _buildFilterChip(
-                        label: 'Settled',
-                        selected: _statusFilter == LedgerStatusFilter.settled,
-                        onPressed: () => setState(
-                            () => _statusFilter = LedgerStatusFilter.settled),
+                      const Gap(AppTokens.space8),
+                      Wrap(
+                        spacing: AppTokens.space6,
+                        runSpacing: AppTokens.space4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        alignment: WrapAlignment.spaceBetween,
+                        children: [
+                          Wrap(
+                            spacing: AppTokens.space6,
+                            runSpacing: AppTokens.space4,
+                            children: [
+                              _buildFilterChip(
+                                label: 'All statuses',
+                                selected:
+                                    _statusFilter == LedgerStatusFilter.all,
+                                onPressed: () => setState(() =>
+                                    _statusFilter = LedgerStatusFilter.all),
+                              ),
+                              _buildFilterChip(
+                                label: 'Active',
+                                selected:
+                                    _statusFilter == LedgerStatusFilter.active,
+                                onPressed: () => setState(() =>
+                                    _statusFilter = LedgerStatusFilter.active),
+                              ),
+                              _buildFilterChip(
+                                label: 'Settled',
+                                selected:
+                                    _statusFilter == LedgerStatusFilter.settled,
+                                onPressed: () => setState(() =>
+                                    _statusFilter = LedgerStatusFilter.settled),
+                              ),
+                              if (highScale) sortChip,
+                            ],
+                          ),
+                          Text(
+                            '${filtered.length} ${filtered.length == 1 ? 'record' : 'records'}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),
@@ -439,134 +464,196 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                 );
 
                 return RepaintBoundary(
-                  child: AppCard(
+                  child: AppGlassCard(
                     padding: EdgeInsets.zero,
-                    borderColor: isSelected ? theme.colorScheme.primary : null,
+                    borderColor: isSelected
+                        ? theme.colorScheme.secondary
+                        : (isBorrower
+                            ? null
+                            : semantic.amber.withValues(alpha: 0.25)),
                     onTap: () =>
                         openDetail(context, AppRoute.recordDetail(rec.id)),
-                  child: Padding(
-                    key: ValueKey('ledger_row_${rec.id}'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space12,
-                      vertical: AppTokens.space6,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        AppIconBadge(
-                          icon: isBorrower
-                              ? AppIcons.borrowers
-                              : AppIcons.lenders,
-                          backgroundColor: isBorrower
-                              ? theme.colorScheme.primaryContainer
-                              : semantic.amberContainer,
-                          foregroundColor: isBorrower
-                              ? theme.colorScheme.onPrimaryContainer
-                              : semantic.amber,
-                        ),
-                        const Gap(AppTokens.space12),
-                        Expanded(
-                          child: Column(
+                    child: Padding(
+                      key: ValueKey('ledger_row_${rec.id}'),
+                      padding: const EdgeInsets.all(AppTokens.space12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                partyName,
-                                maxLines: highScale ? 2 : 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                              AppIconBadge(
+                                icon: isBorrower
+                                    ? AppIcons.borrowers
+                                    : AppIcons.lenders,
+                                backgroundColor: isBorrower
+                                    ? theme.colorScheme.primaryContainer
+                                    : semantic.amberContainer,
+                                foregroundColor: isBorrower
+                                    ? theme.colorScheme.onPrimaryContainer
+                                    : semantic.amber,
                               ),
-                              const Gap(2),
-                              Wrap(
-                                spacing: AppTokens.space6,
-                                runSpacing: 2,
-                                children: [
-                                  Text(
-                                    isBorrower ? 'Lent' : 'Borrowed',
-                                    style: theme.textTheme.labelMedium?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: isBorrower
-                                          ? theme.colorScheme.primary
-                                          : semantic.amber,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${rec.transactionId} · $partyDisplayId',
-                                    style: theme.textTheme.labelMedium?.copyWith(
-                                      color:
-                                          theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  Text(
-                                    formatDate(rec.startDate),
-                                    style: theme.textTheme.labelMedium?.copyWith(
-                                      color:
-                                          theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (linkedBorrowerRec != null) ...[
-                                const Gap(4),
-                                Row(
+                              const Gap(AppTokens.space12),
+                              Expanded(
+                                child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: Icon(
-                                        AppIcons.link,
-                                        size: 14,
-                                        color: theme.colorScheme.primary,
+                                    Text(
+                                      partyName,
+                                      maxLines: highScale ? 2 : 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          theme.textTheme.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
-                                    const Gap(4),
-                                    Expanded(
-                                      child: Text(
-                                        'Linked borrower: ${linkedBorrower?.name ?? AppText.emptyValueDash} · ${linkedBorrowerRec.transactionId}',
-                                        key: ValueKey(
-                                          'ledger_row_linked_borrower_${rec.id}',
+                                    const Gap(2),
+                                    Wrap(
+                                      spacing: AppTokens.space6,
+                                      runSpacing: 2,
+                                      children: [
+                                        Text(
+                                          isBorrower ? 'Lent' : 'Borrowed',
+                                          style: theme.textTheme.labelMedium
+                                              ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: isBorrower
+                                                ? theme.colorScheme.primary
+                                                : semantic.amber,
+                                          ),
                                         ),
-                                        style: theme.textTheme.bodySmall?.copyWith(
-                                          color: theme.colorScheme.primary,
-                                          fontWeight: FontWeight.w600,
+                                        Text(
+                                          '${rec.transactionId} · $partyDisplayId',
+                                          style: theme.textTheme.labelMedium
+                                              ?.copyWith(
+                                            color: theme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
                                   ],
                                 ),
-                              ],
-                              const Gap(4),
-                              Text(
-                                'Principal: ${formatCurrency(rec.principalAmount)}',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                  fontFeatures: AppTokens.tabularFigures,
-                                ),
                               ),
-                              Text(
-                                '${formatRate(rec.interestRate)}%/mo · ${isBorrower ? 'Interest' : 'Interest payable'}: ${formatCurrency(fin.totalInterest)}',
-                                key: ValueKey('ledger_row_interest_${rec.id}'),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                  fontFeatures: AppTokens.tabularFigures,
-                                ),
-                              ),
-                              if (highScale) ...[
+                              if (!highScale) ...[
                                 const Gap(AppTokens.space8),
                                 dueWidget,
                               ],
                             ],
                           ),
-                        ),
-                        if (!highScale) ...[
+                          if (linkedBorrowerRec != null) ...[
+                            const Gap(AppTokens.space8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppTokens.space8,
+                                vertical: AppTokens.space4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primaryContainer
+                                    .withValues(alpha: 0.45),
+                                borderRadius:
+                                    BorderRadius.circular(AppTokens.radius8),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    AppIcons.link,
+                                    size: 14,
+                                    color:
+                                        theme.colorScheme.onPrimaryContainer,
+                                  ),
+                                  const Gap(AppTokens.space6),
+                                  Expanded(
+                                    child: Text(
+                                      'Linked borrower: ${linkedBorrower?.name ?? AppText.emptyValueDash} · ${linkedBorrowerRec.transactionId}',
+                                      key: ValueKey(
+                                        'ledger_row_linked_borrower_${rec.id}',
+                                      ),
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        color: theme
+                                            .colorScheme.onPrimaryContainer,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           const Gap(AppTokens.space8),
-                          dueWidget,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppTokens.space12,
+                              vertical: AppTokens.space8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surfaceContainerLow,
+                              borderRadius:
+                                  BorderRadius.circular(AppTokens.radius12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: AppTokens.space12,
+                                  runSpacing: 2,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          AppIcons.calendar,
+                                          size: 13,
+                                          color: theme
+                                              .colorScheme.onSurfaceVariant,
+                                        ),
+                                        const Gap(4),
+                                        Flexible(
+                                          child: Text(
+                                            formatDate(rec.startDate),
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                              color: theme
+                                                  .colorScheme.onSurfaceVariant,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Text(
+                                      'Principal: ${formatCurrency(rec.principalAmount)}',
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        color: theme.colorScheme.onSurface,
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: AppTokens.tabularFigures,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Gap(2),
+                                Text(
+                                  '${formatRate(rec.interestRate)}%/mo · ${isBorrower ? 'Interest' : 'Interest payable'}: ${formatCurrency(fin.totalInterest)}',
+                                  key: ValueKey('ledger_row_interest_${rec.id}'),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (highScale) ...[
+                            const Gap(AppTokens.space8),
+                            dueWidget,
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
-                ),
                 );
               },
             ),

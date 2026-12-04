@@ -205,65 +205,16 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
           const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
               notifier.commitSubFormItem(),
         },
-        child: AppCard(
+        child: AppGlassCard(
           tonal: true,
           padding: const EdgeInsets.all(AppTokens.space16),
           child: FocusTraversalGroup(
             policy: OrderedTraversalPolicy(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  isEditingItem
-                      ? 'Edit Collateral Item'
-                      : 'Add Collateral Item',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const Gap(AppTokens.space12),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final canPair = constraints.maxWidth >= 400;
 
-                // 1. Name *
-                FocusTraversalOrder(
-                  order: const NumericFocusOrder(1),
-                  child: AppFormField(
-                    label: 'Item Name *',
-                    errorText: sub.nameError,
-                    child: AppInput(
-                      key: const Key('item_name_field'),
-                      focusNode: _nameFocus,
-                      controller: _nameController,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => notifier.commitSubFormItem(),
-                      onChanged: (v) {
-                        if (_syncingControllers) return;
-                        notifier.updateSubFormName(v);
-                      },
-                    ),
-                  ),
-                ),
-                const Gap(AppTokens.space12),
-
-                // 2. Category *
-                FocusTraversalOrder(
-                  order: const NumericFocusOrder(2),
-                  child: ItemCategoryPicker(
-                    key: const Key('item_category_picker'),
-                    focusNode: _categoryFocus,
-                    selectedCategory: sub.category,
-                    errorText: sub.categoryError,
-                    emptyActionLabel: AppText.emptyRatesLinkLabel,
-                    onOpenItemRates: AppEntryCallbacks.openItemRates != null
-                        ? () => AppEntryCallbacks.openItemRates!(context)
-                        : null,
-                    onSelected: (rate) =>
-                        notifier.updateSubFormCategory(rate?.itemCategory),
-                  ),
-                ),
-                const Gap(AppTokens.space12),
-
-                // 3. Weight (g) *
-                FocusTraversalOrder(
+                final weightField = FocusTraversalOrder(
                   order: const NumericFocusOrder(3),
                   child: AppFormField(
                     label: 'Weight (g) *',
@@ -285,11 +236,9 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                       },
                     ),
                   ),
-                ),
-                const Gap(AppTokens.space12),
+                );
 
-                // 4. Purity (%) * + directly beneath: Fine weight
-                FocusTraversalOrder(
+                final purityField = FocusTraversalOrder(
                   order: const NumericFocusOrder(4),
                   child: AppFormField(
                     label: 'Purity (%) *',
@@ -311,19 +260,9 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                       },
                     ),
                   ),
-                ),
-                const Gap(AppTokens.space4),
-                Text(
-                  'Fine weight: $fineWeightLabel',
-                  key: const Key('item_fine_weight_display'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const Gap(AppTokens.space12),
+                );
 
-                // 5. Rate (₹/g) * + optional fallback hint (non-blocking)
-                FocusTraversalOrder(
+                final rateField = FocusTraversalOrder(
                   order: const NumericFocusOrder(5),
                   child: MoneyInputField(
                     key: const Key('item_rate_field'),
@@ -337,22 +276,9 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                     onSubmitted: (_) => notifier.commitSubFormItem(),
                     onRawChanged: notifier.updateSubFormRate,
                   ),
-                ),
-                if (sub.usedTodayRateFallback &&
-                    sub.fallbackAsOfDate != null) ...[
-                  const Gap(AppTokens.space4),
-                  Text(
-                    AppText.formatNoRateRecordedFallback(sub.fallbackAsOfDate!),
-                    key: const Key('item_rate_fallback_hint'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.amber,
-                    ),
-                  ),
-                ],
-                const Gap(AppTokens.space12),
+                );
 
-                // 6. Lend % * + directly beneath: Item value & Lendable amount
-                FocusTraversalOrder(
+                final lendField = FocusTraversalOrder(
                   order: const NumericFocusOrder(6),
                   child: AppFormField(
                     label: 'Lend % *',
@@ -374,43 +300,179 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                       },
                     ),
                   ),
-                ),
-                const Gap(AppTokens.space4),
-                Text(
-                  'Item value: $itemValueLabel',
-                  key: const Key('item_value_display'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                Text(
-                  'Lendable amount: $lendableLabel',
-                  key: const Key('item_lendable_display'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const Gap(AppTokens.space12),
+                );
 
-                // Description (optional, after Lend % to keep Name..Lend % Tab order clean)
-                FocusTraversalOrder(
-                  order: const NumericFocusOrder(7),
-                  child: AppFormField(
-                    label: 'Description (optional)',
-                    errorText: sub.descriptionError,
-                    child: AppInput(
-                      key: const Key('item_description_field'),
-                      controller: _descController,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => notifier.commitSubFormItem(),
-                      onChanged: (v) {
-                        if (_syncingControllers) return;
-                        notifier.updateSubFormDescription(v);
-                      },
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        AppIconBadge(
+                          icon: isEditingItem ? AppIcons.edit : AppIcons.add,
+                          size: 30,
+                          backgroundColor: colors.amberContainer,
+                          foregroundColor: colors.amber,
+                        ),
+                        const Gap(AppTokens.space8),
+                        Expanded(
+                          child: Text(
+                            isEditingItem
+                                ? 'Edit Collateral Item'
+                                : 'Add Collateral Item',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-                const Gap(AppTokens.space12),
+                    const Gap(AppTokens.space12),
+
+                    // 1. Name *
+                    FocusTraversalOrder(
+                      order: const NumericFocusOrder(1),
+                      child: AppFormField(
+                        label: 'Item Name *',
+                        errorText: sub.nameError,
+                        child: AppInput(
+                          key: const Key('item_name_field'),
+                          focusNode: _nameFocus,
+                          controller: _nameController,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => notifier.commitSubFormItem(),
+                          onChanged: (v) {
+                            if (_syncingControllers) return;
+                            notifier.updateSubFormName(v);
+                          },
+                        ),
+                      ),
+                    ),
+                    const Gap(AppTokens.space12),
+
+                    // 2. Category *
+                    FocusTraversalOrder(
+                      order: const NumericFocusOrder(2),
+                      child: ItemCategoryPicker(
+                        key: const Key('item_category_picker'),
+                        focusNode: _categoryFocus,
+                        selectedCategory: sub.category,
+                        errorText: sub.categoryError,
+                        emptyActionLabel: AppText.emptyRatesLinkLabel,
+                        onOpenItemRates: AppEntryCallbacks.openItemRates != null
+                            ? () => AppEntryCallbacks.openItemRates!(context)
+                            : null,
+                        onSelected: (rate) =>
+                            notifier.updateSubFormCategory(rate?.itemCategory),
+                      ),
+                    ),
+                    const Gap(AppTokens.space12),
+
+                    // 3 & 4. Weight + Purity
+                    if (canPair)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: weightField),
+                          const Gap(AppTokens.space12),
+                          Expanded(child: purityField),
+                        ],
+                      )
+                    else ...[
+                      weightField,
+                      const Gap(AppTokens.space12),
+                      purityField,
+                    ],
+                    const Gap(AppTokens.space6),
+                    Text(
+                      'Fine weight: $fineWeightLabel',
+                      key: const Key('item_fine_weight_display'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const Gap(AppTokens.space12),
+
+                    // 5 & 6. Rate + Lend %
+                    if (canPair)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: rateField),
+                          const Gap(AppTokens.space12),
+                          Expanded(child: lendField),
+                        ],
+                      )
+                    else ...[
+                      rateField,
+                      const Gap(AppTokens.space12),
+                      lendField,
+                    ],
+                    if (sub.usedTodayRateFallback &&
+                        sub.fallbackAsOfDate != null) ...[
+                      const Gap(AppTokens.space4),
+                      Text(
+                        AppText.formatNoRateRecordedFallback(
+                          sub.fallbackAsOfDate!,
+                        ),
+                        key: const Key('item_rate_fallback_hint'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.amber,
+                        ),
+                      ),
+                    ],
+                    const Gap(AppTokens.space12),
+                    AppGlassCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppTokens.space12,
+                        vertical: AppTokens.space8,
+                      ),
+                      tintColor: colors.amberContainer.withValues(alpha: 0.45),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Item value: $itemValueLabel',
+                            key: const Key('item_value_display'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: AppTokens.tabularFigures,
+                            ),
+                          ),
+                          const Gap(2),
+                          Text(
+                            'Lendable amount: $lendableLabel',
+                            key: const Key('item_lendable_display'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.amber,
+                              fontFeatures: AppTokens.tabularFigures,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Gap(AppTokens.space12),
+
+                    // Description (optional, after Lend % to keep Name..Lend % Tab order clean)
+                    FocusTraversalOrder(
+                      order: const NumericFocusOrder(7),
+                      child: AppFormField(
+                        label: 'Description (optional)',
+                        errorText: sub.descriptionError,
+                        child: AppInput(
+                          key: const Key('item_description_field'),
+                          controller: _descController,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => notifier.commitSubFormItem(),
+                          onChanged: (v) {
+                            if (_syncingControllers) return;
+                            notifier.updateSubFormDescription(v);
+                          },
+                        ),
+                      ),
+                    ),
+                    const Gap(AppTokens.space12),
 
                 // Photos strip (up to 5 photos, Step 6.2)
                 Text(
@@ -518,7 +580,9 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                     ),
                   ],
                 ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
         ),

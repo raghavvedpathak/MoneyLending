@@ -608,10 +608,11 @@ class _PartiesTabScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: AdaptiveListDetail(
+      body: AppCanvasBackdrop(
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: AdaptiveListDetail(
           selectedId: selectedId,
           onShrinkWithSelection: onShrinkWithSelection,
           listBuilder: (ctx) => Column(
@@ -672,6 +673,7 @@ class _PartiesTabScreen extends StatelessWidget {
           detailBuilder: (ctx, id) => segment == PartySegment.borrowers
               ? BorrowerDetailScreen(borrowerId: id, showAppBar: false)
               : LenderDetailScreen(lenderId: id, showAppBar: false),
+        ),
         ),
       ),
     );

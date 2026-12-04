@@ -123,9 +123,10 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
               style: theme.textTheme.labelMedium,
             ),
             if (widget.onCreateNew != null)
-              AppButton.outline(
+              AppButton.tonal(
                 key: widget.newButtonKey ?? const Key('party_picker_new_btn'),
                 size: AppButtonSize.sm,
+                leading: const Icon(AppIcons.add, size: 16),
                 onPressed: widget.onCreateNew,
                 child: Text(
                   widget.newActionLabel,
@@ -139,11 +140,17 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
         AppFormField(
           errorText: widget.errorText,
           child: Material(
-            color: colors.surfaceContainer,
+            color: selected != null
+                ? colors.primaryContainer.withValues(alpha: 0.35)
+                : colors.surfaceContainerLow,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
               side: BorderSide(
-                color: hasError ? colors.error : colors.outlineVariant,
+                color: hasError
+                    ? colors.error
+                    : (selected != null
+                        ? colors.secondary.withValues(alpha: 0.45)
+                        : colors.outline),
               ),
             ),
             child: InkWell(
@@ -152,11 +159,24 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
               onTap: () => setState(() => _isExpanded = !_isExpanded),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: AppTokens.space16,
+                  horizontal: AppTokens.space12,
                   vertical: AppTokens.space12,
                 ),
                 child: Row(
                   children: [
+                    AppIconBadge(
+                      icon: selected?.lenderType == LenderType.institution
+                          ? AppIcons.lenders
+                          : AppIcons.person,
+                      size: 34,
+                      backgroundColor: selected != null
+                          ? colors.primaryContainer
+                          : colors.surfaceContainer,
+                      foregroundColor: selected != null
+                          ? colors.onPrimaryContainer
+                          : colors.onSurfaceVariant,
+                    ),
+                    const Gap(AppTokens.space12),
                     Expanded(
                       child: selected != null
                           ? Column(
@@ -166,7 +186,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                                 Text(
                                   selected.name,
                                   style: theme.textTheme.bodyLarge?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 Text(
@@ -183,12 +203,25 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                             ),
                     ),
                     const Gap(AppTokens.space8),
-                    Text(
-                      _isExpanded
-                          ? 'Hide'
-                          : (selected != null ? 'Change' : 'Browse'),
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.primary,
+                    AppBadge(
+                      backgroundColor: colors.surfaceContainerLowest,
+                      foregroundColor: colors.primary,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _isExpanded
+                                ? 'Hide'
+                                : (selected != null ? 'Change' : 'Select'),
+                          ),
+                          const Gap(2),
+                          Icon(
+                            _isExpanded
+                                ? AppIcons.close
+                                : AppIcons.chevronDown,
+                            size: 14,
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -199,7 +232,8 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
         ),
         if (_isExpanded) ...[
           const Gap(AppTokens.space8),
-          AppCard(
+          AppGlassCard(
+            tonal: true,
             padding: const EdgeInsets.all(AppTokens.space8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
