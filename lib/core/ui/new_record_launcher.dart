@@ -14,6 +14,7 @@ Future<void> showNewRecordTypeMenuAndSheet(
     context: context,
     builder: (modalContext) {
       final theme = Theme.of(modalContext);
+      final semantic = modalContext.appColors;
       return SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppTokens.space16),
@@ -29,9 +30,11 @@ Future<void> showNewRecordTypeMenuAndSheet(
               ),
               const Gap(AppTokens.space12),
               AppListTile(
-                leading: const AppIconBadge(
+                leading: AppIconBadge(
                   icon: AppIcons.borrowers,
                   size: 36,
+                  backgroundColor: semantic.borrowerContainer,
+                  foregroundColor: semantic.borrowerAccent,
                 ),
                 title: const Text(AppText.lendToBorrower),
                 trailing: const Icon(AppIcons.arrowForward, size: 18),
@@ -42,9 +45,11 @@ Future<void> showNewRecordTypeMenuAndSheet(
               ),
               const Gap(AppTokens.space4),
               AppListTile(
-                leading: const AppIconBadge(
+                leading: AppIconBadge(
                   icon: AppIcons.lenders,
                   size: 36,
+                  backgroundColor: semantic.lenderContainer,
+                  foregroundColor: semantic.lenderAccent,
                 ),
                 title: const Text(AppText.borrowFromLender),
                 trailing: const Icon(AppIcons.arrowForward, size: 18),

@@ -35,7 +35,6 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
   @override
   Widget build(BuildContext context) {
     final entriesAsync = ref.watch(allAuditEntriesProvider);
-    final colors = context.appColors;
     final selectedKey = _actionFilter?.name ?? _allActionsKey;
 
     return Scaffold(
@@ -43,138 +42,152 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
         leading: const AppBackButton(),
         title: const Text('Audit Log'),
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: ContentFrame(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppTokens.space16,
-                  AppTokens.space12,
-                  AppTokens.space16,
-                  AppTokens.space8,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AppInput(
-                      key: const Key('audit_log_search_field'),
-                      controller: _searchController,
-                      placeholder: const Text('Filter by record or party ID'),
-                      leading: const Icon(
-                        AppIcons.search,
-                        size: AppTokens.iconSizeSmall,
-                      ),
-                      trailing: _searchQuery.isNotEmpty
-                          ? ExcludeFocus(
-                              child: AppIconButton.ghost(
-                                width: 28,
-                                height: 28,
-                                padding: EdgeInsets.zero,
-                                icon: const Icon(AppIcons.close, size: 16),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
+      body: AppCanvasBackdrop(
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: ContentFrame(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppTokens.space16,
+                    AppTokens.space12,
+                    AppTokens.space16,
+                    AppTokens.space8,
+                  ),
+                  child: AppGlassCard(
+                    padding: const EdgeInsets.all(AppTokens.space12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AppInput(
+                          key: const Key('audit_log_search_field'),
+                          controller: _searchController,
+                          placeholder:
+                              const Text('Filter by record or party ID'),
+                          leading: const Icon(
+                            AppIcons.search,
+                            size: AppTokens.iconSizeSmall,
+                          ),
+                          trailing: _searchQuery.isNotEmpty
+                              ? ExcludeFocus(
+                                  child: AppIconButton.ghost(
+                                    width: 28,
+                                    height: 28,
+                                    padding: EdgeInsets.zero,
+                                    icon: const Icon(AppIcons.close, size: 16),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
+                                  ),
+                                )
+                              : null,
+                          onChanged: (v) => setState(() => _searchQuery = v),
+                        ),
+                        const Gap(AppTokens.space8),
+                        AppFormField(
+                          label: 'Action filter',
+                          child: AppSelect<String>(
+                            key: const Key('audit_log_action_dropdown'),
+                            value: selectedKey,
+                            options: [
+                              const AppSelectOption<String>(
+                                value: _allActionsKey,
+                                label: 'All actions',
                               ),
-                            )
-                          : null,
-                      onChanged: (v) => setState(() => _searchQuery = v),
-                    ),
-                    const Gap(AppTokens.space8),
-                    AppFormField(
-                      label: 'Action filter',
-                      child: AppSelect<String>(
-                        key: const Key('audit_log_action_dropdown'),
-                        value: selectedKey,
-                        options: [
-                          const AppSelectOption<String>(
-                            value: _allActionsKey,
-                            label: 'All actions',
+                              for (final action in AuditAction.values)
+                                AppSelectOption<String>(
+                                  value: action.name,
+                                  label: action.name,
+                                ),
+                            ],
+                            onChanged: (val) {
+                              if (val == null || val == _allActionsKey) {
+                                setState(() => _actionFilter = null);
+                                return;
+                              }
+                              final matched = AuditAction.values.firstWhere(
+                                (a) => a.name == val,
+                              );
+                              setState(() => _actionFilter = matched);
+                            },
                           ),
-                          for (final action in AuditAction.values)
-                            AppSelectOption<String>(
-                              value: action.name,
-                              label: action.name,
-                            ),
-                        ],
-                        onChanged: (val) {
-                          if (val == null || val == _allActionsKey) {
-                            setState(() => _actionFilter = null);
-                            return;
-                          }
-                          final matched = AuditAction.values.firstWhere(
-                            (a) => a.name == val,
-                          );
-                          setState(() => _actionFilter = matched);
-                        },
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              Divider(height: 1, thickness: 1, color: colors.borderSubtle),
-              Expanded(
-                child: entriesAsync.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (err, _) => Center(child: Text(err.toString())),
-                  data: (entries) {
-                    final q = _searchQuery.trim().toLowerCase();
-                    final filtered = entries.where((e) {
-                      if (_actionFilter != null && e.action != _actionFilter) {
-                        return false;
+                Expanded(
+                  child: entriesAsync.when(
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (err, _) => Center(child: Text(err.toString())),
+                    data: (entries) {
+                      final q = _searchQuery.trim().toLowerCase();
+                      final filtered = entries.where((e) {
+                        if (_actionFilter != null && e.action != _actionFilter) {
+                          return false;
+                        }
+                        if (q.isEmpty) return true;
+                        return e.recordDisplayId.toLowerCase().contains(q) ||
+                            e.entityId.toLowerCase().contains(q);
+                      }).toList();
+
+                      if (filtered.isEmpty) {
+                        return const Center(
+                          child: AppEmptyState(
+                            icon: AppIcons.history,
+                            title: 'No audit entries found',
+                          ),
+                        );
                       }
-                      if (q.isEmpty) return true;
-                      return e.recordDisplayId.toLowerCase().contains(q) ||
-                          e.entityId.toLowerCase().contains(q);
-                    }).toList();
 
-                    if (filtered.isEmpty) {
-                      return const Center(child: Text('No audit entries found'));
-                    }
-
-                    return ListView.separated(
-                      padding: EdgeInsets.fromLTRB(
-                        AppTokens.space16,
-                        AppTokens.space8,
-                        AppTokens.space16,
-                        MediaQuery.paddingOf(context).bottom +
-                            AppTokens.space16,
-                      ),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: colors.borderSubtle,
-                      ),
-                      itemBuilder: (context, index) {
-                        final entry = filtered[index];
-                        final dateStr = formatDate(
-                          DateOnly.fromDateTime(
-                            DateTime.fromMillisecondsSinceEpoch(
-                              entry.changedAt,
-                              isUtc: true,
-                            ).toLocal(),
-                          ),
-                        );
-                        return AppListTile(
-                          key: ValueKey('audit_entry_row_${entry.id}'),
-                          leading: const Icon(AppIcons.history, size: 18),
-                          title: Text(
-                            '${entry.recordDisplayId} · ${entry.action.name}',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(_formatSubtitle(entry, dateStr)),
-                        );
-                      },
-                    );
-                  },
+                      return ListView.separated(
+                        padding: EdgeInsets.fromLTRB(
+                          AppTokens.space16,
+                          AppTokens.space8,
+                          AppTokens.space16,
+                          MediaQuery.paddingOf(context).bottom +
+                              AppTokens.space16,
+                        ),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) => const Gap(AppTokens.space8),
+                        itemBuilder: (context, index) {
+                          final entry = filtered[index];
+                          final dateStr = formatDate(
+                            DateOnly.fromDateTime(
+                              DateTime.fromMillisecondsSinceEpoch(
+                                entry.changedAt,
+                                isUtc: true,
+                              ).toLocal(),
+                            ),
+                          );
+                          return AppGlassCard(
+                            padding: EdgeInsets.zero,
+                            child: AppListTile(
+                              key: ValueKey('audit_entry_row_${entry.id}'),
+                              leading: const AppIconBadge(
+                                icon: AppIcons.history,
+                                size: 36,
+                              ),
+                              title: Text(
+                                '${entry.recordDisplayId} · ${entry.action.name}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(_formatSubtitle(entry, dateStr)),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

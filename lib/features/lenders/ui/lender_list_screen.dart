@@ -261,8 +261,11 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                     child: AppGlassCard(
                       padding: EdgeInsets.zero,
                       borderColor: isSelected
-                          ? theme.colorScheme.secondary
-                          : semantic.amber.withValues(alpha: 0.22),
+                          ? theme.colorScheme.primary
+                          : semantic.partyBorder(
+                              isBorrower: false,
+                              alpha: 0.22,
+                            ),
                       child: AppListTile(
                         key: ValueKey('lender_row_${l.id}'),
                         selected: isSelected,
@@ -313,8 +316,8 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 AppBadge(
-                                  backgroundColor: semantic.amberContainer,
-                                  foregroundColor: semantic.amber,
+                                  backgroundColor: semantic.lenderContainer,
+                                  foregroundColor: semantic.lenderAccent,
                                   child: Text(
                                     '$activeCount active · ${formatCurrency(activeDue)}',
                                   ),

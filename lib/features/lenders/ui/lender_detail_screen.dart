@@ -291,7 +291,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
 
               AppGlassCard(
                 padding: const EdgeInsets.all(AppTokens.space16),
-                borderColor: semantic.amber.withValues(alpha: 0.30),
+                borderColor: semantic.partyBorder(isBorrower: false),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -300,8 +300,8 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                       child: AppFlowPill(
                         label: 'MONEY BORROWED · TO PAY',
                         icon: AppIcons.trendingDown,
-                        backgroundColor: semantic.amberContainer,
-                        foregroundColor: semantic.amber,
+                        backgroundColor: semantic.lenderContainer,
+                        foregroundColor: semantic.lenderAccent,
                       ),
                     ),
                     const Gap(AppTokens.space12),
@@ -316,7 +316,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                       formatCurrency(Money(activeDuePaise)),
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: semantic.amber,
+                        color: semantic.lenderAccent,
                         fontFeatures: AppTokens.tabularFigures,
                       ),
                     ),

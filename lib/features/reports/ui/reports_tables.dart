@@ -65,10 +65,9 @@ class _HorizontalReportTableCardState extends State<_HorizontalReportTableCard> 
       color: colors.onSurfaceVariant,
     );
 
-    return AppCard(
+    return AppGlassCard(
       key: widget.tableKey,
       padding: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final tableWidth = math.max(constraints.maxWidth, widget.minTableWidth);
@@ -469,7 +468,7 @@ class ReportsMonthlyTab extends StatelessWidget {
       controller: scrollController,
       storageKey: const PageStorageKey<String>('reports_tab_scroll_1'),
       child: earnings.isEmpty
-          ? const AppCard(
+          ? const AppGlassCard(
               padding: EdgeInsets.all(AppTokens.space24),
               child: AppEmptyState(
                 icon: AppIcons.reports,
@@ -628,7 +627,7 @@ class ReportsOverdueTab extends StatelessWidget {
             const Gap(AppTokens.space12),
           ],
           if (rows.isEmpty)
-            const AppCard(
+            const AppGlassCard(
               padding: EdgeInsets.all(AppTokens.space24),
               child: AppEmptyState(
                 icon: AppIcons.check,
@@ -637,7 +636,7 @@ class ReportsOverdueTab extends StatelessWidget {
             )
           else
             for (final row in rows) ...[
-              AppCard(
+              AppGlassCard(
                 key: ValueKey('overdue_row_${row.record.id}'),
                 padding: EdgeInsets.zero,
                 onTap: () => context.push(
@@ -807,6 +806,7 @@ class ReportsBorrowersTab extends StatelessWidget {
             AppGlassCard(
               key: const Key('reports_borrowers_summary_card'),
               padding: const EdgeInsets.all(AppTokens.space16),
+              borderColor: semantic.partyBorder(isBorrower: true),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -815,8 +815,8 @@ class ReportsBorrowersTab extends StatelessWidget {
                     child: AppFlowPill(
                       label: 'MONEY LENT · TO COLLECT',
                       icon: AppIcons.trendingUp,
-                      backgroundColor: colors.primaryContainer,
-                      foregroundColor: colors.onPrimaryContainer,
+                      backgroundColor: semantic.borrowerContainer,
+                      foregroundColor: semantic.borrowerAccent,
                     ),
                   ),
                   const Gap(AppTokens.space12),
@@ -831,7 +831,7 @@ class ReportsBorrowersTab extends StatelessWidget {
                     formatCurrency(Money(totalDuePaise)),
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: colors.primary,
+                      color: semantic.borrowerAccent,
                       fontFeatures: AppTokens.tabularFigures,
                     ),
                   ),
@@ -863,7 +863,7 @@ class ReportsBorrowersTab extends StatelessWidget {
             const Gap(AppTokens.space12),
           ],
           if (reports.isEmpty)
-            const AppCard(
+            const AppGlassCard(
               padding: EdgeInsets.all(AppTokens.space24),
               child: AppEmptyState(
                 icon: AppIcons.borrowers,
@@ -1035,7 +1035,7 @@ class ReportsLendersTab extends StatelessWidget {
             AppGlassCard(
               key: const Key('reports_lenders_summary_card'),
               padding: const EdgeInsets.all(AppTokens.space16),
-              borderColor: semantic.amber.withValues(alpha: 0.30),
+              borderColor: semantic.partyBorder(isBorrower: false),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1044,8 +1044,8 @@ class ReportsLendersTab extends StatelessWidget {
                     child: AppFlowPill(
                       label: 'MONEY BORROWED · TO PAY',
                       icon: AppIcons.trendingDown,
-                      backgroundColor: semantic.amberContainer,
-                      foregroundColor: semantic.amber,
+                      backgroundColor: semantic.lenderContainer,
+                      foregroundColor: semantic.lenderAccent,
                     ),
                   ),
                   const Gap(AppTokens.space12),
@@ -1060,7 +1060,7 @@ class ReportsLendersTab extends StatelessWidget {
                     formatCurrency(Money(totalDuePaise)),
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: semantic.amber,
+                      color: semantic.lenderAccent,
                       fontFeatures: AppTokens.tabularFigures,
                     ),
                   ),
@@ -1092,7 +1092,7 @@ class ReportsLendersTab extends StatelessWidget {
             const Gap(AppTokens.space12),
           ],
           if (rows.isEmpty)
-            const AppCard(
+            const AppGlassCard(
               padding: EdgeInsets.all(AppTokens.space24),
               child: AppEmptyState(
                 icon: AppIcons.lenders,

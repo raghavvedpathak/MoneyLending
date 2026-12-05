@@ -322,11 +322,18 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
         children: [
           Row(
             children: [
+              AppIconBadge(
+                icon: AppIcons.ledger,
+                size: 36,
+                backgroundColor: theme.colorScheme.secondaryContainer,
+                foregroundColor: theme.colorScheme.secondary,
+              ),
+              const Gap(AppTokens.space12),
               Expanded(
                 child: Text(
                   AppText.actionAddPayment,
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -338,7 +345,7 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
             ],
           ),
           const Gap(AppTokens.space8),
-          AppCard(
+          AppGlassCard(
             tonal: true,
             padding: const EdgeInsets.all(AppTokens.space12),
             child: Column(

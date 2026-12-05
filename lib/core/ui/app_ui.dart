@@ -119,12 +119,12 @@ abstract final class AppTokens {
   static const double elevation1 = 1.0;
   static const double elevation2 = 3.0;
 
-  // Soft Ambient Card Shadows (lightweight for 60fps scrolling)
+  // Soft Ambient Card Shadows (lightweight crisp elevation on pure white)
   static const List<BoxShadow> cardShadows = [
     BoxShadow(
-      color: Color(0x0D1C1917),
-      blurRadius: 12,
-      offset: Offset(0, 3),
+      color: Color(0x0A111827),
+      blurRadius: 14,
+      offset: Offset(0, 4),
     ),
   ];
   static const List<BoxShadow> cardShadowsDark = [
@@ -136,7 +136,7 @@ abstract final class AppTokens {
   ];
   static const List<BoxShadow> navDockShadows = [
     BoxShadow(
-      color: Color(0x0D0F172A),
+      color: Color(0x0D111827),
       blurRadius: 16,
       offset: Offset(0, -3),
     ),
@@ -169,36 +169,36 @@ abstract final class AppTokens {
     FontFeature.tabularFigures(),
   ];
 
-  // Charcoal + Burnished Gold on Crisp Warm Alabaster Canvas Palette
-  static const Color primaryNavy = Color(0xFF1C1917); // Deep Warm Charcoal
-  static const Color primaryNavyLight = Color(0xFF292524);
-  static const Color primaryTint = Color(0xFFFEF3C7); // Warm Champagne Gold Tint
-  static const Color brandSaffron = Color(0xFFFF671F); // Brand Icon Saffron
+  // Crisp Pure White + Dark Saffron + Forest Green Palette
+  static const Color primaryNavy = Color(0xFFC2410C); // Deep Burnt Dark Saffron
+  static const Color primaryNavyLight = Color(0xFF9A3412);
+  static const Color primaryTint = Color(0xFFFFF1E6); // Soft Saffron Blush Tint
+  static const Color brandSaffron = Color(0xFFC2410C); // Accessible Dark Saffron
   static const Color brandSaffronLight = Color(0xFFFFF4EB);
-  static const Color accentGold = Color(0xFFB45309); // Burnished Gold
-  static const Color accentGoldLight = Color(0xFFFEF3C7);
-  static const Color surfaceLight = Color(0xFFFBF9F5); // Soft Warm Ivory
+  static const Color accentGold = Color(0xFF047857); // Forest Green Secondary Accent
+  static const Color accentGoldLight = Color(0xFFECFDF5);
+  static const Color surfaceLight = Color(0xFFFAFAFB); // Crisp Soft White
   static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color surfaceSubtle = Color(0xFFF8F7F4); // Warm Alabaster Off-White Canvas
-  static const Color surfaceTonal = Color(0xFFF3F0EA); // Warm Stone Tonal Inset
-  static const Color borderSubtle = Color(0xFFE7E3DA);
-  static const Color borderStrong = Color(0xFFC7C0B3);
-  static const Color textPrimary = Color(0xFF1C1917);
-  static const Color textMuted = Color(0xFF57534E);
+  static const Color surfaceSubtle = Color(0xFFF8F9FB); // Pure Ice-White Canvas
+  static const Color surfaceTonal = Color(0xFFF3F4F6); // Clean Neutral Tonal Inset
+  static const Color borderSubtle = Color(0xFFE5E7EB);
+  static const Color borderStrong = Color(0xFFD1D5DB);
+  static const Color textPrimary = Color(0xFF111827); // Crisp High-Contrast Ink
+  static const Color textMuted = Color(0xFF6B7280); // Cool Neutral Grey
 
-  // Dark Surface Palette (Rich Charcoal & Warm Gold)
-  static const Color surfaceDark = Color(0xFF141312);
-  static const Color cardDark = Color(0xFF1C1A18);
-  static const Color cardDarkElevated = Color(0xFF24211E);
-  static const Color borderDark = Color(0xFF332E2A);
-  static const Color textMutedDark = Color(0xFFA8A29E);
+  // Dark Surface Palette (Soft Obsidian Slate & Champagne Gold)
+  static const Color surfaceDark = Color(0xFF0F1115);
+  static const Color cardDark = Color(0xFF161920);
+  static const Color cardDarkElevated = Color(0xFF1E222B);
+  static const Color borderDark = Color(0xFF2A303C);
+  static const Color textMutedDark = Color(0xFF9CA3AF);
 
   // Semantic Colors
   static const Color semanticGreen = Color(0xFF059669);
-  static const Color semanticGreenContainer = Color(0xFFD1FAE5);
+  static const Color semanticGreenContainer = Color(0xFFECFDF5);
   static const Color semanticRed = Color(0xFFDC2626);
-  static const Color semanticRedContainer = Color(0xFFFEE2E2);
-  static const Color semanticYellow = Color(0xFFD97706);
+  static const Color semanticRedContainer = Color(0xFFFEF2F2);
+  static const Color semanticYellow = Color(0xFFB45309);
   static const Color semanticYellowContainer = Color(0xFFFEF3C7);
 
   // Media Viewer Lightbox Colors
@@ -316,6 +316,10 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color redContainer;
   final Color amber;
   final Color amberContainer;
+  final Color borrowerAccent;
+  final Color borrowerContainer;
+  final Color lenderAccent;
+  final Color lenderContainer;
   final Color tonalSurface;
   final Color borderSubtle;
 
@@ -326,17 +330,34 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     required this.redContainer,
     required this.amber,
     required this.amberContainer,
+    required this.borrowerAccent,
+    required this.borrowerContainer,
+    required this.lenderAccent,
+    required this.lenderContainer,
     required this.tonalSurface,
     required this.borderSubtle,
   });
+
+  Color partyAccent({required bool isBorrower}) =>
+      isBorrower ? borrowerAccent : lenderAccent;
+
+  Color partyContainer({required bool isBorrower}) =>
+      isBorrower ? borrowerContainer : lenderContainer;
+
+  Color partyBorder({required bool isBorrower, double alpha = 0.28}) =>
+      partyAccent(isBorrower: isBorrower).withValues(alpha: alpha);
 
   static const AppSemanticColors light = AppSemanticColors(
     green: AppTokens.semanticGreen,
     greenContainer: AppTokens.semanticGreenContainer,
     red: AppTokens.semanticRed,
     redContainer: AppTokens.semanticRedContainer,
-    amber: AppTokens.accentGold,
-    amberContainer: AppTokens.accentGoldLight,
+    amber: AppTokens.semanticYellow,
+    amberContainer: AppTokens.semanticYellowContainer,
+    borrowerAccent: AppTokens.accentGold,
+    borrowerContainer: AppTokens.accentGoldLight,
+    lenderAccent: AppTokens.primaryNavy,
+    lenderContainer: AppTokens.primaryTint,
     tonalSurface: AppTokens.surfaceTonal,
     borderSubtle: AppTokens.borderSubtle,
   );
@@ -346,8 +367,12 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     greenContainer: Color(0xFF064E3B),
     red: Color(0xFFF87171),
     redContainer: Color(0xFF450A0A),
-    amber: Color(0xFFFBBF24),
+    amber: Color(0xFFE5A93C),
     amberContainer: Color(0xFF451A03),
+    borrowerAccent: Color(0xFF34D399),
+    borrowerContainer: Color(0xFF064E3B),
+    lenderAccent: Color(0xFFFB923C),
+    lenderContainer: Color(0xFF431407),
     tonalSurface: AppTokens.cardDarkElevated,
     borderSubtle: AppTokens.borderDark,
   );
@@ -360,6 +385,10 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     Color? redContainer,
     Color? amber,
     Color? amberContainer,
+    Color? borrowerAccent,
+    Color? borrowerContainer,
+    Color? lenderAccent,
+    Color? lenderContainer,
     Color? tonalSurface,
     Color? borderSubtle,
   }) {
@@ -370,6 +399,10 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       redContainer: redContainer ?? this.redContainer,
       amber: amber ?? this.amber,
       amberContainer: amberContainer ?? this.amberContainer,
+      borrowerAccent: borrowerAccent ?? this.borrowerAccent,
+      borrowerContainer: borrowerContainer ?? this.borrowerContainer,
+      lenderAccent: lenderAccent ?? this.lenderAccent,
+      lenderContainer: lenderContainer ?? this.lenderContainer,
       tonalSurface: tonalSurface ?? this.tonalSurface,
       borderSubtle: borderSubtle ?? this.borderSubtle,
     );
@@ -385,6 +418,10 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       redContainer: Color.lerp(redContainer, other.redContainer, t) ?? redContainer,
       amber: Color.lerp(amber, other.amber, t) ?? amber,
       amberContainer: Color.lerp(amberContainer, other.amberContainer, t) ?? amberContainer,
+      borrowerAccent: Color.lerp(borrowerAccent, other.borrowerAccent, t) ?? borrowerAccent,
+      borrowerContainer: Color.lerp(borrowerContainer, other.borrowerContainer, t) ?? borrowerContainer,
+      lenderAccent: Color.lerp(lenderAccent, other.lenderAccent, t) ?? lenderAccent,
+      lenderContainer: Color.lerp(lenderContainer, other.lenderContainer, t) ?? lenderContainer,
       tonalSurface: Color.lerp(tonalSurface, other.tonalSurface, t) ?? tonalSurface,
       borderSubtle: Color.lerp(borderSubtle, other.borderSubtle, t) ?? borderSubtle,
     );
@@ -402,12 +439,12 @@ abstract final class AppTheme {
     primary: AppTokens.primaryNavy,
     onPrimary: Colors.white,
     primaryContainer: AppTokens.primaryTint,
-    onPrimaryContainer: Color(0xFF451A03),
+    onPrimaryContainer: Color(0xFF7C2D12),
     secondary: AppTokens.accentGold,
     onSecondary: Colors.white,
     secondaryContainer: AppTokens.accentGoldLight,
-    onSecondaryContainer: Color(0xFF78350F),
-    tertiary: Color(0xFF92400E),
+    onSecondaryContainer: Color(0xFF064E3B),
+    tertiary: Color(0xFF9A3412),
     onTertiary: Colors.white,
     tertiaryContainer: AppTokens.brandSaffronLight,
     onTertiaryContainer: Color(0xFF7C2D12),
@@ -420,49 +457,49 @@ abstract final class AppTheme {
     onSurfaceVariant: AppTokens.textMuted,
     outline: AppTokens.borderStrong,
     outlineVariant: AppTokens.borderSubtle,
-    shadow: Color(0x141C1917),
-    scrim: Color(0x731C1917),
+    shadow: Color(0x14111827),
+    scrim: Color(0x73111827),
     surfaceContainerLowest: AppTokens.surfaceWhite,
     surfaceContainerLow: AppTokens.surfaceLight,
     surfaceContainer: AppTokens.surfaceTonal,
-    surfaceContainerHigh: Color(0xFFE7E3DA),
-    surfaceContainerHighest: Color(0xFFD6D0C4),
+    surfaceContainerHigh: Color(0xFFE5E7EB),
+    surfaceContainerHighest: Color(0xFFD1D5DB),
     inverseSurface: AppTokens.textPrimary,
     onInverseSurface: Colors.white,
-    inversePrimary: Color(0xFFFDE68A),
+    inversePrimary: Color(0xFFFDBA74),
   );
 
   static const ColorScheme _darkColorScheme = ColorScheme(
     brightness: Brightness.dark,
-    primary: Color(0xFFFDE68A),
-    onPrimary: Color(0xFF1C1917),
-    primaryContainer: Color(0xFF451A03),
-    onPrimaryContainer: Color(0xFFFEF3C7),
-    secondary: Color(0xFFFBBF24),
-    onSecondary: Color(0xFF451A03),
-    secondaryContainer: Color(0xFF431A05),
-    onSecondaryContainer: Color(0xFFFFE4D1),
-    tertiary: Color(0xFFF59E0B),
-    onTertiary: Color(0xFF451A03),
-    tertiaryContainer: Color(0xFF451A03),
-    onTertiaryContainer: Color(0xFFFEF3C7),
+    primary: Color(0xFFFB923C),
+    onPrimary: Color(0xFF18181B),
+    primaryContainer: Color(0xFF431407),
+    onPrimaryContainer: Color(0xFFFFEDD5),
+    secondary: Color(0xFF34D399),
+    onSecondary: Color(0xFF022C22),
+    secondaryContainer: Color(0xFF064E3B),
+    onSecondaryContainer: Color(0xFFD1FAE5),
+    tertiary: Color(0xFFFDBA74),
+    onTertiary: Color(0xFF18181B),
+    tertiaryContainer: Color(0xFF431407),
+    onTertiaryContainer: Color(0xFFFFEDD5),
     error: Color(0xFFF87171),
     onError: Color(0xFF450A0A),
     errorContainer: Color(0xFF450A0A),
     onErrorContainer: Color(0xFFFEE2E2),
     surface: AppTokens.surfaceDark,
-    onSurface: Color(0xFFF5F3EF),
+    onSurface: Color(0xFFF9FAFB),
     onSurfaceVariant: AppTokens.textMutedDark,
-    outline: Color(0xFF44403C),
+    outline: Color(0xFF374151),
     outlineVariant: AppTokens.borderDark,
     shadow: Color(0x66000000),
     scrim: Color(0x99000000),
-    surfaceContainerLowest: Color(0xFF0E0D0C),
+    surfaceContainerLowest: Color(0xFF0A0C0F),
     surfaceContainerLow: AppTokens.cardDark,
     surfaceContainer: AppTokens.cardDarkElevated,
-    surfaceContainerHigh: Color(0xFF2C2824),
-    surfaceContainerHighest: Color(0xFF38332E),
-    inverseSurface: Color(0xFFF5F3EF),
+    surfaceContainerHigh: Color(0xFF252A36),
+    surfaceContainerHighest: Color(0xFF2F3544),
+    inverseSurface: Color(0xFFF9FAFB),
     onInverseSurface: AppTokens.textPrimary,
     inversePrimary: AppTokens.primaryNavy,
   );
@@ -648,11 +685,11 @@ abstract final class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: colorScheme.outline),
+          borderSide: BorderSide(color: colorScheme.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: colorScheme.outline),
+          borderSide: BorderSide(color: colorScheme.outlineVariant),
         ),
         disabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -662,7 +699,7 @@ abstract final class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: colorScheme.secondary, width: 1.8),
+          borderSide: BorderSide(color: colorScheme.primary, width: 1.8),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),

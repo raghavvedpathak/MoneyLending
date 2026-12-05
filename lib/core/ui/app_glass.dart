@@ -8,13 +8,13 @@ part of 'app_ui.dart';
 
 /// Single central style configuration for all glassmorphic surfaces.
 abstract final class AppGlassStyle {
-  // Light mode Charcoal + Champagne Gold glass palette
-  static const Color lightBaseTop = Colors.white;
-  static const Color lightBaseBottom = Color(0xFFFAF6EE);
-  static const Color lightTonalBottom = Color(0xFFF3EFE6);
-  static const Color lightBorder = Color(0xFFE6DEC8);
+  // Light mode Crisp Pure White + Soft Neutral Glass palette (sourced from AppTokens)
+  static const Color lightBaseTop = AppTokens.surfaceWhite;
+  static const Color lightBaseBottom = AppTokens.surfaceLight;
+  static const Color lightTonalBottom = AppTokens.surfaceTonal;
+  static const Color lightBorder = AppTokens.borderSubtle;
 
-  // Dark mode Charcoal + Warm Gold glass palette
+  // Dark mode Soft Slate + Champagne Gold glass palette
   static const Color darkBaseTop = AppTokens.cardDarkElevated;
   static const Color darkBaseBottom = AppTokens.cardDark;
   static const Color darkBorder = Color(0x24FFFFFF);
@@ -31,11 +31,11 @@ abstract final class AppGlassStyle {
         end: Alignment.bottomRight,
         colors: [
           Color.alphaBlend(
-            tintColor.withValues(alpha: isDark ? 0.30 : 0.22),
+            tintColor.withValues(alpha: isDark ? 0.28 : 0.16),
             base,
           ),
           Color.alphaBlend(
-            tintColor.withValues(alpha: isDark ? 0.18 : 0.42),
+            tintColor.withValues(alpha: isDark ? 0.16 : 0.30),
             isDark ? AppTokens.cardDark : lightBaseBottom,
           ),
         ],
@@ -76,7 +76,7 @@ abstract final class AppGlassStyle {
             ]
           : const [
               BoxShadow(
-                color: Color(0x081C1917),
+                color: Color(0x06111827),
                 blurRadius: 8,
                 offset: Offset(0, 2),
               ),

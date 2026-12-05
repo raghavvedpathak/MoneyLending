@@ -438,9 +438,9 @@ class RecordDetailScreen extends ConsumerWidget {
               // Hero Summary Header Card
               AppGlassCard(
                 padding: const EdgeInsets.all(AppTokens.space16),
-                borderColor: record.type.isBorrower
-                    ? null
-                    : colors.amber.withValues(alpha: 0.30),
+                borderColor: colors.partyBorder(
+                  isBorrower: record.type.isBorrower,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -456,12 +456,12 @@ class RecordDetailScreen extends ConsumerWidget {
                           icon: record.type.isBorrower
                               ? AppIcons.trendingUp
                               : AppIcons.trendingDown,
-                          backgroundColor: record.type.isBorrower
-                              ? theme.colorScheme.primaryContainer
-                              : colors.amberContainer,
-                          foregroundColor: record.type.isBorrower
-                              ? theme.colorScheme.onPrimaryContainer
-                              : colors.amber,
+                          backgroundColor: colors.partyContainer(
+                            isBorrower: record.type.isBorrower,
+                          ),
+                          foregroundColor: colors.partyAccent(
+                            isBorrower: record.type.isBorrower,
+                          ),
                         ),
                         Text(
                           record.transactionId,
@@ -485,7 +485,9 @@ class RecordDetailScreen extends ConsumerWidget {
                                   ? AppIcons.borrowers
                                   : AppIcons.lenders,
                               size: 16,
-                              color: theme.colorScheme.secondary,
+                              color: colors.partyAccent(
+                                isBorrower: record.type.isBorrower,
+                              ),
                             ),
                             const Gap(AppTokens.space6),
                             Flexible(
@@ -527,9 +529,9 @@ class RecordDetailScreen extends ConsumerWidget {
                       style: theme.textTheme.headlineMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                         fontFeatures: AppTokens.tabularFigures,
-                        color: record.type.isBorrower
-                            ? colors.green
-                            : colors.red,
+                        color: colors.partyAccent(
+                          isBorrower: record.type.isBorrower,
+                        ),
                       ),
                     ),
                     const Gap(AppTokens.space12),

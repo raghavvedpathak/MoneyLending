@@ -344,6 +344,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
 
               AppGlassCard(
                 padding: const EdgeInsets.all(AppTokens.space16),
+                borderColor: semantic.partyBorder(isBorrower: true),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -352,8 +353,8 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                       child: AppFlowPill(
                         label: 'MONEY LENT · TO COLLECT',
                         icon: AppIcons.trendingUp,
-                        backgroundColor: theme.colorScheme.primaryContainer,
-                        foregroundColor: theme.colorScheme.onPrimaryContainer,
+                        backgroundColor: semantic.borrowerContainer,
+                        foregroundColor: semantic.borrowerAccent,
                       ),
                     ),
                     const Gap(AppTokens.space12),
@@ -368,7 +369,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                       formatCurrency(Money(activeTotalDuePaise)),
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.primary,
+                        color: semantic.borrowerAccent,
                         fontFeatures: AppTokens.tabularFigures,
                       ),
                     ),

@@ -443,9 +443,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                         formatCurrency(fin.totalDue),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
-                          color: isBorrower
-                              ? theme.colorScheme.primary
-                              : semantic.amber,
+                          color: semantic.partyAccent(isBorrower: isBorrower),
                           fontFeatures: AppTokens.tabularFigures,
                         ),
                       ),
@@ -467,10 +465,11 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                   child: AppGlassCard(
                     padding: EdgeInsets.zero,
                     borderColor: isSelected
-                        ? theme.colorScheme.secondary
-                        : (isBorrower
-                            ? null
-                            : semantic.amber.withValues(alpha: 0.25)),
+                        ? theme.colorScheme.primary
+                        : semantic.partyBorder(
+                            isBorrower: isBorrower,
+                            alpha: 0.25,
+                          ),
                     onTap: () =>
                         openDetail(context, AppRoute.recordDetail(rec.id)),
                     child: Padding(
@@ -486,12 +485,12 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                 icon: isBorrower
                                     ? AppIcons.borrowers
                                     : AppIcons.lenders,
-                                backgroundColor: isBorrower
-                                    ? theme.colorScheme.primaryContainer
-                                    : semantic.amberContainer,
-                                foregroundColor: isBorrower
-                                    ? theme.colorScheme.onPrimaryContainer
-                                    : semantic.amber,
+                                backgroundColor: semantic.partyContainer(
+                                  isBorrower: isBorrower,
+                                ),
+                                foregroundColor: semantic.partyAccent(
+                                  isBorrower: isBorrower,
+                                ),
                               ),
                               const Gap(AppTokens.space12),
                               Expanded(
@@ -517,9 +516,9 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                           style: theme.textTheme.labelMedium
                                               ?.copyWith(
                                             fontWeight: FontWeight.w700,
-                                            color: isBorrower
-                                                ? theme.colorScheme.primary
-                                                : semantic.amber,
+                                            color: semantic.partyAccent(
+                                              isBorrower: isBorrower,
+                                            ),
                                           ),
                                         ),
                                         Text(

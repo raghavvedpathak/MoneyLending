@@ -383,7 +383,6 @@ class _RateManagementCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final semantic = context.appColors;
     final sortedRates = List<ItemRate>.from(rates)
       ..sort((a, b) =>
           a.itemCategory.toLowerCase().compareTo(b.itemCategory.toLowerCase()));
@@ -409,8 +408,8 @@ class _RateManagementCard extends StatelessWidget {
                 children: [
                   AppIconBadge(
                     icon: AppIcons.category,
-                    backgroundColor: semantic.amberContainer,
-                    foregroundColor: semantic.amber,
+                    backgroundColor: colors.primaryContainer,
+                    foregroundColor: colors.primary,
                   ),
                   const Gap(AppTokens.space12),
                   Expanded(
@@ -876,6 +875,7 @@ class _SummaryCardsGrid extends StatelessWidget {
         AppGlassCard(
           key: const Key('dashboard_borrowers_card'),
           padding: const EdgeInsets.all(AppTokens.space16),
+          borderColor: semantic.partyBorder(isBorrower: true),
           onTap: () => context.go(AppRoute.borrowers.path),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -883,7 +883,11 @@ class _SummaryCardsGrid extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const AppIconBadge(icon: AppIcons.borrowers),
+                  AppIconBadge(
+                    icon: AppIcons.borrowers,
+                    backgroundColor: semantic.borrowerContainer,
+                    foregroundColor: semantic.borrowerAccent,
+                  ),
                   const Gap(AppTokens.space12),
                   Expanded(
                     child: Column(
@@ -927,7 +931,7 @@ class _SummaryCardsGrid extends StatelessWidget {
                         formatCurrency(stats.totalDueBorrowers),
                         style: theme.textTheme.headlineSmall?.copyWith(
                           fontWeight: FontWeight.w700,
-                          color: colors.primary,
+                          color: semantic.borrowerAccent,
                           fontFeatures: AppTokens.tabularFigures,
                         ),
                       ),
@@ -961,7 +965,7 @@ class _SummaryCardsGrid extends StatelessWidget {
         AppGlassCard(
           key: const Key('dashboard_lenders_card'),
           padding: const EdgeInsets.all(AppTokens.space16),
-          borderColor: semantic.amber.withValues(alpha: 0.30),
+          borderColor: semantic.partyBorder(isBorrower: false),
           onTap: () => context.go(AppRoute.borrowersLendersSegment.path),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -971,8 +975,8 @@ class _SummaryCardsGrid extends StatelessWidget {
                 children: [
                   AppIconBadge(
                     icon: AppIcons.lenders,
-                    backgroundColor: semantic.amberContainer,
-                    foregroundColor: semantic.amber,
+                    backgroundColor: semantic.lenderContainer,
+                    foregroundColor: semantic.lenderAccent,
                   ),
                   const Gap(AppTokens.space12),
                   Expanded(
@@ -1017,7 +1021,7 @@ class _SummaryCardsGrid extends StatelessWidget {
                         formatCurrency(stats.totalDueLenders),
                         style: theme.textTheme.headlineSmall?.copyWith(
                           fontWeight: FontWeight.w700,
-                          color: semantic.amber,
+                          color: semantic.lenderAccent,
                           fontFeatures: AppTokens.tabularFigures,
                         ),
                       ),
@@ -1111,7 +1115,7 @@ class _SummaryCardsGrid extends StatelessWidget {
                   AppKpiTileData(
                     label: 'Owed (Lenders)',
                     value: formatCurrency(stats.totalInterestPayableLenders),
-                    valueColor: semantic.amber,
+                    valueColor: semantic.lenderAccent,
                   ),
                 ],
               ),

@@ -47,6 +47,7 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
     final photoStore = ref.watch(photoStoreProvider);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final semantic = context.appColors;
 
     final activeRecords =
         activeRecordsAsync.asData?.value ?? const <LedgerRecord>[];
@@ -256,7 +257,12 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                   return RepaintBoundary(
                     child: AppGlassCard(
                       padding: EdgeInsets.zero,
-                      borderColor: isSelected ? colors.secondary : null,
+                      borderColor: isSelected
+                          ? colors.primary
+                          : semantic.partyBorder(
+                              isBorrower: true,
+                              alpha: 0.22,
+                            ),
                       child: AppListTile(
                         key: ValueKey('borrower_row_${b.id}'),
                         selected: isSelected,
@@ -293,6 +299,8 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 AppBadge(
+                                  backgroundColor: semantic.borrowerContainer,
+                                  foregroundColor: semantic.borrowerAccent,
                                   child: Text(
                                     '$activeCount active · ${formatCurrency(activeDue)}',
                                   ),

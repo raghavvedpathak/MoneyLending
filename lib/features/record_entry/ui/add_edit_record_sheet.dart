@@ -274,12 +274,12 @@ class _AddEditRecordBottomSheetState
                 ? AppIcons.borrowers
                 : AppIcons.lenders,
             size: 36,
-            backgroundColor: state.type.isBorrower
-                ? theme.colorScheme.primaryContainer
-                : colors.amberContainer,
-            foregroundColor: state.type.isBorrower
-                ? theme.colorScheme.onPrimaryContainer
-                : colors.amber,
+            backgroundColor: colors.partyContainer(
+              isBorrower: state.type.isBorrower,
+            ),
+            foregroundColor: colors.partyAccent(
+              isBorrower: state.type.isBorrower,
+            ),
           ),
           const Gap(AppTokens.space12),
           Expanded(

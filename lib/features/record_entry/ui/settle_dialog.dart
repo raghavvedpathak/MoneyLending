@@ -186,11 +186,18 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
         children: [
           Row(
             children: [
+              AppIconBadge(
+                icon: AppIcons.check,
+                size: 36,
+                backgroundColor: theme.colorScheme.secondaryContainer,
+                foregroundColor: theme.colorScheme.secondary,
+              ),
+              const Gap(AppTokens.space12),
               Expanded(
                 child: Text(
                   '${AppText.actionSettle} ${liveRecord.transactionId}',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -226,7 +233,7 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
           ),
           const Gap(AppTokens.space12),
 
-          AppCard(
+          AppGlassCard(
             tonal: true,
             padding: const EdgeInsets.all(AppTokens.space12),
             child: Column(
