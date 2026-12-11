@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -37,7 +37,7 @@ final _openedOverdueFromDashboardProvider =
 );
 
 /// Creates the application GoRouter with StatefulShellRoute.indexedStack (§1.7, §Step 5).
-GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
+GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
   ensureAppLaunchersRegistered();
   return GoRouter(
     navigatorKey: rootNavigatorKey,
@@ -59,7 +59,7 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/dashboard',
+                path: AppRoute.dashboardPattern,
                 builder: (context, state) {
                   final focusAlerts =
                       state.uri.queryParameters['focus'] == 'alerts';
@@ -73,18 +73,20 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/ledger',
+                path: AppRoute.ledgerPattern,
                 builder: (context, state) => LedgerScreen(
                   detailBuilder: (context, id) =>
                       RecordDetailScreen(recordId: id, showAppBar: false),
                 ),
                 routes: [
                   GoRoute(
-                    path: ':recordId',
+                    path: AppRoute.ledgerRecordSubPattern,
                     builder: (context, state) {
                       final recordId = state.pathParameters['recordId']!;
                       return LedgerScreen(
                         selectedRecordId: recordId,
+                        onClearSelection: () =>
+                            GoRouter.of(context).go(AppRoute.ledger.path),
                         detailBuilder: (context, id) =>
                             RecordDetailScreen(recordId: id, showAppBar: false),
                         onShrinkWithSelection: (id) {
@@ -114,7 +116,7 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/borrowers',
+                path: AppRoute.borrowersPattern,
                 builder: (context, state) {
                   final segment = PartySegment.fromQuery(
                     state.uri.queryParameters['segment'],
@@ -123,12 +125,14 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
                 },
                 routes: [
                   GoRoute(
-                    path: 'borrower/:id',
+                    path: AppRoute.borrowerSelectedSubPattern,
                     builder: (context, state) {
                       final id = state.pathParameters['id']!;
                       return _PartiesTabScreen(
                         segment: PartySegment.borrowers,
                         selectedId: id,
+                        onClearSelection: () =>
+                            GoRouter.of(context).go(AppRoute.borrowers.path),
                         onShrinkWithSelection: (selectedId) {
                           final router = GoRouter.of(context);
                           router.go(AppRoute.borrowers.path);
@@ -148,12 +152,14 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
                     },
                   ),
                   GoRoute(
-                    path: 'lender/:id',
+                    path: AppRoute.lenderSelectedSubPattern,
                     builder: (context, state) {
                       final id = state.pathParameters['id']!;
                       return _PartiesTabScreen(
                         segment: PartySegment.lenders,
                         selectedId: id,
+                        onClearSelection: () => GoRouter.of(context)
+                            .go(AppRoute.borrowersLendersSegment.path),
                         onShrinkWithSelection: (selectedId) {
                           final router = GoRouter.of(context);
                           router.go(AppRoute.borrowersLendersSegment.path);
@@ -182,16 +188,15 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/reports',
+                path: AppRoute.reportsPattern,
                 builder: (context, state) => const ReportsScreen(),
                 routes: [
                   GoRoute(
-                    path: 'overdue',
+                    path: AppRoute.overdueSubPattern,
                     pageBuilder: (context, state) => CustomTransitionPage<void>(
                       key: state.pageKey,
                       transitionDuration: AppTokens.durationMedium,
-                      reverseTransitionDuration:
-                          const Duration(milliseconds: 200),
+                      reverseTransitionDuration: AppTokens.durationFast,
                       transitionsBuilder: buildSmoothRouteTransition,
                       child: const _ReportsOverdueRouteAdapter(),
                     ),
@@ -205,27 +210,25 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/settings',
+                path: AppRoute.settingsPattern,
                 builder: (context, state) => const SettingsScreen(),
                 routes: [
                   GoRoute(
-                    path: 'item-rates',
+                    path: AppRoute.itemRatesSubPattern,
                     pageBuilder: (context, state) => CustomTransitionPage<void>(
                       key: state.pageKey,
                       transitionDuration: AppTokens.durationMedium,
-                      reverseTransitionDuration:
-                          const Duration(milliseconds: 200),
+                      reverseTransitionDuration: AppTokens.durationFast,
                       transitionsBuilder: buildSmoothRouteTransition,
                       child: const ItemRatesScreen(),
                     ),
                   ),
                   GoRoute(
-                    path: 'audit-log',
+                    path: AppRoute.auditLogSubPattern,
                     pageBuilder: (context, state) => CustomTransitionPage<void>(
                       key: state.pageKey,
                       transitionDuration: AppTokens.durationMedium,
-                      reverseTransitionDuration:
-                          const Duration(milliseconds: 200),
+                      reverseTransitionDuration: AppTokens.durationFast,
                       transitionsBuilder: buildSmoothRouteTransition,
                       child: const AuditLogScreen(),
                     ),
@@ -240,13 +243,13 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
       // Detail routes on root navigator (full screen when pushed)
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
-        path: '/borrower/:id',
+        path: AppRoute.borrowerDetailPattern,
         pageBuilder: (context, state) {
           final id = state.pathParameters['id']!;
           return CustomTransitionPage<void>(
             key: state.pageKey,
             transitionDuration: AppTokens.durationMedium,
-            reverseTransitionDuration: const Duration(milliseconds: 200),
+            reverseTransitionDuration: AppTokens.durationFast,
             transitionsBuilder: buildSmoothRouteTransition,
             child: _RootDetailResizeWrapper(
               extra: state.extra,
@@ -257,13 +260,13 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
-        path: '/lender/:id',
+        path: AppRoute.lenderDetailPattern,
         pageBuilder: (context, state) {
           final id = state.pathParameters['id']!;
           return CustomTransitionPage<void>(
             key: state.pageKey,
             transitionDuration: AppTokens.durationMedium,
-            reverseTransitionDuration: const Duration(milliseconds: 200),
+            reverseTransitionDuration: AppTokens.durationFast,
             transitionsBuilder: buildSmoothRouteTransition,
             child: _RootDetailResizeWrapper(
               extra: state.extra,
@@ -274,13 +277,13 @@ GoRouter createAppRouter({String initialLocation = '/dashboard'}) {
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
-        path: '/record/:id',
+        path: AppRoute.recordDetailPattern,
         pageBuilder: (context, state) {
           final id = state.pathParameters['id']!;
           return CustomTransitionPage<void>(
             key: state.pageKey,
             transitionDuration: AppTokens.durationMedium,
-            reverseTransitionDuration: const Duration(milliseconds: 200),
+            reverseTransitionDuration: AppTokens.durationFast,
             transitionsBuilder: buildSmoothRouteTransition,
             child: _RootDetailResizeWrapper(
               extra: state.extra,
@@ -401,11 +404,11 @@ class _AppShellScaffold extends StatelessWidget {
   ];
 
   static const List<String> _compactLabels = [
-    'Home',
-    'Ledger',
-    'Parties',
-    'Reports',
-    'Settings',
+    AppText.tabCompactDashboard,
+    AppText.tabLedger,
+    AppText.tabCompactParties,
+    AppText.tabReports,
+    AppText.tabSettings,
   ];
 
   void _onSelectIndex(int index) {
@@ -430,9 +433,7 @@ class _AppShellScaffold extends StatelessWidget {
           border: Border(
             top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.85)),
           ),
-          boxShadow: theme.brightness == Brightness.dark
-              ? AppTokens.navDockShadowsDark
-              : AppTokens.navDockShadows,
+          boxShadow: AppTokens.navDockShadows,
           child: NavigationBar(
             backgroundColor: Colors.transparent,
             selectedIndex: selectedIndex,
@@ -586,11 +587,13 @@ class _PartiesTabScreen extends StatelessWidget {
   final PartySegment segment;
   final String? selectedId;
   final ValueChanged<String>? onShrinkWithSelection;
+  final VoidCallback? onClearSelection;
 
   const _PartiesTabScreen({
     required this.segment,
     this.selectedId,
     this.onShrinkWithSelection,
+    this.onClearSelection,
   });
 
   @override
@@ -615,6 +618,7 @@ class _PartiesTabScreen extends StatelessWidget {
           child: AdaptiveListDetail(
           selectedId: selectedId,
           onShrinkWithSelection: onShrinkWithSelection,
+          onClearSelection: onClearSelection,
           listBuilder: (ctx) => Column(
             children: [
               Padding(

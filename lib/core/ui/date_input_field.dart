@@ -1,11 +1,14 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
+
 import '../clock/clock.dart';
 import '../domain/date_only.dart';
 import '../format/format.dart';
 import 'app_ui.dart';
 
-/// Formatter that auto-masks pure digits to DD/MM/YYYY or preserves user-entered separators.
+/// Masks pure-digit typing to `DD/MM/YYYY` (inserting `/` after positions 2 and 4,
+/// capping at 8 digits) while allowing manual shorthand entry like `8/5/26` or `8-5-26`
+/// for blur expansion (FIX-DATEINPUT-1).
 class DateMaskTextInputFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
@@ -13,22 +16,37 @@ class DateMaskTextInputFormatter extends TextInputFormatter {
     TextEditingValue newValue,
   ) {
     final text = newValue.text;
-    // If user is explicitly typing separators, allow standard date characters up to 10 chars
-    if (text.contains('/') || text.contains('-')) {
-      if (text.length > 10) {
-        return oldValue;
-      }
+    if (text.isEmpty) return newValue;
+
+    // Allow manual '-' entry (and mixed '/' + '-' so blur reports "Invalid date").
+    if (text.contains('-')) {
+      return text.length > 10 ? oldValue : newValue;
+    }
+
+    // If the user is deleting characters, don't fight backspace across a slash.
+    if (text.length < oldValue.text.length) {
       return newValue;
     }
 
-    // Pure digits: auto-insert '/' after 2nd and 4th digits
-    String digits = text.replaceAll(RegExp(r'\D'), '');
+    // Detect auto-masked digit entry: either pure digits OR "DD/MM..." where
+    // the second segment exceeded 2 digits without a second slash (e.g. "20/092").
+    final slashParts = text.split('/');
+    final isManualShorthand = text.contains('/') &&
+        !(slashParts.length == 2 &&
+            slashParts[0].length == 2 &&
+            slashParts[1].length > 2);
+
+    if (isManualShorthand) {
+      return text.length > 10 ? oldValue : newValue;
+    }
+
+    var digits = text.replaceAll(RegExp(r'\D'), '');
     if (digits.length > 8) {
       digits = digits.substring(0, 8);
     }
 
     final buffer = StringBuffer();
-    for (int i = 0; i < digits.length; i++) {
+    for (var i = 0; i < digits.length; i++) {
       if (i == 2 || i == 4) {
         buffer.write('/');
       }
@@ -43,22 +61,18 @@ class DateMaskTextInputFormatter extends TextInputFormatter {
   }
 }
 
-/// Helper that expands and validates date input on blur (FIX-DATEINPUT-1).
+/// Expands and validates date input on blur (FIX-DATEINPUT-1).
 ///
-/// Accepts:
-/// - D/M/YY, D/M/YYYY, D-M-YY, D-M-YYYY
-/// - Rejects mixed '/' and '-'
-/// - Expands 2-digit years to 2000–2099
-/// - Validates calendar date (e.g. day <= daysInMonth)
-/// - Validates minDate and maxDate
+/// Accepts `D/M/YY`, `D/M/YYYY`, `D-M-YY`, `D-M-YYYY` (rejects mixed `/` and `-`,
+/// expands 2-digit years to 2000–2099), validates calendar date, `minDate`, and `maxDate`.
 DateOnly? parseAndValidateDateString(
   String raw, {
+  required void Function(String? error) onError,
   DateOnly? minDate,
   DateOnly? maxDate,
   DateOnly? today,
   String? Function(DateOnly min)? beforeMinErrorBuilder,
   String? Function(DateOnly max)? afterMaxErrorBuilder,
-  required void Function(String? error) onError,
 }) {
   final s = raw.trim();
   if (s.isEmpty) {
@@ -66,7 +80,7 @@ DateOnly? parseAndValidateDateString(
     return null;
   }
 
-  // Reject mixed / and -
+  // Reject mixed '/' and '-'
   if (s.contains('/') && s.contains('-')) {
     onError(AppText.errorInvalidDate);
     return null;
@@ -86,15 +100,19 @@ DateOnly? parseAndValidateDateString(
 
   final d = int.tryParse(parts[0]);
   final m = int.tryParse(parts[1]);
-  int? y = int.tryParse(parts[2]);
+  final yearStr = parts[2];
+  var y = int.tryParse(yearStr);
 
-  if (d == null || m == null || y == null) {
+  if (d == null ||
+      m == null ||
+      y == null ||
+      (yearStr.length != 2 && yearStr.length != 4)) {
     onError(AppText.errorInvalidDate);
     return null;
   }
 
   // 2-digit years become 2000–2099
-  if (parts[2].length <= 2) {
+  if (yearStr.length == 2) {
     y = 2000 + y;
   }
 
@@ -103,7 +121,6 @@ DateOnly? parseAndValidateDateString(
     return null;
   }
 
-  // Days in month validation
   final daysInTargetMonth = DateTime(y, m + 1, 0).day;
   if (d < 1 || d > daysInTargetMonth) {
     onError(AppText.errorInvalidDate);
@@ -111,11 +128,6 @@ DateOnly? parseAndValidateDateString(
   }
 
   final parsed = DateOnly(y, m, d);
-
-  if (today != null && parsed.isAfter(today)) {
-    onError(AppText.errorFutureDate);
-    return null;
-  }
 
   if (maxDate != null && parsed.isAfter(maxDate)) {
     if (today != null && maxDate == today) {
@@ -143,32 +155,8 @@ DateOnly? parseAndValidateDateString(
   return parsed;
 }
 
-/// §1.7 Date input field component (v1-37 FIX-DATEINPUT-1).
-///
-/// Features:
-/// - Masked entry on mobile and desktop
-/// - Unfocused display shows human-formatted date (e.g. "20 September 2026")
-/// - Expands D/M/YY to full DateOnly on blur
-/// - Calendar picker dialog integration
-/// - Validation for minDate, maxDate, invalid dates
+/// Date input field component (Step 1, FIX-DATEINPUT-1).
 class DateInputField extends StatefulWidget {
-  final DateOnly? value;
-  final DateOnly? minDate;
-  final DateOnly? maxDate;
-  final DateOnly? todayForFutureCheck;
-  final ValueChanged<DateOnly?>? onChanged;
-  final ValueChanged<String?>? onValidationError;
-  final String? Function(DateOnly min)? beforeMinErrorBuilder;
-  final String? Function(DateOnly max)? afterMaxErrorBuilder;
-  final String? label;
-  final FocusNode? focusNode;
-  final String? errorText;
-  final String? helperText;
-  final bool enabled;
-  final bool enforceRangeErrors;
-  final TextInputAction? textInputAction;
-  final ValueChanged<String>? onSubmitted;
-
   const DateInputField({
     super.key,
     this.value,
@@ -188,6 +176,23 @@ class DateInputField extends StatefulWidget {
     this.textInputAction,
     this.onSubmitted,
   });
+
+  final DateOnly? value;
+  final DateOnly? minDate;
+  final DateOnly? maxDate;
+  final DateOnly? todayForFutureCheck;
+  final ValueChanged<DateOnly?>? onChanged;
+  final ValueChanged<String?>? onValidationError;
+  final String? Function(DateOnly min)? beforeMinErrorBuilder;
+  final String? Function(DateOnly max)? afterMaxErrorBuilder;
+  final String? label;
+  final FocusNode? focusNode;
+  final String? errorText;
+  final String? helperText;
+  final bool enabled;
+  final bool enforceRangeErrors;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   State<DateInputField> createState() => DateInputFieldState();
@@ -213,7 +218,9 @@ class DateInputFieldState extends State<DateInputField> {
       _internalFocusNode = true;
     }
     _focusNode.addListener(_handleFocusChange);
-    _controller = TextEditingController(text: _formatDisplayDate(widget.value, focused: false));
+    _controller = TextEditingController(
+      text: _formatDisplayDate(widget.value, focused: false),
+    );
   }
 
   @override
@@ -264,16 +271,11 @@ class DateInputFieldState extends State<DateInputField> {
       final mm = date.month.toString().padLeft(2, '0');
       final yyyy = date.year.toString().padLeft(4, '0');
       return '$dd/$mm/$yyyy';
-    } else {
-      return formatDate(date);
     }
+    return formatDate(date);
   }
 
-  DateOnly? _effectiveToday() {
-    if (widget.todayForFutureCheck != null) return widget.todayForFutureCheck;
-    if (widget.afterMaxErrorBuilder == null) return widget.maxDate;
-    return null;
-  }
+  DateOnly _effectiveToday() => widget.todayForFutureCheck ?? Clock.today();
 
   bool validateNow() {
     if (!widget.enabled) {
@@ -288,8 +290,6 @@ class DateInputFieldState extends State<DateInputField> {
     required bool notifyValueOnValid,
   }) {
     final displayed = _controller.text;
-    // When unfocused and showing the already-formatted date label ("20 September 2026"),
-    // validate the underlying date string instead of rejecting missing "/" separators.
     final rawForParse = (!_isFocused &&
             _currentDate != null &&
             displayed == _formatDisplayDate(_currentDate, focused: false))
@@ -309,9 +309,7 @@ class DateInputFieldState extends State<DateInputField> {
       onError: (err) {
         latestError = err;
         if (mounted) {
-          setState(() {
-            _internalError = err;
-          });
+          setState(() => _internalError = err);
         } else {
           _internalError = err;
         }
@@ -340,16 +338,11 @@ class DateInputFieldState extends State<DateInputField> {
   }
 
   void _handleFocusChange() {
-    setState(() {
-      _isFocused = _focusNode.hasFocus;
-    });
+    setState(() => _isFocused = _focusNode.hasFocus);
 
     if (_isFocused) {
-      // Switched to focused: format as DD/MM/YYYY and clear stale blur error
       if (_internalError != null) {
-        setState(() {
-          _internalError = null;
-        });
+        setState(() => _internalError = null);
       }
       widget.onValidationError?.call(null);
       final effectiveDate = _currentDate ?? widget.value;
@@ -361,7 +354,6 @@ class DateInputFieldState extends State<DateInputField> {
         );
       }
     } else {
-      // Switched to unfocused (blur): parse, expand, validate, and format
       _runValidation(formatIfValid: true, notifyValueOnValid: true);
     }
   }
@@ -374,7 +366,9 @@ class DateInputFieldState extends State<DateInputField> {
 
     final picked = await showAppDatePicker(
       context: context,
-      initialDate: initial.isBefore(first) ? first : (initial.isAfter(last) ? last : initial),
+      initialDate: initial.isBefore(first)
+          ? first
+          : (initial.isAfter(last) ? last : initial),
       firstDate: first,
       lastDate: last,
     );
@@ -383,9 +377,7 @@ class DateInputFieldState extends State<DateInputField> {
       final dateOnly = DateOnly.fromDateTime(picked);
       _currentDate = dateOnly;
       _controller.text = _formatDisplayDate(dateOnly, focused: false);
-      setState(() {
-        _internalError = null;
-      });
+      setState(() => _internalError = null);
       widget.onValidationError?.call(null);
       widget.onChanged?.call(dateOnly);
     }
@@ -403,16 +395,14 @@ class DateInputFieldState extends State<DateInputField> {
         controller: _controller,
         focusNode: _focusNode,
         enabled: widget.enabled,
-        placeholder: const Text('DD/MM/YYYY'),
+        placeholder: const Text(AppText.dateInputPlaceholder),
         keyboardType: TextInputType.datetime,
         textInputAction: widget.textInputAction,
         onSubmitted: widget.onSubmitted,
         onChanged: (_) {
           if (_syncingController) return;
           if (_internalError != null) {
-            setState(() {
-              _internalError = null;
-            });
+            setState(() => _internalError = null);
           }
           widget.onValidationError?.call(null);
         },
@@ -424,8 +414,8 @@ class DateInputFieldState extends State<DateInputField> {
             : null,
         trailing: ExcludeFocus(
           child: AppIconButton.ghost(
-            width: 32,
-            height: 32,
+            width: AppTokens.space32,
+            height: AppTokens.space32,
             padding: EdgeInsets.zero,
             icon: const Icon(AppIcons.calendar, size: AppTokens.iconSizeSmall),
             onPressed: widget.enabled ? _openDatePicker : null,

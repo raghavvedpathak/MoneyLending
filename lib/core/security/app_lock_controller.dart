@@ -339,3 +339,26 @@ final appLockControllerProvider =
     NotifierProvider<AppLockController, AppLockState>(
   AppLockController.new,
 );
+
+/// Reactive lock state consumed by `FullScreenPhotoViewer` (Step 6.2).
+/// Re-enforces secure screen whenever app lock is enabled.
+final photoViewerLockedProvider = Provider<bool>((ref) {
+  final appLockEnabled =
+      ref.watch(appSettingsProvider).asData?.value.appLockEnabled ?? false;
+  final isLocked = ref.watch(appLockedProvider);
+  if (appLockEnabled) {
+    ref.read(screenSecurityServiceProvider).setSecureScreenEnabled(true);
+  }
+  return appLockEnabled && isLocked;
+});
+
+/// Imperative callback to enforce screen security when opening the photo viewer.
+final enforcePhotoViewerSecureProvider = Provider<void Function()>((ref) {
+  return () {
+    final appLockEnabled =
+        ref.read(appSettingsProvider).asData?.value.appLockEnabled ?? false;
+    if (appLockEnabled) {
+      ref.read(screenSecurityServiceProvider).setSecureScreenEnabled(true);
+    }
+  };
+});

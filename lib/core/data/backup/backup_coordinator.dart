@@ -10,6 +10,7 @@ import '../../domain/app_settings.dart';
 import '../../domain/exceptions.dart';
 import '../../domain/photo_store.dart';
 import '../../domain/repositories.dart';
+import '../../engine/ledger_engine.dart' as engine;
 import '../../pdf/temp_share_cleanup.dart';
 import '../../platform/platform_interfaces.dart';
 import '../../ui/app_text.dart';
@@ -40,26 +41,21 @@ String _encodeSnapshotInIsolate(_EncodeBackupJob job) {
 /// - no backup folder set
 /// - lastBackupError set
 /// - dataRevision > backedUpRevision AND (lastBackupAt null OR older than 3 days)
-bool shouldShowBackupReminder(
+bool shouldShowBackupReminderBanner(
   AppSettings settings, {
   required int nowUtcEpochMs,
+  bool hasAnyRecordsOrParties = true,
 }) {
-  if (settings.backupFolder == null || settings.backupFolder!.trim().isEmpty) {
-    return true;
-  }
-  if (settings.lastBackupError != null &&
-      settings.lastBackupError!.trim().isNotEmpty) {
-    return true;
-  }
-  if (settings.dataRevision > settings.backedUpRevision) {
-    final lastAt = settings.lastBackupAt;
-    if (lastAt == null) return true;
-    const threeDaysMs = 3 * 24 * 3600 * 1000;
-    if ((nowUtcEpochMs - lastAt) > threeDaysMs) {
-      return true;
-    }
-  }
-  return false;
+  return engine.shouldShowBackupReminder(
+    hasBackupFolder:
+        settings.backupFolder != null && settings.backupFolder!.trim().isNotEmpty,
+    lastBackupError: settings.lastBackupError,
+    dataRevision: settings.dataRevision,
+    backedUpRevision: settings.backedUpRevision,
+    hasAnyData: hasAnyRecordsOrParties,
+    lastBackupUtcEpoch: settings.lastBackupAt,
+    currentUtcEpoch: nowUtcEpochMs,
+  );
 }
 
 /// Serializes/parses [BackupFolderRef] persisted inside `settings.backupFolder`.
@@ -219,7 +215,7 @@ class BackupCoordinator {
       final settings = await settingsRepository.getSettingsOnce();
       final folder = decodeBackupFolderRef(settings.backupFolder);
       if (folder == null) {
-        throw const BackupFolderException(AppText.noBackupFolderSet);
+        throw const BackupFolderException('no_backup_folder_set');
       }
 
       try {

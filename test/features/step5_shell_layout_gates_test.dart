@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -94,7 +95,6 @@ void main() {
               ),
               child: MaterialApp.router(
                 theme: AppTheme.lightTheme,
-                darkTheme: AppTheme.darkTheme,
                 routerConfig: router,
                 builder: (innerCtx, child) {
                   final m = MediaQuery.of(innerCtx);
@@ -406,7 +406,6 @@ void main() {
             container: container,
             child: MaterialApp.router(
               theme: AppTheme.lightTheme,
-              darkTheme: AppTheme.darkTheme,
               routerConfig: router,
             ),
           ),
@@ -424,6 +423,23 @@ void main() {
           equals('/ledger/${rec.id}'),
         );
         expect(find.text('Record: ${rec.id}'), findsOneWidget);
+
+        // 2b. Pressing Esc clears two-pane selection back to /ledger
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _pumpUntilSettled(tester);
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          equals('/ledger'),
+        );
+        expect(find.text(AppText.selectARecord), findsOneWidget);
+
+        // Re-select row before shrink/grow resize checks
+        await tester.tap(find.byKey(ValueKey('ledger_row_${rec.id}')));
+        await _pumpUntilSettled(tester);
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          equals('/ledger/${rec.id}'),
+        );
 
         // 3. Shrink below 840 dp -> detail stays open full screen over list, and Back returns to list
         tester.view.physicalSize = const Size(500, 800);

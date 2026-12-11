@@ -1,0 +1,273 @@
+import 'dart:io';
+
+import 'package:flutter/painting.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/clock/today_provider.dart';
+import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/date_only.dart';
+import '../../../core/domain/ledger_record.dart';
+import '../../../core/domain/party.dart';
+import '../../../core/domain/photo_store.dart';
+import '../../../core/engine/ledger_engine.dart';
+import '../../../core/platform/platform_providers.dart';
+import '../../../core/ui/ui_state.dart';
+
+class BorrowerListFilterState {
+  const BorrowerListFilterState({
+    this.searchQuery = '',
+    this.newestFirst = true,
+  });
+
+  final String searchQuery;
+  final bool newestFirst;
+
+  BorrowerListFilterState copyWith({
+    String? searchQuery,
+    bool? newestFirst,
+  }) {
+    return BorrowerListFilterState(
+      searchQuery: searchQuery ?? this.searchQuery,
+      newestFirst: newestFirst ?? this.newestFirst,
+    );
+  }
+}
+
+class BorrowerListFilterNotifier extends Notifier<BorrowerListFilterState> {
+  @override
+  BorrowerListFilterState build() => const BorrowerListFilterState();
+
+  void setSearchQuery(String query) =>
+      state = state.copyWith(searchQuery: query);
+
+  void toggleSortOrder() =>
+      state = state.copyWith(newestFirst: !state.newestFirst);
+}
+
+final borrowerListFilterProvider =
+    NotifierProvider<BorrowerListFilterNotifier, BorrowerListFilterState>(
+  BorrowerListFilterNotifier.new,
+);
+
+/// Feature-scoped accessors so `features/borrowers/ui/` never imports `core/data/` or `core/platform/`.
+final borrowerPhotoStoreProvider = Provider<PhotoStore>((ref) {
+  return ref.watch(photoStoreProvider);
+});
+
+final borrowerCanTakePhotoProvider = Provider.autoDispose<bool>((ref) {
+  return ref.watch(photoPickerServiceProvider).canTakePhoto;
+});
+
+class BorrowerRowViewData {
+  const BorrowerRowViewData({
+    required this.borrower,
+    required this.activeCount,
+    required this.activeInterest,
+    required this.activeDue,
+    required this.createdDate,
+    this.firstDate,
+    this.latestDate,
+  });
+
+  final Borrower borrower;
+  final int activeCount;
+  final Money activeInterest;
+  final Money activeDue;
+  final DateOnly createdDate;
+  final DateOnly? firstDate;
+  final DateOnly? latestDate;
+}
+
+class BorrowerListViewData {
+  const BorrowerListViewData({
+    required this.totalCount,
+    required this.rows,
+  });
+
+  final int totalCount;
+  final List<BorrowerRowViewData> rows;
+}
+
+final borrowerListProvider = Provider<UiState<BorrowerListViewData>>((ref) {
+  final borrowersAsync = ref.watch(borrowersProvider);
+  final activeRecordsAsync = ref.watch(allActiveRecordsProvider);
+  final allRecordsAsync = ref.watch(allRecordsProvider);
+  final today = ref.watch(todayProvider);
+  final filter = ref.watch(borrowerListFilterProvider);
+
+  if (borrowersAsync.hasError) {
+    return UiState.error(borrowersAsync.error.toString());
+  }
+  final borrowers = borrowersAsync.asData?.value;
+  if (borrowers == null) {
+    return const UiState.loading();
+  }
+
+  final activeRecords =
+      activeRecordsAsync.asData?.value ?? const <LedgerRecord>[];
+  final allRecords = allRecordsAsync.asData?.value ?? activeRecords;
+
+  final activeCountByBorrower = <String, int>{};
+  final activeInterestByBorrower = <String, Money>{};
+  final activeDueByBorrower = <String, Money>{};
+  final firstDateByBorrower = <String, DateOnly>{};
+  final latestDateByBorrower = <String, DateOnly>{};
+
+  for (final rec in activeRecords) {
+    if (rec.type.isBorrower && rec.borrowerId != null) {
+      final bid = rec.borrowerId!;
+      final fin = calculateRecordFinancials(rec, today);
+      activeCountByBorrower[bid] = (activeCountByBorrower[bid] ?? 0) + 1;
+      activeInterestByBorrower[bid] =
+          (activeInterestByBorrower[bid] ?? Money.zero) + fin.totalInterest;
+      activeDueByBorrower[bid] =
+          (activeDueByBorrower[bid] ?? Money.zero) + fin.totalDue;
+    }
+  }
+
+  for (final rec in allRecords) {
+    if (rec.type.isBorrower && rec.borrowerId != null) {
+      final bid = rec.borrowerId!;
+      final existingFirst = firstDateByBorrower[bid];
+      if (existingFirst == null || rec.startDate < existingFirst) {
+        firstDateByBorrower[bid] = rec.startDate;
+      }
+      final recLatest =
+          rec.settledDate != null && rec.settledDate! > rec.startDate
+              ? rec.settledDate!
+              : rec.startDate;
+      final existingLatest = latestDateByBorrower[bid];
+      if (existingLatest == null || recLatest > existingLatest) {
+        latestDateByBorrower[bid] = recLatest;
+      }
+    }
+  }
+
+  final query = filter.searchQuery.trim().toLowerCase();
+  final rows = <BorrowerRowViewData>[];
+  for (final b in borrowers) {
+    if (query.isNotEmpty) {
+      final matches = b.name.toLowerCase().contains(query) ||
+          b.displayId.toLowerCase().contains(query) ||
+          (b.phone?.toLowerCase().contains(query) ?? false);
+      if (!matches) continue;
+    }
+    final createdDate = DateOnly.fromDateTime(
+      DateTime.fromMillisecondsSinceEpoch(b.createdAt, isUtc: true).toLocal(),
+    );
+    rows.add(
+      BorrowerRowViewData(
+        borrower: b,
+        activeCount: activeCountByBorrower[b.id] ?? 0,
+        activeInterest: activeInterestByBorrower[b.id] ?? Money.zero,
+        activeDue: activeDueByBorrower[b.id] ?? Money.zero,
+        createdDate: createdDate,
+        firstDate: firstDateByBorrower[b.id],
+        latestDate: latestDateByBorrower[b.id],
+      ),
+    );
+  }
+
+  DateOnly activityDateFor(BorrowerRowViewData r) =>
+      r.latestDate ?? r.createdDate;
+
+  rows.sort((a, b) {
+    final dateCmp = filter.newestFirst
+        ? activityDateFor(b).compareTo(activityDateFor(a))
+        : activityDateFor(a).compareTo(activityDateFor(b));
+    if (dateCmp != 0) return dateCmp;
+    return filter.newestFirst
+        ? b.borrower.createdAt.compareTo(a.borrower.createdAt)
+        : a.borrower.createdAt.compareTo(b.borrower.createdAt);
+  });
+
+  return UiState.success(
+    BorrowerListViewData(totalCount: borrowers.length, rows: rows),
+  );
+});
+
+/// Encapsulates Borrower photo acquisition and persistence writes for `AddEditBorrowerDialog`.
+class BorrowerFormActions {
+  const BorrowerFormActions(this._ref);
+
+  final Ref _ref;
+
+  Future<SavedPhoto?> acquirePhoto({
+    required bool fromCamera,
+    required String ownerDisplayId,
+  }) async {
+    final picker = _ref.read(photoPickerServiceProvider);
+    final photoStore = _ref.read(photoStoreProvider);
+    final rawBytes =
+        fromCamera ? await picker.takePhoto() : await picker.pickPhoto();
+    if (rawBytes == null) return null;
+    return photoStore.save(
+      rawBytes,
+      folder: PhotoFolder.borrowers,
+      ownerDisplayId: ownerDisplayId,
+    );
+  }
+
+  Future<void> deleteUnsavedPhoto(String relativePath) {
+    return _ref.read(photoStoreProvider).delete(relativePath);
+  }
+
+  Future<Borrower> saveBorrower({
+    required String name,
+    required String phone,
+    required String address,
+    Borrower? existing,
+    SavedPhoto? newlyPickedPhoto,
+    bool removedExistingPhoto = false,
+  }) async {
+    final repo = _ref.read(borrowerRepositoryProvider);
+    final today = _ref.read(todayProvider);
+    final trimmedName = name.trim();
+    final trimmedPhone = phone.trim();
+    final trimmedAddress = address.trim();
+
+    if (existing == null) {
+      return repo.insertBorrowerWithSequence(
+        name: trimmedName,
+        phone: trimmedPhone.isEmpty ? null : trimmedPhone,
+        address: trimmedAddress,
+        photo: newlyPickedPhoto,
+        createdDate: today,
+      );
+    }
+
+    final photoStore = _ref.read(photoStoreProvider);
+    final replacingOrRemoving =
+        newlyPickedPhoto != null || removedExistingPhoto;
+    final oldPath = existing.photoFile;
+
+    final saved = await repo.updateBorrower(
+      existing.copyWith(
+        name: trimmedName,
+        phone: trimmedPhone.isEmpty ? null : trimmedPhone,
+        clearPhone: trimmedPhone.isEmpty,
+        address: trimmedAddress,
+      ),
+      photo: newlyPickedPhoto,
+      removePhoto: removedExistingPhoto && newlyPickedPhoto == null,
+    );
+
+    if (replacingOrRemoving && oldPath != null && oldPath.isNotEmpty) {
+      PaintingBinding.instance.imageCache
+          .evict(FileImage(File(photoStore.resolveFullPath(oldPath))));
+      PaintingBinding.instance.imageCache.evict(
+        ResizeImage(
+          FileImage(File(photoStore.resolveThumbPath(oldPath))),
+          width: 256,
+          height: 256,
+        ),
+      );
+    }
+
+    return saved;
+  }
+}
+
+final borrowerFormActionsProvider = Provider<BorrowerFormActions>(
+  BorrowerFormActions.new,
+);

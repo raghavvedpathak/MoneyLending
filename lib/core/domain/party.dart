@@ -1,33 +1,35 @@
 import 'enums.dart';
 
-/// Borrower domain model.
+/// Borrower domain model (D30, D63).
 class Borrower {
-  final String id;
-  final String displayId;
-  final String name;
-  final String phone;
-  final String? address;
-  final String? photoFile; // relative path only (D30)
-  final int createdAt;
-  final int updatedAt;
-
   const Borrower({
     required this.id,
     required this.displayId,
     required this.name,
-    required this.phone,
-    this.address,
-    this.photoFile,
     required this.createdAt,
     required this.updatedAt,
+    this.phone,
+    this.address,
+    this.photoFile,
   });
+
+  final String id;
+  final String displayId;
+  final String name;
+  final String? phone; // D63: optional everywhere, blank stored as null
+  final String? address;
+  final String? photoFile; // relative path only (D30)
+  final int createdAt;
+  final int updatedAt;
 
   Borrower copyWith({
     String? id,
     String? displayId,
     String? name,
     String? phone,
+    bool clearPhone = false,
     String? address,
+    bool clearAddress = false,
     String? photoFile,
     bool clearPhotoFile = false,
     int? createdAt,
@@ -37,8 +39,8 @@ class Borrower {
       id: id ?? this.id,
       displayId: displayId ?? this.displayId,
       name: name ?? this.name,
-      phone: phone ?? this.phone,
-      address: address ?? this.address,
+      phone: clearPhone ? null : (phone ?? this.phone),
+      address: clearAddress ? null : (address ?? this.address),
       photoFile: clearPhotoFile ? null : (photoFile ?? this.photoFile),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -46,29 +48,28 @@ class Borrower {
   }
 }
 
-/// Lender domain model.
+/// Lender domain model (D63, D67).
+/// Has no `notes` field (removed in D67); institution details live in [institutionDetails].
 class Lender {
-  final String id;
-  final String displayId;
-  final LenderType lenderType;
-  final String name;
-  final String phone;
-  final String? institutionDetails;
-  final String? notes;
-  final int createdAt;
-  final int updatedAt;
-
   const Lender({
     required this.id,
     required this.displayId,
     required this.lenderType,
     required this.name,
-    required this.phone,
-    this.institutionDetails,
-    this.notes,
     required this.createdAt,
     required this.updatedAt,
+    this.phone,
+    this.institutionDetails,
   });
+
+  final String id;
+  final String displayId;
+  final LenderType lenderType;
+  final String name;
+  final String? phone; // D63: optional everywhere, blank stored as null
+  final String? institutionDetails;
+  final int createdAt;
+  final int updatedAt;
 
   Lender copyWith({
     String? id,
@@ -76,8 +77,9 @@ class Lender {
     LenderType? lenderType,
     String? name,
     String? phone,
+    bool clearPhone = false,
     String? institutionDetails,
-    String? notes,
+    bool clearInstitutionDetails = false,
     int? createdAt,
     int? updatedAt,
   }) {
@@ -86,23 +88,18 @@ class Lender {
       displayId: displayId ?? this.displayId,
       lenderType: lenderType ?? this.lenderType,
       name: name ?? this.name,
-      phone: phone ?? this.phone,
-      institutionDetails: institutionDetails ?? this.institutionDetails,
-      notes: notes ?? this.notes,
+      phone: clearPhone ? null : (phone ?? this.phone),
+      institutionDetails: clearInstitutionDetails
+          ? null
+          : (institutionDetails ?? this.institutionDetails),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 }
 
-/// ItemImage domain model.
+/// ItemImage domain model (D30).
 class ItemImage {
-  final String id;
-  final String itemId;
-  final String file; // relative path only
-  final int createdAt;
-  final int sortOrder;
-
   const ItemImage({
     required this.id,
     required this.itemId,
@@ -110,4 +107,10 @@ class ItemImage {
     required this.createdAt,
     required this.sortOrder,
   });
+
+  final String id;
+  final String itemId;
+  final String file; // relative path only
+  final int createdAt;
+  final int sortOrder;
 }

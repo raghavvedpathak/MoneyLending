@@ -1,32 +1,22 @@
-import 'dart:convert';
-
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/clock/today_provider.dart';
-import '../../../core/data/providers/repository_providers.dart';
-import '../../../core/domain/audit_entry.dart';
-import '../../../core/domain/custody.dart';
-import '../../../core/domain/date_only.dart';
 import '../../../core/domain/enums.dart';
 import '../../../core/domain/ledger_record.dart';
-import '../../../core/domain/party.dart';
-import '../../../core/domain/risk.dart';
-import '../../../core/engine/ledger_engine.dart';
+import '../../../core/domain/money.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/record_detail_provider.dart';
 import 'add_edit_record_sheet.dart';
-import 'full_screen_photo_viewer.dart';
 import 'payment_delete_helper.dart';
 import 'payment_modal.dart';
 import 'settle_dialog.dart';
 
-/// Full Record Detail screen (§Step 7, R67-2, R68-1, R67-1, R66-1, R617-1).
-class RecordDetailScreen extends ConsumerWidget {
+/// Full Record Detail screen (§Step 7, Step 9, D70, R67-2, R68-1, R67-1, R66-1, R617-1).
+class RecordDetailScreen extends ConsumerStatefulWidget {
   final String recordId;
   final bool showAppBar;
 
@@ -35,6 +25,13 @@ class RecordDetailScreen extends ConsumerWidget {
     required this.recordId,
     this.showAppBar = true,
   });
+
+  @override
+  ConsumerState<RecordDetailScreen> createState() => _RecordDetailScreenState();
+}
+
+class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
+  bool _isExportingPdf = false;
 
   Future<void> _showMessageDialog(
     BuildContext context, {
@@ -58,7 +55,6 @@ class RecordDetailScreen extends ConsumerWidget {
 
   Future<void> _handleReopen(
     BuildContext context,
-    WidgetRef ref,
     LedgerRecord record,
   ) async {
     final confirmed = await showAppDialog<bool>(
@@ -97,7 +93,6 @@ class RecordDetailScreen extends ConsumerWidget {
 
   Future<void> _handleDeleteRecord(
     BuildContext context,
-    WidgetRef ref,
     LedgerRecord record,
   ) async {
     final notifier =
@@ -161,19 +156,68 @@ class RecordDetailScreen extends ConsumerWidget {
   }
 
   void _navigateAfterDelete(BuildContext context) {
-    if (showAppBar && Navigator.of(context).canPop()) {
+    if (widget.showAppBar && Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
     } else {
       GoRouter.of(context).go(AppRoute.ledger.path);
     }
   }
 
+  Future<void> _handleSettle(
+    BuildContext context,
+    RecordDetailViewData viewData,
+  ) async {
+    final settledRecord = await SettleDialog.show(
+      context,
+      record: viewData.record,
+      today: viewData.today,
+    );
+    if (settledRecord == null || !context.mounted) return;
+    showAppToast(
+      context,
+      message: AppText.recordSettledMessage,
+      actionLabel: AppText.actionPrintReceipt,
+      actionKey: const Key('post_settle_print_receipt_btn'),
+      onAction: () => _handlePrintSettlementReceipt(
+        context,
+        settledRecord,
+        viewData: viewData,
+      ),
+    );
+  }
+
+  Future<void> _handlePrintSettlementReceipt(
+    BuildContext context,
+    LedgerRecord settledRecord, {
+    required RecordDetailViewData viewData,
+  }) async {
+    await runGuardedPdfExport(
+      context: context,
+      ref: ref,
+      isExporting: () => _isExportingPdf,
+      setExporting: (busy) {
+        if (mounted) setState(() => _isExportingPdf = busy);
+      },
+      businessInfo: viewData.businessInfo,
+      today: viewData.today,
+      exportTask: (service, bizInfo, date) {
+        return service.exportSettlementReceipt(
+          record: settledRecord,
+          borrower: viewData.borrower,
+          lender: viewData.lender,
+          businessInfo: bizInfo,
+          generatedDate: date,
+        );
+      },
+    );
+  }
+
   Widget _buildOverflowMenu(
     BuildContext context,
-    WidgetRef ref,
-    LedgerRecord record,
-    DateOnly today,
+    RecordDetailViewData viewData,
   ) {
+    final record = viewData.record;
+    final today = viewData.today;
     final isActive = record.status == RecordStatus.active;
     return AppOverflowMenu(
       buttonKey: const Key('record_detail_overflow_btn'),
@@ -190,22 +234,36 @@ class RecordDetailScreen extends ConsumerWidget {
             key: const Key('record_detail_settle_menu_item'),
             label: AppText.actionSettle,
             icon: AppIcons.check,
-            onPressed: () =>
-                SettleDialog.show(context, record: record, today: today),
+            onPressed: () => _handleSettle(context, viewData),
           ),
-        ] else
+        ] else ...[
           AppOverflowItem(
             key: const Key('record_detail_reopen_menu_item'),
             label: AppText.actionReopen,
             icon: AppIcons.history,
-            onPressed: () => _handleReopen(context, ref, record),
+            onPressed: () => _handleReopen(context, record),
           ),
+          AppOverflowItem(
+            key: const Key('record_detail_settlement_receipt_menu_item'),
+            label: AppText.actionSettlementReceiptPdf,
+            icon: AppIcons.pdf,
+            onPressed: () {
+              if (!_isExportingPdf) {
+                _handlePrintSettlementReceipt(
+                  context,
+                  record,
+                  viewData: viewData,
+                );
+              }
+            },
+          ),
+        ],
         AppOverflowItem(
           key: const Key('record_detail_delete_menu_item'),
           label: AppText.actionDelete,
           icon: AppIcons.delete,
           destructive: true,
-          onPressed: () => _handleDeleteRecord(context, ref, record),
+          onPressed: () => _handleDeleteRecord(context, record),
         ),
       ],
     );
@@ -213,10 +271,10 @@ class RecordDetailScreen extends ConsumerWidget {
 
   Widget _buildInlineActionBar(
     BuildContext context,
-    WidgetRef ref,
-    LedgerRecord record,
-    DateOnly today,
+    RecordDetailViewData viewData,
   ) {
+    final record = viewData.record;
+    final today = viewData.today;
     return Wrap(
       spacing: AppTokens.space8,
       runSpacing: AppTokens.space8,
@@ -240,11 +298,7 @@ class RecordDetailScreen extends ConsumerWidget {
           AppButton.outline(
             key: const Key('record_detail_settle_btn'),
             size: AppButtonSize.sm,
-            onPressed: () => SettleDialog.show(
-              context,
-              record: record,
-              today: today,
-            ),
+            onPressed: () => _handleSettle(context, viewData),
             leading: const Icon(AppIcons.check, size: 16),
             child: const Text(
               AppText.actionSettle,
@@ -252,11 +306,11 @@ class RecordDetailScreen extends ConsumerWidget {
               textAlign: TextAlign.center,
             ),
           ),
-        ] else
+        ] else ...[
           AppButton.outline(
             key: const Key('record_detail_reopen_btn'),
             size: AppButtonSize.sm,
-            onPressed: () => _handleReopen(context, ref, record),
+            onPressed: () => _handleReopen(context, record),
             leading: const Icon(AppIcons.history, size: 16),
             child: const Text(
               AppText.actionReopen,
@@ -264,134 +318,75 @@ class RecordDetailScreen extends ConsumerWidget {
               textAlign: TextAlign.center,
             ),
           ),
+          AppButton(
+            key: const Key('record_detail_settlement_receipt_btn'),
+            size: AppButtonSize.sm,
+            onPressed: _isExportingPdf
+                ? null
+                : () => _handlePrintSettlementReceipt(
+                      context,
+                      record,
+                      viewData: viewData,
+                    ),
+            leading: const Icon(AppIcons.pdf, size: 16),
+            child: const Text(
+              AppText.actionSettlementReceiptPdf,
+              softWrap: true,
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
       ],
     );
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     // Keep autoDispose action notifier mounted for the lifetime of this screen.
-    ref.watch(recordDetailNotifierProvider(recordId));
-    final recordAsync = ref.watch(recordByIdProvider(recordId));
-    final allRecordsAsync = ref.watch(allRecordsProvider);
-    final auditAsync = ref.watch(auditForRecordProvider(recordId));
-    final borrowersAsync = ref.watch(borrowersProvider);
-    final lendersAsync = ref.watch(lendersProvider);
-    final ratesAsync = ref.watch(currentRatesProvider);
-    final photoStore = ref.watch(photoStoreProvider);
-    final custodyAsync = ref.watch(recordCustodyProvider(recordId));
-    final today = ref.watch(todayProvider);
+    ref.watch(recordDetailNotifierProvider(widget.recordId));
+    final viewState = ref.watch(recordDetailViewProvider(widget.recordId));
+    final photoStore = ref.watch(recordDetailPhotoStoreProvider);
     final theme = Theme.of(context);
     final colors = context.appColors;
 
-    final record = recordAsync.asData?.value;
-    final custody = custodyAsync.asData?.value ?? RecordCustodyInfo.empty;
-    final currentRates = ratesAsync.asData?.value ?? const <ItemRate>[];
+    final viewData = switch (viewState) {
+      UiSuccess(:final data) => data,
+      _ => null,
+    };
+    final record = viewData?.record;
     final canEdit = record != null && record.status == RecordStatus.active;
     final useStickyBottomActions =
-        showAppBar && record != null && record.status.isActive;
+        widget.showAppBar && record != null && record.status.isActive;
 
     Widget buildBody() {
-      if (recordAsync.isLoading) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      if (recordAsync.hasError) {
-        return Center(child: Text(recordAsync.error.toString()));
-      }
-      if (record == null) {
-        return Center(child: Text('Record: $recordId'));
-      }
+      switch (viewState) {
+        case UiLoading():
+          return const Center(child: CircularProgressIndicator());
+        case UiError(:final message):
+          return Center(child: Text(message));
+        case UiSuccess(:final data):
+          if (data == null) {
+            return Center(child: Text('Record: ${widget.recordId}'));
+          }
 
-      final labels = RecordLabels.forType(record.type);
-      final fin = calculateRecordFinancials(record, today);
-      final monthlyInterest = calculateInterestForPeriod(
-        record.principalAmount,
-        record.interestRate,
-        2,
-      );
-      final String interestPeriodLabel;
-      if (record.status == RecordStatus.settled) {
-        if (record.calculatedInterest != null) {
-          interestPeriodLabel = record.settledDate != null
-              ? 'Settled ${formatDate(record.settledDate!)}'
-              : 'Fixed at settlement';
-        } else if (record.settledDate != null) {
-          final effEnd = accrualEndDate(record, record.settledDate!);
-          final halfMonths = getHalfMonthsBetween(record.startDate, effEnd);
-          interestPeriodLabel =
-              '${AppText.formatHalfMonthsDuration(halfMonths)} (${formatDate(record.startDate)} → ${formatDate(effEnd)})';
-        } else {
-          interestPeriodLabel = 'No interest at settlement';
-        }
-      } else {
-        final effEnd = accrualEndDate(record, today);
-        final halfMonths = getHalfMonthsBetween(record.startDate, effEnd);
-        interestPeriodLabel =
-            '${AppText.formatHalfMonthsDuration(halfMonths)} (${formatDate(record.startDate)} → ${formatDate(effEnd)})';
-      }
-      final lifetimeTotal = record.principalAmount + fin.totalInterest;
-
-      final borrowers = {
-        for (final b in (borrowersAsync.asData?.value ?? const <Borrower>[]))
-          b.id: b,
-      };
-      final lenders = {
-        for (final l in (lendersAsync.asData?.value ?? const <Lender>[]))
-          l.id: l,
-      };
-      final allRecords = allRecordsAsync.asData?.value ?? const <LedgerRecord>[];
-      final allRecordsById = {for (final r in allRecords) r.id: r};
-
-      LedgerRecord? linkedBorrowerRec;
-      Borrower? linkedBorrower;
-      if (record.type.isLender && record.linkedRecordId != null) {
-        linkedBorrowerRec = allRecordsById[record.linkedRecordId!];
-        if (linkedBorrowerRec?.borrowerId != null) {
-          linkedBorrower = borrowers[linkedBorrowerRec!.borrowerId!];
-        }
-      }
-      final linkedLenderRecords = record.type.isBorrower
-          ? allRecords
-              .where((r) => r.type.isLender && r.linkedRecordId == record.id)
-              .toList()
-          : const <LedgerRecord>[];
-
-      String partyLabel = AppText.emptyValueDash;
-      AppRoute? partyTargetRoute;
-      if (record.type.isBorrower && record.borrowerId != null) {
-        final b = borrowers[record.borrowerId!];
-        if (b != null) {
-          partyLabel = '${b.name} (${b.displayId})';
-          partyTargetRoute = AppRoute.borrowerDetail(b.id);
-        }
-      } else if (record.type.isLender && record.lenderId != null) {
-        final l = lenders[record.lenderId!];
-        if (l != null) {
-          partyLabel = '${l.name} (${l.displayId})';
-          partyTargetRoute = AppRoute.lenderDetail(l.id);
-        }
-      }
-
-      // Compute live collateral item values at today's usable rates
-      final liveItemValues = <String, Money?>{};
-      int liveTotalPaise = 0;
-      bool allItemsHaveRate = record.items.isNotEmpty;
-      for (final item in record.items) {
-        final rate = usableRate(currentRates, item.itemCategory);
-        if (rate != null) {
-          final val = liveItemValue(item, rate);
-          liveItemValues[item.id] = val;
-          liveTotalPaise += val.paise;
-        } else {
-          liveItemValues[item.id] = null;
-          allItemsHaveRate = false;
-        }
-      }
-      final Money? totalCollateralToday =
-          allItemsHaveRate ? Money(liveTotalPaise) : null;
-
-      final audits = auditAsync.asData?.value ?? const <AuditEntry>[];
-      final isActive = record.status == RecordStatus.active;
+          final record = data.record;
+          final labels = RecordLabels.forType(record.type);
+          final fin = data.financials;
+          final summary = data.summary;
+          final monthlyInterest = summary.monthlyInterest;
+          final interestPeriodLabel = data.interestPeriodLabel;
+          final lifetimeTotal = summary.totalObligation;
+          final lenders = data.lendersById;
+          final linkedBorrowerRec = data.linkedBorrowerRecord;
+          final linkedBorrower = data.linkedBorrower;
+          final linkedLenderRecords = data.linkedLenderRecords;
+          final partyLabel = data.partyLabel;
+          final partyTargetRoute = data.partyTargetRoute;
+          final custody = data.custody;
+          final liveItemValues = data.liveItemValues;
+          final totalCollateralToday = data.totalCollateralToday;
+          final auditRows = data.auditRows;
+          final isActive = record.status == RecordStatus.active;
 
       return SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -406,7 +401,7 @@ class RecordDetailScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Inline header for two-pane right pane (when showAppBar is false)
-              if (!showAppBar)
+              if (!widget.showAppBar)
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppTokens.space12),
                   child: Row(
@@ -430,7 +425,7 @@ class RecordDetailScreen extends ConsumerWidget {
                           leading: const Icon(AppIcons.edit, size: 16),
                           child: const Text('Edit'),
                         ),
-                      _buildOverflowMenu(context, ref, record, today),
+                      _buildOverflowMenu(context, data),
                     ],
                   ),
                 ),
@@ -476,7 +471,7 @@ class RecordDetailScreen extends ConsumerWidget {
                     if (partyTargetRoute != null)
                       InkWell(
                         borderRadius: BorderRadius.circular(AppTokens.radius8),
-                        onTap: () => openPush(context, partyTargetRoute!),
+                        onTap: () => openPush(context, partyTargetRoute),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -544,10 +539,10 @@ class RecordDetailScreen extends ConsumerWidget {
                             '${labels.dateLabel}: ${formatDate(record.startDate)}',
                           ),
                         ),
-                        if (record.endDate != null)
+                        if (summary.interestStopsOn case final stopsOn?)
                           AppBadge.secondary(
                             child: Text(
-                              AppText.formatInterestStopsOn(record.endDate!),
+                              AppText.formatInterestStopsOn(stopsOn),
                               key: const Key('record_detail_end_date_text'),
                             ),
                           ),
@@ -569,14 +564,14 @@ class RecordDetailScreen extends ConsumerWidget {
                         key: const Key('record_detail_linked_borrower_btn'),
                         size: AppButtonSize.sm,
                         leading: const Icon(AppIcons.link, size: 16),
-                        onPressed: () {
-                          final target = AppRoute.recordDetail(linkedBorrowerRec!.id);
-                          if (showAppBar) {
-                            openPush(context, target);
-                          } else {
-                            openDetail(context, target);
-                          }
-                        },
+                          onPressed: () {
+                            final target = AppRoute.recordDetail(linkedBorrowerRec.id);
+                            if (widget.showAppBar) {
+                              openPush(context, target);
+                            } else {
+                              openDetail(context, target);
+                            }
+                          },
                         child: Text(
                           'Linked borrower: ${linkedBorrower?.name ?? AppText.emptyValueDash} · ${linkedBorrowerRec.transactionId}',
                           softWrap: true,
@@ -596,7 +591,7 @@ class RecordDetailScreen extends ConsumerWidget {
                               leading: const Icon(AppIcons.link, size: 16),
                               onPressed: () {
                                 final target = AppRoute.recordDetail(lRec.id);
-                                if (showAppBar) {
+                                if (widget.showAppBar) {
                                   openPush(context, target);
                                 } else {
                                   openDetail(context, target);
@@ -632,7 +627,7 @@ class RecordDetailScreen extends ConsumerWidget {
                       Expanded(
                         child: Text(
                           '${labels.refundBannerLabel}: ${formatCurrency(fin.overpaymentAmount)}',
-                          style: TextStyle(
+                          style: theme.textTheme.bodyMedium?.copyWith(
                             color: colors.red,
                             fontWeight: FontWeight.w600,
                           ),
@@ -651,7 +646,7 @@ class RecordDetailScreen extends ConsumerWidget {
                   padding: const EdgeInsets.all(AppTokens.space12),
                   child: Text(
                     AppText.bannerFullySettled,
-                    style: TextStyle(
+                    style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.green,
                       fontWeight: FontWeight.w600,
                     ),
@@ -672,8 +667,7 @@ class RecordDetailScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _RepaymentProgressStrip(
-                      paidPaise: fin.totalPaid.paise,
-                      lifetimePaise: lifetimeTotal.paise,
+                      pct: data.repaymentProgressPct,
                       isSettled: record.status.isSettled,
                     ),
                     const Gap(AppTokens.space12),
@@ -725,7 +719,7 @@ class RecordDetailScreen extends ConsumerWidget {
 
               if (!useStickyBottomActions) ...[
                 const Gap(AppTokens.space12),
-                _buildInlineActionBar(context, ref, record, today),
+                _buildInlineActionBar(context, data),
               ],
               const Gap(AppTokens.space16),
 
@@ -805,9 +799,8 @@ class RecordDetailScreen extends ConsumerWidget {
                             padding: const EdgeInsets.only(top: 2),
                             child: Text(
                               AppText.formatRateMissingChip(item.itemCategory),
-                              style: TextStyle(
+                              style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.red,
-                                fontSize: 12,
                               ),
                             ),
                           ),
@@ -822,7 +815,7 @@ class RecordDetailScreen extends ConsumerWidget {
                               final target = AppRoute.recordDetail(
                                 holding.holdingRecordId,
                               );
-                              if (showAppBar) {
+                              if (widget.showAppBar) {
                                 openPush(context, target);
                               } else {
                                 openDetail(context, target);
@@ -846,7 +839,7 @@ class RecordDetailScreen extends ConsumerWidget {
                               final target = AppRoute.recordDetail(
                                 source.sourceRecordId,
                               );
-                              if (showAppBar) {
+                              if (widget.showAppBar) {
                                 openPush(context, target);
                               } else {
                                 openDetail(context, target);
@@ -877,11 +870,16 @@ class RecordDetailScreen extends ConsumerWidget {
                                   ),
                                   onTap: () => FullScreenPhotoViewer.show(
                                     context,
+                                    photoStore: photoStore,
                                     relativePaths: [
                                       for (final img in item.images) img.file,
                                     ],
                                     initialIndex: idx,
                                     title: item.name,
+                                    lockedProvider: photoViewerLockedProvider,
+                                    onEnforceSecure: ref.read(
+                                      enforcePhotoViewerSecureProvider,
+                                    ),
                                   ),
                                   child: LazyPhotoThumbnail(
                                     relativePath: item.images[idx].file,
@@ -947,20 +945,20 @@ class RecordDetailScreen extends ConsumerWidget {
                     padding: EdgeInsets.zero,
                     child: AppListTile(
                       leading: AppIconBadge(
-                        icon: p.amount.paise < 0
+                        icon: p.amount.isNegative
                             ? AppIcons.trendingDown
                             : AppIcons.check,
                         size: 36,
-                        backgroundColor: p.amount.paise < 0
+                        backgroundColor: p.amount.isNegative
                             ? colors.amberContainer
                             : colors.greenContainer,
-                        foregroundColor: p.amount.paise < 0
+                        foregroundColor: p.amount.isNegative
                             ? colors.amber
                             : colors.green,
                       ),
                       title: Text(
                         '${p.paymentId} · ${formatDate(p.date)} · ${formatCurrency(p.amount)}',
-                        style: const TextStyle(
+                        style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                           fontFeatures: AppTokens.tabularFigures,
                         ),
@@ -995,20 +993,20 @@ class RecordDetailScreen extends ConsumerWidget {
 
               // Audit History (newest first)
               Text(
-                'History (${audits.length})',
+                'History (${auditRows.length})',
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const Gap(AppTokens.space8),
-              if (audits.isEmpty)
+              if (auditRows.isEmpty)
                 const AppGlassCard(
                   tonal: true,
                   padding: EdgeInsets.all(AppTokens.space12),
                   child: Text('No history entries yet'),
                 )
               else
-                for (final entry in audits) ...[
+                for (final row in auditRows) ...[
                   AppGlassCard(
                     padding: EdgeInsets.zero,
                     child: AppListTile(
@@ -1017,12 +1015,12 @@ class RecordDetailScreen extends ConsumerWidget {
                         size: 36,
                       ),
                       title: Text(
-                        '${_friendlyAuditAction(entry.action)} · ${formatDate(DateOnly.fromDateTime(DateTime.fromMillisecondsSinceEpoch(entry.changedAt, isUtc: true).toLocal()))}',
+                        row.title,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      subtitle: Text(_formatAuditSummary(entry)),
+                      subtitle: Text(row.subtitle),
                     ),
                   ),
                   const Gap(AppTokens.space6),
@@ -1038,9 +1036,10 @@ class RecordDetailScreen extends ConsumerWidget {
           ),
         ),
       );
+      }
     }
 
-    if (!showAppBar) {
+    if (!widget.showAppBar) {
       return buildBody();
     }
 
@@ -1061,7 +1060,7 @@ class RecordDetailScreen extends ConsumerWidget {
                 icon: const Icon(AppIcons.edit),
               ),
             ),
-          if (record != null) _buildOverflowMenu(context, ref, record, today),
+          if (viewData != null) _buildOverflowMenu(context, viewData),
         ],
       ),
       body: AppCanvasBackdrop(
@@ -1074,9 +1073,7 @@ class RecordDetailScreen extends ConsumerWidget {
       bottomNavigationBar: useStickyBottomActions
           ? AppGlassBar(
               border: Border(top: BorderSide(color: colors.borderSubtle)),
-              boxShadow: theme.brightness == Brightness.dark
-                  ? AppTokens.navDockShadowsDark
-                  : AppTokens.navDockShadows,
+              boxShadow: AppTokens.navDockShadows,
               child: SafeArea(
                 top: false,
                 child: Padding(
@@ -1091,8 +1088,8 @@ class RecordDetailScreen extends ConsumerWidget {
                           key: const Key('record_detail_add_payment_btn'),
                           onPressed: () => PaymentModal.show(
                             context,
-                            record: record,
-                            today: today,
+                            record: viewData!.record,
+                            today: viewData.today,
                           ),
                           leading: const Icon(AppIcons.add, size: 18),
                           child: const Text(
@@ -1106,11 +1103,7 @@ class RecordDetailScreen extends ConsumerWidget {
                       Expanded(
                         child: AppButton.outline(
                           key: const Key('record_detail_settle_btn'),
-                          onPressed: () => SettleDialog.show(
-                            context,
-                            record: record,
-                            today: today,
-                          ),
+                          onPressed: () => _handleSettle(context, viewData!),
                           leading: const Icon(AppIcons.check, size: 18),
                           child: const Text(
                             AppText.actionSettle,
@@ -1127,87 +1120,14 @@ class RecordDetailScreen extends ConsumerWidget {
           : null,
     );
   }
-
-  String _friendlyAuditAction(AuditAction action) {
-    return switch (action) {
-      AuditAction.record_create => 'Created',
-      AuditAction.record_edit => 'Updated',
-      AuditAction.record_delete => 'Deleted',
-      AuditAction.record_force_delete => 'Force Deleted',
-      AuditAction.payment_add => 'Payment Added',
-      AuditAction.payment_delete => 'Payment Removed',
-      AuditAction.record_settle => 'Settled',
-      AuditAction.record_reopen => 'Reopened',
-      AuditAction.party_create => 'Party Created',
-      AuditAction.party_edit => 'Party Updated',
-      AuditAction.party_delete => 'Party Deleted',
-      AuditAction.restore => 'Restored',
-    };
-  }
-
-  String _formatAuditSummary(AuditEntry entry) {
-    final parts = <String>[entry.recordDisplayId];
-    if (entry.oldValue != null && entry.oldValue!.isNotEmpty) {
-      parts.add('Previous: ${_humanizeAuditValue(entry.oldValue!)}');
-    }
-    if (entry.newValue != null && entry.newValue!.isNotEmpty) {
-      parts.add('Updated: ${_humanizeAuditValue(entry.newValue!)}');
-    }
-    return parts.join('\n');
-  }
-
-  String _humanizeAuditValue(String raw) {
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) {
-        final entries = <String>[];
-        for (final kv in decoded.entries) {
-          entries.add(_formatAuditEntryPair(kv.key, kv.value));
-        }
-        return entries.join(', ');
-      }
-      return decoded.toString();
-    } catch (_) {
-      return raw;
-    }
-  }
-
-  String _formatAuditEntryPair(String key, dynamic value) {
-    if ((key == 'principalAmount' || key == 'amount') && value is int) {
-      final label = key == 'principalAmount' ? 'Principal' : 'Amount';
-      return '$label: ${formatCurrency(Money(value))}';
-    }
-    if (key == 'interestRate' && value is int) {
-      return 'Rate: ${formatRate(value)}%/mo';
-    }
-    final label = _friendlyAuditKey(key);
-    return '$label: $value';
-  }
-
-  String _friendlyAuditKey(String key) {
-    return switch (key) {
-      'principalAmount' => 'Principal',
-      'interestRate' => 'Rate',
-      'startDate' => 'Start date',
-      'endDate' => 'End date',
-      'settledDate' => 'Settled date',
-      'amount' => 'Amount',
-      'notes' => 'Notes',
-      'status' => 'Status',
-      'items' => 'Items',
-      _ => key,
-    };
-  }
 }
 
 class _RepaymentProgressStrip extends StatelessWidget {
-  final int paidPaise;
-  final int lifetimePaise;
+  final int pct;
   final bool isSettled;
 
   const _RepaymentProgressStrip({
-    required this.paidPaise,
-    required this.lifetimePaise,
+    required this.pct,
     required this.isSettled,
   });
 
@@ -1217,11 +1137,10 @@ class _RepaymentProgressStrip extends StatelessWidget {
     final colors = theme.colorScheme;
     final semantic = context.appColors;
 
-    final safeTotal = lifetimePaise > 0 ? lifetimePaise : 1;
-    final clampedPaid = paidPaise.clamp(0, safeTotal);
-    final pct = isSettled ? 100 : ((clampedPaid * 100) ~/ safeTotal).clamp(0, 100);
-    final remainingFlex = (100 - pct).clamp(0, 100);
-    final barColor = isSettled || pct >= 100 ? semantic.green : colors.primary;
+    final clampedPct = pct.clamp(0, 100);
+    final remainingFlex = (100 - clampedPct).clamp(0, 100);
+    final barColor =
+        isSettled || clampedPct >= 100 ? semantic.green : colors.primary;
 
     return Container(
       padding: const EdgeInsets.all(AppTokens.space12),
@@ -1236,7 +1155,7 @@ class _RepaymentProgressStrip extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  isSettled ? 'Settled' : 'Repayment Progress',
+                  isSettled ? AppText.statusSettled : 'Repayment Progress',
                   style: theme.textTheme.labelMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: colors.onSurfaceVariant,
@@ -1244,7 +1163,7 @@ class _RepaymentProgressStrip extends StatelessWidget {
                 ),
               ),
               Text(
-                '$pct%',
+                '$clampedPct%',
                 style: theme.textTheme.labelLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: barColor,
@@ -1260,9 +1179,9 @@ class _RepaymentProgressStrip extends StatelessWidget {
               height: 8,
               child: Row(
                 children: [
-                  if (pct > 0)
+                  if (clampedPct > 0)
                     Expanded(
-                      flex: pct,
+                      flex: clampedPct,
                       child: Container(color: barColor),
                     ),
                   if (remainingFlex > 0)

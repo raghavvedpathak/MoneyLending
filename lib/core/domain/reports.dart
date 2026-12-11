@@ -1,4 +1,4 @@
-import '../engine/ledger_engine.dart';
+import 'money.dart';
 
 /// Summary report for a Borrower across active records (§3.5).
 class BorrowerReport {

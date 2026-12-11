@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
@@ -10,6 +10,7 @@ export 'app_lock_gate.dart';
 export 'app_text.dart';
 export 'backup_reminder_banner.dart';
 export 'date_input_field.dart';
+export 'full_screen_photo_viewer.dart';
 export 'item_category_picker.dart';
 export 'lazy_photo_thumbnail.dart';
 export 'money_input_field.dart';
@@ -19,8 +20,6 @@ export 'party/lender_picker.dart';
 export 'party/party_picker_base.dart';
 export 'pdf_export_helper.dart';
 export 'ui_state.dart';
-
-part 'app_glass.dart';
 
 // ============================================================================
 // LAYOUT SPACER (Drop-in Gap matching Flex direction)
@@ -127,23 +126,9 @@ abstract final class AppTokens {
       offset: Offset(0, 4),
     ),
   ];
-  static const List<BoxShadow> cardShadowsDark = [
-    BoxShadow(
-      color: Color(0x33000000),
-      blurRadius: 12,
-      offset: Offset(0, 3),
-    ),
-  ];
   static const List<BoxShadow> navDockShadows = [
     BoxShadow(
       color: Color(0x0D111827),
-      blurRadius: 16,
-      offset: Offset(0, -3),
-    ),
-  ];
-  static const List<BoxShadow> navDockShadowsDark = [
-    BoxShadow(
-      color: Color(0x40000000),
       blurRadius: 16,
       offset: Offset(0, -3),
     ),
@@ -157,6 +142,7 @@ abstract final class AppTokens {
 
   // Motion Durations
   static const Duration durationShort = Duration(milliseconds: 150);
+  static const Duration durationFast = Duration(milliseconds: 200);
   static const Duration durationMedium = Duration(milliseconds: 250);
   static const Duration durationLong = Duration(milliseconds: 350);
 
@@ -185,13 +171,6 @@ abstract final class AppTokens {
   static const Color borderStrong = Color(0xFFD1D5DB);
   static const Color textPrimary = Color(0xFF111827); // Crisp High-Contrast Ink
   static const Color textMuted = Color(0xFF6B7280); // Cool Neutral Grey
-
-  // Dark Surface Palette (Soft Obsidian Slate & Champagne Gold)
-  static const Color surfaceDark = Color(0xFF0F1115);
-  static const Color cardDark = Color(0xFF161920);
-  static const Color cardDarkElevated = Color(0xFF1E222B);
-  static const Color borderDark = Color(0xFF2A303C);
-  static const Color textMutedDark = Color(0xFF9CA3AF);
 
   // Semantic Colors
   static const Color semanticGreen = Color(0xFF059669);
@@ -362,21 +341,6 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     borderSubtle: AppTokens.borderSubtle,
   );
 
-  static const AppSemanticColors dark = AppSemanticColors(
-    green: Color(0xFF34D399),
-    greenContainer: Color(0xFF064E3B),
-    red: Color(0xFFF87171),
-    redContainer: Color(0xFF450A0A),
-    amber: Color(0xFFE5A93C),
-    amberContainer: Color(0xFF451A03),
-    borrowerAccent: Color(0xFF34D399),
-    borrowerContainer: Color(0xFF064E3B),
-    lenderAccent: Color(0xFFFB923C),
-    lenderContainer: Color(0xFF431407),
-    tonalSurface: AppTokens.cardDarkElevated,
-    borderSubtle: AppTokens.borderDark,
-  );
-
   @override
   AppSemanticColors copyWith({
     Color? green,
@@ -469,41 +433,6 @@ abstract final class AppTheme {
     inversePrimary: Color(0xFFFDBA74),
   );
 
-  static const ColorScheme _darkColorScheme = ColorScheme(
-    brightness: Brightness.dark,
-    primary: Color(0xFFFB923C),
-    onPrimary: Color(0xFF18181B),
-    primaryContainer: Color(0xFF431407),
-    onPrimaryContainer: Color(0xFFFFEDD5),
-    secondary: Color(0xFF34D399),
-    onSecondary: Color(0xFF022C22),
-    secondaryContainer: Color(0xFF064E3B),
-    onSecondaryContainer: Color(0xFFD1FAE5),
-    tertiary: Color(0xFFFDBA74),
-    onTertiary: Color(0xFF18181B),
-    tertiaryContainer: Color(0xFF431407),
-    onTertiaryContainer: Color(0xFFFFEDD5),
-    error: Color(0xFFF87171),
-    onError: Color(0xFF450A0A),
-    errorContainer: Color(0xFF450A0A),
-    onErrorContainer: Color(0xFFFEE2E2),
-    surface: AppTokens.surfaceDark,
-    onSurface: Color(0xFFF9FAFB),
-    onSurfaceVariant: AppTokens.textMutedDark,
-    outline: Color(0xFF374151),
-    outlineVariant: AppTokens.borderDark,
-    shadow: Color(0x66000000),
-    scrim: Color(0x99000000),
-    surfaceContainerLowest: Color(0xFF0A0C0F),
-    surfaceContainerLow: AppTokens.cardDark,
-    surfaceContainer: AppTokens.cardDarkElevated,
-    surfaceContainerHigh: Color(0xFF252A36),
-    surfaceContainerHighest: Color(0xFF2F3544),
-    inverseSurface: Color(0xFFF9FAFB),
-    onInverseSurface: AppTokens.textPrimary,
-    inversePrimary: AppTokens.primaryNavy,
-  );
-
   static TextTheme _buildTextTheme(ColorScheme colors) {
     const baseStyle = TextStyle(
       fontFamily: AppTokens.fontSans,
@@ -585,10 +514,7 @@ abstract final class AppTheme {
     AppSemanticColors semantic,
   ) {
     final textTheme = _buildTextTheme(colorScheme);
-    final isDark = colorScheme.brightness == Brightness.dark;
-    final inputFill = isDark
-        ? colorScheme.surfaceContainerHigh
-        : colorScheme.surfaceContainerLow;
+    final inputFill = colorScheme.surfaceContainerLow;
 
     return ThemeData(
       useMaterial3: true,
@@ -628,9 +554,7 @@ abstract final class AppTheme {
         space: 1,
       ),
       cardTheme: CardThemeData(
-        color: isDark
-            ? colorScheme.surfaceContainerLow
-            : colorScheme.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
@@ -722,9 +646,7 @@ abstract final class AppTheme {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: isDark
-            ? colorScheme.surfaceContainerLow
-            : colorScheme.surfaceContainerLowest,
+        backgroundColor: colorScheme.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
         elevation: 6,
         shape: RoundedRectangleBorder(
@@ -732,9 +654,7 @@ abstract final class AppTheme {
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: isDark
-            ? colorScheme.surfaceContainerLow
-            : colorScheme.surfaceContainerLowest,
+        backgroundColor: colorScheme.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(
@@ -764,9 +684,7 @@ abstract final class AppTheme {
         }),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: isDark
-            ? colorScheme.surfaceContainerLow
-            : colorScheme.surfaceContainerLowest,
+        backgroundColor: colorScheme.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
         indicatorColor: colorScheme.primaryContainer,
         indicatorShape: const StadiumBorder(),
@@ -794,9 +712,7 @@ abstract final class AppTheme {
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: isDark
-            ? colorScheme.surfaceContainerLow
-            : colorScheme.surfaceContainerLowest,
+        backgroundColor: colorScheme.surfaceContainerLowest,
         indicatorColor: colorScheme.primaryContainer,
         indicatorShape: const StadiumBorder(),
         selectedIconTheme: IconThemeData(
@@ -820,9 +736,265 @@ abstract final class AppTheme {
 
   static ThemeData get lightTheme =>
       _buildTheme(_lightColorScheme, AppSemanticColors.light);
+}
 
-  static ThemeData get darkTheme =>
-      _buildTheme(_darkColorScheme, AppSemanticColors.dark);
+// ============================================================================
+// CENTRALIZED GLASSMORPHISM DESIGN PRIMITIVES (D57)
+// ============================================================================
+
+/// Single central style configuration for all glassmorphic surfaces.
+abstract final class AppGlassStyle {
+  static const Color lightBaseTop = AppTokens.surfaceWhite;
+  static const Color lightBaseBottom = AppTokens.surfaceLight;
+  static const Color lightTonalBottom = AppTokens.surfaceTonal;
+  static const Color lightBorder = AppTokens.borderSubtle;
+
+  static LinearGradient cardGradient({
+    Color? tintColor,
+    bool tonal = false,
+  }) {
+    if (tintColor != null) {
+      return LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.alphaBlend(
+            tintColor.withValues(alpha: 0.16),
+            Colors.white,
+          ),
+          Color.alphaBlend(
+            tintColor.withValues(alpha: 0.30),
+            lightBaseBottom,
+          ),
+        ],
+      );
+    }
+
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        lightBaseTop,
+        tonal ? lightTonalBottom : lightBaseBottom,
+      ],
+    );
+  }
+
+  static Color borderFor({Color? overrideColor}) => overrideColor ?? lightBorder;
+
+  static List<BoxShadow> shadowsFor({bool subtle = false}) {
+    if (subtle) {
+      return const [
+        BoxShadow(
+          color: Color(0x06111827),
+          blurRadius: 8,
+          offset: Offset(0, 2),
+        ),
+      ];
+    }
+    return AppTokens.cardShadows;
+  }
+}
+
+/// Centralized page canvas backdrop behind glass cards and navigation docks.
+class AppCanvasBackdrop extends StatelessWidget {
+  final Widget child;
+
+  const AppCanvasBackdrop({
+    super.key,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: colors.surface,
+      child: child,
+    );
+  }
+}
+
+/// Crisp layered glass-style card container safe across all Skia & desktop/mobile GPUs.
+class AppGlassCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+  final BorderRadius? borderRadius;
+  final Color? tintColor;
+  final Color? borderColor;
+  final VoidCallback? onTap;
+  final bool tonal;
+
+  const AppGlassCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(AppTokens.space16),
+    this.borderRadius,
+    this.tintColor,
+    this.borderColor,
+    this.onTap,
+    this.tonal = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = borderRadius ?? BorderRadius.circular(AppTokens.radius16);
+
+    Widget content = child;
+    if (padding != null) {
+      content = Padding(padding: padding!, child: content);
+    }
+    if (onTap != null) {
+      content = Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: content,
+        ),
+      );
+    }
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: AppGlassStyle.cardGradient(
+          tintColor: tintColor,
+          tonal: tonal,
+        ),
+        border: Border.all(
+          color: AppGlassStyle.borderFor(overrideColor: borderColor),
+          width: 1,
+        ),
+        boxShadow: AppGlassStyle.shadowsFor(subtle: tonal),
+      ),
+      child: content,
+    );
+  }
+}
+
+/// Elevated glass-sheen bar for navigation docks, sticky headers & action bars.
+class AppGlassBar extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+  final Border? border;
+  final BorderRadius? borderRadius;
+  final List<BoxShadow>? boxShadow;
+
+  const AppGlassBar({
+    super.key,
+    required this.child,
+    this.padding,
+    this.border,
+    this.borderRadius,
+    this.boxShadow,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = borderRadius ?? BorderRadius.zero;
+
+    Widget content = child;
+    if (padding != null) {
+      content = Padding(padding: padding!, child: content);
+    }
+
+    return Container(
+      clipBehavior: radius == BorderRadius.zero ? Clip.none : Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: AppGlassStyle.cardGradient(),
+        border: border,
+        boxShadow: boxShadow,
+      ),
+      child: content,
+    );
+  }
+}
+
+/// Titled glass section container used across forms and detail views.
+class AppGlassSection extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+  final Color? iconBackgroundColor;
+  final Color? iconForegroundColor;
+  final Widget? trailing;
+  final Widget child;
+  final Color? tintColor;
+  final Color? borderColor;
+  final EdgeInsetsGeometry padding;
+
+  const AppGlassSection({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.icon,
+    this.iconBackgroundColor,
+    this.iconForegroundColor,
+    this.trailing,
+    required this.child,
+    this.tintColor,
+    this.borderColor,
+    this.padding = const EdgeInsets.all(AppTokens.space16),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return AppGlassCard(
+      padding: padding,
+      tintColor: tintColor,
+      borderColor: borderColor,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              if (icon != null) ...[
+                AppIconBadge(
+                  icon: icon!,
+                  size: 34,
+                  backgroundColor: iconBackgroundColor,
+                  foregroundColor: iconForegroundColor,
+                ),
+                const Gap(AppTokens.space12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (trailing != null) ...[
+                const Gap(AppTokens.space8),
+                trailing!,
+              ],
+            ],
+          ),
+          const Gap(AppTokens.space12),
+          child,
+        ],
+      ),
+    );
+  }
 }
 
 // ============================================================================
@@ -856,14 +1028,9 @@ class AppCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
     final radius = borderRadius ?? BorderRadius.circular(AppTokens.radius12);
     final bg = backgroundColor ??
-        (tonal
-            ? colors.surfaceContainer
-            : (isDark
-                ? colors.surfaceContainerLow
-                : colors.surfaceContainerLowest));
+        (tonal ? colors.surfaceContainer : colors.surfaceContainerLowest);
 
     Widget content = child;
     if (padding != null) {
@@ -887,14 +1054,12 @@ class AppCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: radius,
-        border: borderColor != null
-            ? Border.all(color: borderColor!, width: 1)
-            : (isDark
-                ? Border.all(color: colors.outlineVariant.withValues(alpha: 0.7))
-                : Border.all(color: colors.outlineVariant)),
-        boxShadow: (backgroundColor != null || tonal)
-            ? null
-            : (isDark ? AppTokens.cardShadowsDark : AppTokens.cardShadows),
+        border: Border.all(
+          color: borderColor ?? colors.outlineVariant,
+          width: 1,
+        ),
+        boxShadow:
+            (backgroundColor != null || tonal) ? null : AppTokens.cardShadows,
       ),
       child: content,
     );
@@ -1426,8 +1591,8 @@ class AppStatusBadge extends StatelessWidget {
   const AppStatusBadge({
     super.key,
     required this.isActive,
-    this.activeLabel = 'Active',
-    this.settledLabel = 'Settled',
+    this.activeLabel = AppText.statusActive,
+    this.settledLabel = AppText.statusSettled,
   });
 
   @override
@@ -2003,7 +2168,7 @@ AppDialogHandle<T> openAppDialogOverlay<T>({
   final route = DialogRoute<T?>(
     context: context,
     barrierDismissible: barrierDismissible,
-    barrierColor: const Color(0x730F172A),
+    barrierColor: Theme.of(context).colorScheme.scrim,
     builder: (dialogCtx) => builder(dialogCtx),
   );
   navigator.push<T?>(route);
@@ -2021,7 +2186,7 @@ Future<T?> showAppDialog<T>({
     context: context,
     barrierDismissible: barrierDismissible,
     useRootNavigator: useRootNavigator,
-    barrierColor: const Color(0x730F172A),
+    barrierColor: Theme.of(context).colorScheme.scrim,
     builder: builder,
   );
 }
@@ -2055,7 +2220,7 @@ Future<T?> showAdaptiveModal<T>({
         reverseDuration: Duration(milliseconds: 180),
       ),
       backgroundColor: backgroundColor,
-      barrierColor: const Color(0x730F172A),
+      barrierColor: Theme.of(context).colorScheme.scrim,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppTokens.radius24),
@@ -2117,6 +2282,9 @@ void showAppToast(
   bool isError = false,
   Key? key,
   Duration duration = const Duration(seconds: 4),
+  String? actionLabel,
+  VoidCallback? onAction,
+  Key? actionKey,
 }) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
@@ -2132,6 +2300,13 @@ void showAppToast(
       backgroundColor: isError
           ? theme.colorScheme.errorContainer
           : theme.colorScheme.inverseSurface,
+      action: (actionLabel != null && onAction != null)
+          ? SnackBarAction(
+              key: actionKey,
+              label: actionLabel,
+              onPressed: onAction,
+            )
+          : null,
       content: Row(
         children: [
           Icon(
@@ -2182,8 +2357,67 @@ Future<DateTime?> showAppDatePicker({
     firstDate: firstDay,
     lastDate: lastDay,
     cancelText: AppText.actionCancel,
-    confirmText: 'Confirm',
+    confirmText: AppText.actionConfirm,
   );
+}
+
+/// Shared "Discard changes?" confirmation dialog (Step 1, D57).
+Future<bool> showDiscardChangesDialog(BuildContext context) async {
+  final result = await showAppDialog<bool>(
+    context: context,
+    builder: (ctx) => AppDialog.alert(
+      title: const Text(AppText.dialogDiscardChangesTitle),
+      description: const Text(AppText.dialogDiscardChangesMessage),
+      actions: [
+        AppButton.ghost(
+          onPressed: () => closeAppModal<bool>(ctx, false),
+          child: const Text(AppText.actionKeepEditing),
+        ),
+        AppButton.destructive(
+          onPressed: () => closeAppModal<bool>(ctx, true),
+          child: const Text(AppText.actionDiscard),
+        ),
+      ],
+    ),
+  );
+  return result == true;
+}
+
+/// Predictive-back & Esc guard for forms with unsaved input (Step 1, FIX-TARGETSDK-1).
+class UnsavedChangesPopScope extends StatelessWidget {
+  const UnsavedChangesPopScope({
+    super.key,
+    required this.hasUnsavedChanges,
+    required this.child,
+    this.onDiscard,
+  });
+
+  final bool hasUnsavedChanges;
+  final Widget child;
+  final VoidCallback? onDiscard;
+
+  Future<void> _handlePop(BuildContext context) async {
+    final discard = await showDiscardChangesDialog(context);
+    if (!discard || !context.mounted) return;
+    if (onDiscard != null) {
+      onDiscard!();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && hasUnsavedChanges) {
+          _handlePop(context);
+        }
+      },
+      child: child,
+    );
+  }
 }
 
 // ============================================================================
@@ -2223,12 +2457,15 @@ class AppShortcuts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shortcuts = <ShortcutActivator, Intent>{
-      const SingleActivator(LogicalKeyboardKey.keyN, control: true):
-          const NewRecordIntent(),
-      const SingleActivator(LogicalKeyboardKey.keyN, meta: true):
-          const NewRecordIntent(),
-      const SingleActivator(LogicalKeyboardKey.escape):
-          const CloseModalIntent(),
+      if (onNewRecord != null) ...{
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true):
+            const NewRecordIntent(),
+        const SingleActivator(LogicalKeyboardKey.keyN, meta: true):
+            const NewRecordIntent(),
+      },
+      if (onClose != null)
+        const SingleActivator(LogicalKeyboardKey.escape):
+            const CloseModalIntent(),
     };
 
     final actions = <Type, Action<Intent>>{
@@ -2371,7 +2608,7 @@ class AppSelect<T> extends StatelessWidget {
     required this.value,
     required this.options,
     required this.onChanged,
-    this.placeholder = 'Select an option',
+    this.placeholder = AppText.selectAnOption,
     this.enabled = true,
     this.searchable = false,
     this.searchHint,
@@ -2389,7 +2626,7 @@ class AppSelect<T> extends StatelessWidget {
         selectedValue: value,
         options: enabledOptions,
         searchable: searchable,
-        searchHint: searchHint ?? 'Search options',
+        searchHint: searchHint ?? AppText.searchOptionsHint,
       ),
     );
 
@@ -2403,7 +2640,6 @@ class AppSelect<T> extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isEnabled = enabled && onChanged != null;
-    final isDark = theme.brightness == Brightness.dark;
     final selectedLabel = options
         .where((o) => o.value == value)
         .map((o) => o.label)
@@ -2416,9 +2652,7 @@ class AppSelect<T> extends StatelessWidget {
       child: InputDecorator(
         decoration: InputDecoration(
           enabled: isEnabled,
-          fillColor: isDark
-              ? colors.surfaceContainerHigh
-              : colors.surfaceContainer,
+          fillColor: colors.surfaceContainer,
           suffixIcon: Icon(
             AppIcons.chevronDown,
             size: AppTokens.iconSizeMedium,
@@ -2550,7 +2784,7 @@ class _AppSelectPickerModalState<T> extends State<_AppSelectPickerModal<T>> {
                 ? Padding(
                     padding: const EdgeInsets.all(AppTokens.space24),
                     child: Text(
-                      'No matching options found.',
+                      AppText.noMatchingOptions,
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
@@ -2690,7 +2924,7 @@ class _TypedConfirmDialogState extends State<_TypedConfirmDialog> {
             Text(widget.message),
             const Gap(AppTokens.space16),
             AppFormField(
-              label: 'Type ${widget.requiredWord} to confirm',
+              label: AppText.formatTypeWordToConfirm(widget.requiredWord),
               child: AppInput(
                 key: widget.inputFieldKey ?? const Key('typed_confirm_input'),
                 controller: _controller,

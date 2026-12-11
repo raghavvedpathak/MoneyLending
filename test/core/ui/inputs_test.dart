@@ -1,8 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/clock/clock.dart';
 import 'package:money_lending/core/domain/date_only.dart';
-import 'package:money_lending/core/engine/ledger_engine.dart';
+import 'package:money_lending/core/domain/money.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 
 void main() {
@@ -13,7 +13,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: MoneyInputField(
               label: 'Amount',
@@ -62,7 +61,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -81,8 +79,21 @@ void main() {
       final dateField = find.byType(AppInput).first;
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(dateField, '20092026');
-      await tester.pump();
+      // Verify real keystroke-by-keystroke typing (20092026 -> 20/09/2026)
+      const typed = '20092026';
+      for (var i = 0; i < typed.length; i++) {
+        final current = tester
+            .widget<EditableText>(
+              find.descendant(
+                of: dateField,
+                matching: find.byType(EditableText),
+              ),
+            )
+            .controller
+            .text;
+        await tester.enterText(dateField, '$current${typed[i]}');
+        await tester.pump();
+      }
       expect(find.text('20/09/2026'), findsOneWidget);
 
       otherFocusNode.requestFocus();
@@ -102,7 +113,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -140,7 +150,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -177,7 +186,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -209,7 +217,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -248,7 +255,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -285,7 +291,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -323,7 +328,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -360,7 +364,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           home: Scaffold(
             body: Column(
               children: [
@@ -394,6 +397,55 @@ void main() {
       await tester.tap(find.text('Confirm'));
       await tester.pumpAndSettle();
       expect(received, equals(const DateOnly(2026, 9, 15)));
+    });
+
+    testWidgets(
+        '10. Non-today maxDate shows errorDateAfter (not future) and rejects 3-digit years',
+        (tester) async {
+      Clock.setTestDateTime(DateTime(2026, 9, 20));
+      addTearDown(Clock.reset);
+
+      final focusNode = FocusNode();
+      final otherFocusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+      addTearDown(otherFocusNode.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: Column(
+              children: [
+                DateInputField(
+                  focusNode: focusNode,
+                  label: 'Date',
+                  maxDate: const DateOnly(2026, 9, 15),
+                ),
+                AppInput(focusNode: otherFocusNode),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      // Entering 18/09/2026 (> maxDate 15 Sep, <= today 20 Sep) must say "Date cannot be after ..."
+      focusNode.requestFocus();
+      await tester.pump();
+      await tester.enterText(find.byType(AppInput).first, '18/09/2026');
+      await tester.pump();
+      otherFocusNode.requestFocus();
+      await tester.pumpAndSettle();
+      expect(find.text(AppText.errorDateAfter('15 September 2026')), findsOneWidget);
+      expect(find.text(AppText.errorFutureDate), findsNothing);
+
+      // Entering malformed 3-digit year 8/5/123 must be rejected as invalid date
+      focusNode.requestFocus();
+      await tester.pump();
+      await tester.enterText(find.byType(AppInput).first, '8/5/123');
+      await tester.pump();
+      otherFocusNode.requestFocus();
+      await tester.pumpAndSettle();
+      expect(find.text(AppText.errorInvalidDate), findsOneWidget);
     });
   });
 }

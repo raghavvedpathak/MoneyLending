@@ -1,4 +1,4 @@
-import '../engine/ledger_engine.dart';
+import 'money.dart';
 
 /// §3.5 Dashboard summary stats (FIX-DASH-NET-1).
 /// Total principal, total interest accrued and total due for Borrower side and Lender side,

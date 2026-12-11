@@ -1,45 +1,42 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/domain/dashboard_stats.dart';
 import '../../../core/domain/enums.dart';
+import '../../../core/domain/money.dart';
 import '../../../core/domain/overdue.dart';
 import '../../../core/domain/reports.dart';
-import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/reports_provider.dart';
 
-/// Column descriptor for horizontally scrollable report tables (§Step 8).
 class _TableColumn {
-  final String title;
-  final int flex;
-  final TextAlign align;
-
   const _TableColumn({
     required this.title,
     this.flex = 1,
     this.align = TextAlign.start,
   });
+
+  final String title;
+  final int flex;
+  final TextAlign align;
 }
 
-/// Renders a wide report table centered up to 1,200 dp on desktop and
-/// horizontally scrollable inside its own card container on compact screens.
 class _HorizontalReportTableCard extends StatefulWidget {
-  final Key? tableKey;
-  final double minTableWidth;
-  final List<_TableColumn> columns;
-  final List<Widget> rows;
-
   const _HorizontalReportTableCard({
     this.tableKey,
     required this.minTableWidth,
     required this.columns,
     required this.rows,
   });
+
+  final Key? tableKey;
+  final double minTableWidth;
+  final List<_TableColumn> columns;
+  final List<Widget> rows;
 
   @override
   State<_HorizontalReportTableCard> createState() =>
@@ -116,19 +113,21 @@ class _HorizontalReportTableCardState extends State<_HorizontalReportTableCard> 
                       thickness: 1,
                       color: colors.outlineVariant,
                     ),
-                    for (int i = 0; i < widget.rows.length; i++) ...[
+                    for (var i = 0; i < widget.rows.length; i++) ...[
                       if (i > 0)
                         Divider(
                           height: 1,
                           thickness: 1,
                           color: colors.outlineVariant,
                         ),
-                      ColoredBox(
-                        color: i.isOdd
-                            ? colors.surfaceContainerLow.withValues(alpha: 0.45)
-                            : Colors.transparent,
-                        child: widget.rows[i],
-                      ),
+                      if (i.isOdd)
+                        ColoredBox(
+                          color:
+                              colors.surfaceContainerLow.withValues(alpha: 0.45),
+                          child: widget.rows[i],
+                        )
+                      else
+                        widget.rows[i],
                     ],
                   ],
                 ),
@@ -141,13 +140,7 @@ class _HorizontalReportTableCardState extends State<_HorizontalReportTableCard> 
   }
 }
 
-/// Clickable, keyboard-focusable, hover-highlighted table row for Borrowers & Lenders.
 class _ClickableTableRow extends StatelessWidget {
-  final Key? rowKey;
-  final VoidCallback onTap;
-  final List<_TableColumn> columns;
-  final List<Widget> cells;
-
   const _ClickableTableRow({
     this.rowKey,
     required this.onTap,
@@ -155,11 +148,16 @@ class _ClickableTableRow extends StatelessWidget {
     required this.cells,
   });
 
+  final Key? rowKey;
+  final VoidCallback onTap;
+  final List<_TableColumn> columns;
+  final List<Widget> cells;
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Material(
-      color: Colors.transparent,
+      type: MaterialType.transparency,
       child: InkWell(
         key: rowKey,
         hoverColor: colors.surfaceContainer.withValues(alpha: 0.65),
@@ -172,7 +170,7 @@ class _ClickableTableRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              for (int i = 0; i < columns.length; i++)
+              for (var i = 0; i < columns.length; i++)
                 Expanded(
                   flex: columns[i].flex,
                   child: Padding(
@@ -205,9 +203,7 @@ Widget _wrapSubTabScroll(
       AppTokens.space16,
       MediaQuery.paddingOf(context).bottom + AppTokens.space24,
     ),
-    child: ContentFrame(
-      child: child,
-    ),
+    child: ContentFrame(child: child),
   );
 }
 
@@ -216,14 +212,14 @@ Widget _wrapSubTabScroll(
 // ============================================================================
 
 class ReportsOverviewTab extends StatelessWidget {
-  final DashboardStats stats;
-  final ScrollController scrollController;
-
   const ReportsOverviewTab({
     super.key,
     required this.stats,
     required this.scrollController,
   });
+
+  final DashboardStats stats;
+  final ScrollController scrollController;
 
   @override
   Widget build(BuildContext context) {
@@ -232,9 +228,8 @@ class ReportsOverviewTab extends StatelessWidget {
     final semantic = context.appColors;
     final isNeg = stats.netInterest.isNegative;
     final isPos = stats.netInterest > Money.zero;
-    final netColor = isNeg
-        ? semantic.red
-        : (isPos ? semantic.green : colors.onSurface);
+    final netColor =
+        isNeg ? semantic.red : (isPos ? semantic.green : colors.onSurface);
 
     return _wrapSubTabScroll(
       context,
@@ -278,8 +273,9 @@ class ReportsOverviewTab extends StatelessWidget {
                       ),
                     ),
                     AppBadge.secondary(
-                      child:
-                          Text('Active records: ${stats.activeBorrowerCount}'),
+                      child: Text(
+                        '${AppText.pdfFooterActiveRecordsLabel}: ${stats.activeBorrowerCount}',
+                      ),
                     ),
                   ],
                 ),
@@ -342,7 +338,9 @@ class ReportsOverviewTab extends StatelessWidget {
                       ),
                     ),
                     AppBadge.secondary(
-                      child: Text('Active records: ${stats.activeLenderCount}'),
+                      child: Text(
+                        '${AppText.pdfFooterActiveRecordsLabel}: ${stats.activeLenderCount}',
+                      ),
                     ),
                   ],
                 ),
@@ -355,9 +353,7 @@ class ReportsOverviewTab extends StatelessWidget {
                     ),
                     AppKpiTileData(
                       label: 'Interest payable',
-                      value: formatCurrency(
-                        stats.totalInterestPayableLenders,
-                      ),
+                      value: formatCurrency(stats.totalInterestPayableLenders),
                     ),
                   ],
                 ),
@@ -433,14 +429,14 @@ class ReportsOverviewTab extends StatelessWidget {
 // ============================================================================
 
 class ReportsMonthlyTab extends StatelessWidget {
-  final List<MonthlyEarning> earnings;
-  final ScrollController scrollController;
-
   const ReportsMonthlyTab({
     super.key,
     required this.earnings,
     required this.scrollController,
   });
+
+  final List<MonthlyEarning> earnings;
+  final ScrollController scrollController;
 
   static const _columns = <_TableColumn>[
     _TableColumn(title: 'Month', flex: 2),
@@ -480,21 +476,19 @@ class ReportsMonthlyTab extends StatelessWidget {
               minTableWidth: 640,
               columns: _columns,
               rows: [
-                for (final item in earnings)
-                  _buildMonthlyRow(context, item),
+                for (final item in earnings) _buildMonthlyRow(context, item),
               ],
             ),
     );
   }
 
   Widget _buildMonthlyRow(BuildContext context, MonthlyEarning item) {
+    final theme = Theme.of(context);
     final semantic = context.appColors;
-    final monthLabel = formatMonthYear(DateTime(item.year, item.month, 1));
+    final monthLabel = formatMonthYear(DateTime(item.year, item.month));
     final isNeg = item.net.isNegative;
     final isPos = item.net > Money.zero;
-    final netColor = isNeg
-        ? semantic.red
-        : (isPos ? semantic.green : null);
+    final netColor = isNeg ? semantic.red : (isPos ? semantic.green : null);
 
     return Padding(
       key: ValueKey('monthly_row_${item.year}_${item.month}'),
@@ -510,7 +504,9 @@ class ReportsMonthlyTab extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: AppTokens.space4),
               child: Text(
                 monthLabel,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -542,7 +538,7 @@ class ReportsMonthlyTab extends StatelessWidget {
                 formatCurrency(item.net),
                 key: ValueKey('monthly_net_${item.year}_${item.month}'),
                 textAlign: TextAlign.end,
-                style: TextStyle(
+                style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: netColor,
                 ),
@@ -560,10 +556,6 @@ class ReportsMonthlyTab extends StatelessWidget {
 // ============================================================================
 
 class ReportsOverdueTab extends StatelessWidget {
-  final List<OverdueReportRow> rows;
-  final List<String> missingRateCategories;
-  final ScrollController scrollController;
-
   const ReportsOverdueTab({
     super.key,
     required this.rows,
@@ -571,16 +563,17 @@ class ReportsOverdueTab extends StatelessWidget {
     required this.scrollController,
   });
 
-  String _reasonLabel(OverdueReason reason) {
-    switch (reason) {
-      case OverdueReason.noActivity:
-        return AppText.overdueBadgeNoActivity;
-      case OverdueReason.collateralBreachedNow:
-        return AppText.overdueBadgeCollateralBreached;
-      case OverdueReason.collateralProjected2Months:
-        return AppText.overdueBadgeCollateralProjected;
-    }
-  }
+  final List<OverdueReportRow> rows;
+  final List<String> missingRateCategories;
+  final ScrollController scrollController;
+
+  String _reasonLabel(OverdueReason reason) => switch (reason) {
+        OverdueReason.noActivity => AppText.overdueBadgeNoActivity,
+        OverdueReason.collateralBreachedNow =>
+          AppText.overdueBadgeCollateralBreached,
+        OverdueReason.collateralProjected2Months =>
+          AppText.overdueBadgeCollateralProjected,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -673,7 +666,7 @@ class ReportsOverdueTab extends StatelessWidget {
                           Text(row.record.transactionId),
                           Text(
                             '${RecordLabels.forType(row.record.type).totalDueLabel}: ${formatCurrency(row.totalDue)}',
-                            style: const TextStyle(
+                            style: theme.textTheme.bodyMedium?.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -687,8 +680,8 @@ class ReportsOverdueTab extends StatelessWidget {
                           for (final reason in row.reasons)
                             _OverdueReasonBadge(
                               label: _reasonLabel(reason),
-                              isSevere: reason ==
-                                  OverdueReason.collateralBreachedNow,
+                              isSevere:
+                                  reason == OverdueReason.collateralBreachedNow,
                             ),
                         ],
                       ),
@@ -705,13 +698,13 @@ class ReportsOverdueTab extends StatelessWidget {
 }
 
 class _OverdueReasonBadge extends StatelessWidget {
-  final String label;
-  final bool isSevere;
-
   const _OverdueReasonBadge({
     required this.label,
     required this.isSevere,
   });
+
+  final String label;
+  final bool isSevere;
 
   @override
   Widget build(BuildContext context) {
@@ -728,25 +721,27 @@ class _OverdueReasonBadge extends StatelessWidget {
 }
 
 // ============================================================================
-// SUB-TAB 4: BORROWERS (summary card + clear left-priority table)
+// SUB-TAB 4: BORROWERS
 // ============================================================================
 
 class ReportsBorrowersTab extends StatelessWidget {
-  final List<BorrowerReport> reports;
-  final ScrollController scrollController;
-  final VoidCallback? onExportAllPdf;
-
   const ReportsBorrowersTab({
     super.key,
     required this.reports,
+    required this.totals,
     required this.scrollController,
     required this.onExportAllPdf,
   });
 
+  final List<BorrowerReport> reports;
+  final PartyReportTotals totals;
+  final ScrollController scrollController;
+  final VoidCallback? onExportAllPdf;
+
   static const _columns = <_TableColumn>[
     _TableColumn(title: 'Borrower', flex: 3),
     _TableColumn(title: 'To collect', flex: 2, align: TextAlign.end),
-    _TableColumn(title: 'Active', flex: 1, align: TextAlign.end),
+    _TableColumn(title: AppText.statusActive, flex: 1, align: TextAlign.end),
     _TableColumn(title: 'Principal lent', flex: 2, align: TextAlign.end),
     _TableColumn(title: 'Interest accrued', flex: 2, align: TextAlign.end),
     _TableColumn(title: 'Paid', flex: 2, align: TextAlign.end),
@@ -757,19 +752,9 @@ class ReportsBorrowersTab extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final semantic = context.appColors;
-
-    int totalRecords = 0;
-    int totalPrincipalPaise = 0;
-    int totalInterestPaise = 0;
-    int totalPaidPaise = 0;
-    int totalDuePaise = 0;
-    for (final r in reports) {
-      totalRecords += r.activeRecordCount;
-      totalPrincipalPaise = safeAdd(totalPrincipalPaise, r.totalPrincipalLent.paise);
-      totalInterestPaise = safeAdd(totalInterestPaise, r.totalInterestAccrued.paise);
-      totalPaidPaise = safeAdd(totalPaidPaise, r.totalPaid.paise);
-      totalDuePaise = safeAdd(totalDuePaise, r.totalDue.paise);
-    }
+    final tabularBody = theme.textTheme.bodyMedium?.copyWith(
+      fontFeatures: AppTokens.tabularFigures,
+    );
 
     return _wrapSubTabScroll(
       context,
@@ -828,7 +813,7 @@ class ReportsBorrowersTab extends StatelessWidget {
                   ),
                   const Gap(2),
                   Text(
-                    formatCurrency(Money(totalDuePaise)),
+                    formatCurrency(totals.due),
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: semantic.borrowerAccent,
@@ -840,20 +825,20 @@ class ReportsBorrowersTab extends StatelessWidget {
                     items: [
                       AppKpiTileData(
                         label: 'Borrowers · Active',
-                        value: '${reports.length} · $totalRecords rec',
+                        value: '${reports.length} · ${totals.activeRecords} rec',
                       ),
                       AppKpiTileData(
                         label: 'Principal lent',
-                        value: formatCurrency(Money(totalPrincipalPaise)),
+                        value: formatCurrency(totals.principal),
                       ),
                       AppKpiTileData(
                         label: 'Interest accrued',
-                        value: formatCurrency(Money(totalInterestPaise)),
+                        value: formatCurrency(totals.interest),
                         valueColor: semantic.green,
                       ),
                       AppKpiTileData(
                         label: 'Paid so far',
-                        value: formatCurrency(Money(totalPaidPaise)),
+                        value: formatCurrency(totals.paid),
                       ),
                     ],
                   ),
@@ -892,14 +877,16 @@ class ReportsBorrowersTab extends StatelessWidget {
                             r.name.isNotEmpty
                                 ? '${r.name} (${r.displayId})'
                                 : r.displayId,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                           if (r.isOverdue) ...[
                             const Gap(2),
                             AppBadge(
                               backgroundColor: semantic.redContainer,
                               foregroundColor: semantic.red,
-                              child: const Text('Overdue'),
+                              child: const Text(AppText.reportTabOverdue),
                             ),
                           ],
                         ],
@@ -907,41 +894,33 @@ class ReportsBorrowersTab extends StatelessWidget {
                       Text(
                         formatCurrency(r.totalDue),
                         textAlign: TextAlign.end,
-                        style: TextStyle(
+                        style: tabularBody?.copyWith(
                           fontWeight: FontWeight.w700,
                           color: colors.primary,
-                          fontFeatures: AppTokens.tabularFigures,
                         ),
                       ),
                       Text(
                         '${r.activeRecordCount}',
                         textAlign: TextAlign.end,
-                        style: const TextStyle(
-                          fontFeatures: AppTokens.tabularFigures,
-                        ),
+                        style: tabularBody,
                       ),
                       Text(
                         formatCurrency(r.totalPrincipalLent),
                         textAlign: TextAlign.end,
-                        style: const TextStyle(
-                          fontFeatures: AppTokens.tabularFigures,
-                        ),
+                        style: tabularBody,
                       ),
                       Text(
                         formatCurrency(r.totalInterestAccrued),
                         textAlign: TextAlign.end,
-                        style: TextStyle(
+                        style: tabularBody?.copyWith(
                           color: semantic.green,
                           fontWeight: FontWeight.w600,
-                          fontFeatures: AppTokens.tabularFigures,
                         ),
                       ),
                       Text(
                         formatCurrency(r.totalPaid),
                         textAlign: TextAlign.end,
-                        style: const TextStyle(
-                          fontFeatures: AppTokens.tabularFigures,
-                        ),
+                        style: tabularBody,
                       ),
                     ],
                   ),
@@ -954,25 +933,27 @@ class ReportsBorrowersTab extends StatelessWidget {
 }
 
 // ============================================================================
-// SUB-TAB 5: LENDERS (summary card + clear left-priority table, R66-13)
+// SUB-TAB 5: LENDERS
 // ============================================================================
 
 class ReportsLendersTab extends StatelessWidget {
-  final List<LenderReportRow> rows;
-  final ScrollController scrollController;
-  final VoidCallback? onExportAllPdf;
-
   const ReportsLendersTab({
     super.key,
     required this.rows,
+    required this.totals,
     required this.scrollController,
     required this.onExportAllPdf,
   });
 
+  final List<LenderReportRow> rows;
+  final PartyReportTotals totals;
+  final ScrollController scrollController;
+  final VoidCallback? onExportAllPdf;
+
   static const _columns = <_TableColumn>[
     _TableColumn(title: 'Lender', flex: 3),
     _TableColumn(title: 'To pay', flex: 2, align: TextAlign.end),
-    _TableColumn(title: 'Active', flex: 1, align: TextAlign.end),
+    _TableColumn(title: AppText.statusActive, flex: 1, align: TextAlign.end),
     _TableColumn(title: 'Principal borrowed', flex: 2, align: TextAlign.end),
     _TableColumn(title: 'Interest payable', flex: 2, align: TextAlign.end),
     _TableColumn(title: 'Paid', flex: 2, align: TextAlign.end),
@@ -983,22 +964,9 @@ class ReportsLendersTab extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final semantic = context.appColors;
-
-    int totalRecords = 0;
-    int totalPrincipalPaise = 0;
-    int totalInterestPaise = 0;
-    int totalPaidPaise = 0;
-    int totalDuePaise = 0;
-    for (final row in rows) {
-      final r = row.report;
-      totalRecords += r.activeRecordCount;
-      totalPrincipalPaise =
-          safeAdd(totalPrincipalPaise, r.totalPrincipalBorrowed.paise);
-      totalInterestPaise =
-          safeAdd(totalInterestPaise, r.totalInterestPayable.paise);
-      totalPaidPaise = safeAdd(totalPaidPaise, r.totalPaid.paise);
-      totalDuePaise = safeAdd(totalDuePaise, r.totalDueToLender.paise);
-    }
+    final tabularBody = theme.textTheme.bodyMedium?.copyWith(
+      fontFeatures: AppTokens.tabularFigures,
+    );
 
     return _wrapSubTabScroll(
       context,
@@ -1057,7 +1025,7 @@ class ReportsLendersTab extends StatelessWidget {
                   ),
                   const Gap(2),
                   Text(
-                    formatCurrency(Money(totalDuePaise)),
+                    formatCurrency(totals.due),
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: semantic.lenderAccent,
@@ -1069,20 +1037,20 @@ class ReportsLendersTab extends StatelessWidget {
                     items: [
                       AppKpiTileData(
                         label: 'Lenders · Active',
-                        value: '${rows.length} · $totalRecords rec',
+                        value: '${rows.length} · ${totals.activeRecords} rec',
                       ),
                       AppKpiTileData(
                         label: 'Principal borrowed',
-                        value: formatCurrency(Money(totalPrincipalPaise)),
+                        value: formatCurrency(totals.principal),
                       ),
                       AppKpiTileData(
                         label: 'Interest payable',
-                        value: formatCurrency(Money(totalInterestPaise)),
+                        value: formatCurrency(totals.interest),
                         valueColor: semantic.amber,
                       ),
                       AppKpiTileData(
                         label: 'Paid so far',
-                        value: formatCurrency(Money(totalPaidPaise)),
+                        value: formatCurrency(totals.paid),
                       ),
                     ],
                   ),
@@ -1121,7 +1089,9 @@ class ReportsLendersTab extends StatelessWidget {
                             row.report.name.isNotEmpty
                                 ? '${row.report.name} (${row.report.displayId})'
                                 : row.report.displayId,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                           const Gap(2),
                           Wrap(
@@ -1140,7 +1110,7 @@ class ReportsLendersTab extends StatelessWidget {
                                 AppBadge(
                                   backgroundColor: semantic.redContainer,
                                   foregroundColor: semantic.red,
-                                  child: const Text('Overdue'),
+                                  child: const Text(AppText.reportTabOverdue),
                                 ),
                             ],
                           ),
@@ -1149,41 +1119,33 @@ class ReportsLendersTab extends StatelessWidget {
                       Text(
                         formatCurrency(row.report.totalDueToLender),
                         textAlign: TextAlign.end,
-                        style: TextStyle(
+                        style: tabularBody?.copyWith(
                           fontWeight: FontWeight.w700,
                           color: semantic.amber,
-                          fontFeatures: AppTokens.tabularFigures,
                         ),
                       ),
                       Text(
                         '${row.report.activeRecordCount}',
                         textAlign: TextAlign.end,
-                        style: const TextStyle(
-                          fontFeatures: AppTokens.tabularFigures,
-                        ),
+                        style: tabularBody,
                       ),
                       Text(
                         formatCurrency(row.report.totalPrincipalBorrowed),
                         textAlign: TextAlign.end,
-                        style: const TextStyle(
-                          fontFeatures: AppTokens.tabularFigures,
-                        ),
+                        style: tabularBody,
                       ),
                       Text(
                         formatCurrency(row.report.totalInterestPayable),
                         textAlign: TextAlign.end,
-                        style: TextStyle(
+                        style: tabularBody?.copyWith(
                           color: semantic.amber,
                           fontWeight: FontWeight.w600,
-                          fontFeatures: AppTokens.tabularFigures,
                         ),
                       ),
                       Text(
                         formatCurrency(row.report.totalPaid),
                         textAlign: TextAlign.end,
-                        style: const TextStyle(
-                          fontFeatures: AppTokens.tabularFigures,
-                        ),
+                        style: tabularBody,
                       ),
                     ],
                   ),

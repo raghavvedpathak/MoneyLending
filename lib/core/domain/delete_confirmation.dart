@@ -1,4 +1,4 @@
-import '../engine/ledger_engine.dart';
+import 'money.dart';
 
 /// State set by the notifier (never the repository) when deleting a record
 /// requires user confirmation for existing payments or linked Lender records

@@ -58,32 +58,16 @@ void main() {
 
     test('Interest formula: mulDivRound(principalPaise * rateBp * halfMonths, 20000)', () {
       const principal = Money(10000000);
-      final interest = calculateInterest(
-        originalPrincipal: principal,
-        rateBp: 200,
-        halfMonths: 2,
-      );
+      final interest = calculateInterestForPeriod(principal, 200, 2);
       expect(interest.paise, 200000);
 
-      final halfMonthInterest = calculateInterest(
-        originalPrincipal: principal,
-        rateBp: 200,
-        halfMonths: 1,
-      );
+      final halfMonthInterest = calculateInterestForPeriod(principal, 200, 1);
       expect(halfMonthInterest.paise, 100000);
 
-      final roundedInterest1 = calculateInterest(
-        originalPrincipal: const Money(10005),
-        rateBp: 200,
-        halfMonths: 1,
-      );
+      final roundedInterest1 = calculateInterestForPeriod(const Money(10005), 200, 1);
       expect(roundedInterest1.paise, 100);
 
-      final roundedInterest2 = calculateInterest(
-        originalPrincipal: const Money(10050),
-        rateBp: 200,
-        halfMonths: 1,
-      );
+      final roundedInterest2 = calculateInterestForPeriod(const Money(10050), 200, 1);
       expect(roundedInterest2.paise, 101);
     });
 
@@ -100,10 +84,10 @@ void main() {
       expect(worstNumerator, LedgerCaps.worstCaseInterestNumerator);
       expect(worstNumerator < maxInt64, isTrue);
 
-      final maxInterest = calculateInterest(
-        originalPrincipal: LedgerCaps.maxPrincipal,
-        rateBp: maxR,
-        halfMonths: maxH,
+      final maxInterest = calculateInterestForPeriod(
+        LedgerCaps.maxPrincipal,
+        maxR,
+        maxH,
       );
       expect(maxInterest.paise, 60000000000000);
     });

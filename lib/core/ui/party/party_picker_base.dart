@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../../domain/enums.dart';
 import '../../domain/party_option.dart';
@@ -317,8 +317,8 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
     if (opt.lenderType != null) {
       parts.add(
         opt.lenderType == LenderType.institution
-            ? 'Institution'
-            : 'Individual',
+            ? AppText.lenderTypeInstitution
+            : AppText.lenderTypeIndividual,
       );
     }
     if (opt.subtitle.trim().isNotEmpty) {

@@ -179,19 +179,22 @@ class ItemSubFormState {
 class EditableItemRow {
   final String draftKey;
   final ItemDraft draft;
+  final int fineWeightMg;
   final bool isPledgedOut;
   final bool userEditedRate;
   final bool usedTodayRateFallback;
   final DateOnly? fallbackAsOfDate;
 
-  const EditableItemRow({
+  EditableItemRow({
     required this.draftKey,
     required this.draft,
+    int? fineWeightMg,
     this.isPledgedOut = false,
     this.userEditedRate = false,
     this.usedTodayRateFallback = false,
     this.fallbackAsOfDate,
-  });
+  }) : fineWeightMg = fineWeightMg ??
+            calculateFineWeightMg(draft.weightMg, draft.purityBp);
 
   factory EditableItemRow.fromDomain(
     LedgerItem item, {
@@ -249,15 +252,21 @@ class EditableItemRow {
 
   EditableItemRow copyWith({
     ItemDraft? draft,
+    int? fineWeightMg,
     bool? isPledgedOut,
     bool? userEditedRate,
     bool? usedTodayRateFallback,
     DateOnly? fallbackAsOfDate,
     bool clearFallbackDate = false,
   }) {
+    final nextDraft = draft ?? this.draft;
     return EditableItemRow(
       draftKey: draftKey,
-      draft: draft ?? this.draft,
+      draft: nextDraft,
+      fineWeightMg: fineWeightMg ??
+          (draft != null
+              ? calculateFineWeightMg(nextDraft.weightMg, nextDraft.purityBp)
+              : this.fineWeightMg),
       isPledgedOut: isPledgedOut ?? this.isPledgedOut,
       userEditedRate: userEditedRate ?? this.userEditedRate,
       usedTodayRateFallback:
@@ -436,7 +445,7 @@ abstract final class ItemEntryLogic {
         description: row.draft.description ?? '',
         weightText: formatWeight(row.draft.weightMg),
         purityText: formatRate(row.draft.purityBp),
-        rateText: paiseToExportNum(row.draft.rate.paise).toString(),
+        rateText: formatMoneyForInput(row.draft.rate),
         lendPercentText: formatRate(row.draft.lendPercentageBp),
         userEditedRate: row.userEditedRate,
         usedTodayRateFallback: row.usedTodayRateFallback,

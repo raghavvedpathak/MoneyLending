@@ -1,11 +1,589 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/app_settings.dart';
+import '../../../core/domain/audit_entry.dart';
+import '../../../core/domain/caps.dart';
+import '../../../core/domain/custody.dart';
+import '../../../core/domain/date_only.dart';
 import '../../../core/domain/delete_confirmation.dart';
+import '../../../core/domain/enums.dart';
 import '../../../core/domain/exceptions.dart';
+import '../../../core/domain/financials.dart';
 import '../../../core/domain/ledger_record.dart';
+import '../../../core/domain/party.dart';
+import '../../../core/domain/payment.dart';
+import '../../../core/domain/photo_store.dart';
+import '../../../core/domain/risk.dart';
+import '../../../core/engine/ledger_engine.dart';
+import '../../../core/format/format.dart';
+import '../../../core/navigation/app_route.dart';
+import '../../../core/ui/app_text.dart';
+import '../../../core/ui/ui_state.dart';
 
-/// Outcome of requesting record deletion (§Step 7, R66-1, R621-2).
+export '../../../core/security/app_lock_controller.dart'
+    show enforcePhotoViewerSecureProvider, photoViewerLockedProvider;
+
+/// Feature-scoped PhotoStore provider so `record_entry/ui/` never imports `core/data/`.
+final recordDetailPhotoStoreProvider = Provider<PhotoStore>((ref) {
+  return ref.watch(photoStoreProvider);
+});
+
+/// Feature-scoped live record provider so PaymentModal/SettleDialog never import `core/data/`.
+final recordEntryLiveRecordProvider =
+    Provider.family<LedgerRecord?, String>((ref, id) {
+  return ref.watch(recordByIdProvider(id)).asData?.value;
+});
+
+@immutable
+class AuditRowViewData {
+  const AuditRowViewData({
+    required this.title,
+    required this.subtitle,
+  });
+
+  final String title;
+  final String subtitle;
+}
+
+/// Complete engine-computed snapshot rendered by `RecordDetailScreen` (D56, Step 7).
+@immutable
+class RecordDetailViewData {
+  const RecordDetailViewData({
+    required this.record,
+    required this.today,
+    required this.businessInfo,
+    required this.summary,
+    required this.interestPeriodLabel,
+    required this.repaymentProgressPct,
+    required this.partyLabel,
+    required this.partyTargetRoute,
+    required this.borrower,
+    required this.lender,
+    required this.linkedBorrowerRecord,
+    required this.linkedBorrower,
+    required this.linkedLenderRecords,
+    required this.lendersById,
+    required this.custody,
+    required this.liveItemValues,
+    required this.totalCollateralToday,
+    required this.auditRows,
+  });
+
+  final LedgerRecord record;
+  final DateOnly today;
+  final AppSettings businessInfo;
+  final FinancialsSummaryFigures summary;
+  final String interestPeriodLabel;
+  final int repaymentProgressPct;
+  final String partyLabel;
+  final AppRoute? partyTargetRoute;
+  final Borrower? borrower;
+  final Lender? lender;
+  final LedgerRecord? linkedBorrowerRecord;
+  final Borrower? linkedBorrower;
+  final List<LedgerRecord> linkedLenderRecords;
+  final Map<String, Lender> lendersById;
+  final RecordCustodyInfo custody;
+  final Map<String, Money?> liveItemValues;
+  final Money? totalCollateralToday;
+  final List<AuditRowViewData> auditRows;
+
+  Financials get financials => summary.financials;
+}
+
+final recordDetailViewProvider =
+    Provider.family<UiState<RecordDetailViewData?>, String>((ref, recordId) {
+  final recordAsync = ref.watch(recordByIdProvider(recordId));
+  final allRecordsAsync = ref.watch(allRecordsProvider);
+  final auditAsync = ref.watch(auditForRecordProvider(recordId));
+  final borrowersAsync = ref.watch(borrowersProvider);
+  final lendersAsync = ref.watch(lendersProvider);
+  final ratesAsync = ref.watch(currentRatesProvider);
+  final custodyAsync = ref.watch(recordCustodyProvider(recordId));
+  final settingsAsync = ref.watch(appSettingsProvider);
+  final today = ref.watch(todayProvider);
+
+  if (recordAsync.isLoading && !recordAsync.hasValue) {
+    return const UiState.loading();
+  }
+  if (recordAsync.hasError) {
+    return UiState.error(recordAsync.error.toString());
+  }
+  final record = recordAsync.asData?.value;
+  if (record == null) {
+    return const UiState.success(null);
+  }
+
+  final summary = computeFinancialsSummary(record, today);
+  final fin = summary.financials;
+
+  final String interestPeriodLabel;
+  if (record.status == RecordStatus.settled) {
+    if (record.calculatedInterest != null) {
+      interestPeriodLabel = record.settledDate != null
+          ? 'Settled ${formatDate(record.settledDate!)}'
+          : 'Fixed at settlement';
+    } else if (record.settledDate != null) {
+      final effEnd = accrualEndDate(record, record.settledDate!);
+      final halfMonths = getHalfMonthsBetween(record.startDate, effEnd);
+      interestPeriodLabel =
+          '${AppText.formatHalfMonthsDuration(halfMonths)} (${formatDate(record.startDate)} → ${formatDate(effEnd)})';
+    } else {
+      interestPeriodLabel = 'No interest at settlement';
+    }
+  } else {
+    final effEnd = accrualEndDate(record, today);
+    final halfMonths = getHalfMonthsBetween(record.startDate, effEnd);
+    interestPeriodLabel =
+        '${AppText.formatHalfMonthsDuration(halfMonths)} (${formatDate(record.startDate)} → ${formatDate(effEnd)})';
+  }
+
+  final lifetimePaise = summary.totalObligation.paise;
+  final safeTotal = lifetimePaise > 0 ? lifetimePaise : 1;
+  final clampedPaid = fin.totalPaid.paise.clamp(0, safeTotal);
+  final repaymentProgressPct = record.status.isSettled
+      ? 100
+      : ((clampedPaid * 100) ~/ safeTotal).clamp(0, 100);
+
+  final borrowers = {
+    for (final b in (borrowersAsync.asData?.value ?? const <Borrower>[]))
+      b.id: b,
+  };
+  final lenders = {
+    for (final l in (lendersAsync.asData?.value ?? const <Lender>[])) l.id: l,
+  };
+  final allRecords = allRecordsAsync.asData?.value ?? const <LedgerRecord>[];
+  final allRecordsById = {for (final r in allRecords) r.id: r};
+
+  LedgerRecord? linkedBorrowerRec;
+  Borrower? linkedBorrower;
+  if (record.type.isLender && record.linkedRecordId != null) {
+    linkedBorrowerRec = allRecordsById[record.linkedRecordId!];
+    if (linkedBorrowerRec?.borrowerId != null) {
+      linkedBorrower = borrowers[linkedBorrowerRec!.borrowerId!];
+    }
+  }
+  final linkedLenderRecords = record.type.isBorrower
+      ? allRecords
+          .where((r) => r.type.isLender && r.linkedRecordId == record.id)
+          .toList()
+      : const <LedgerRecord>[];
+
+  Borrower? borrower;
+  Lender? lender;
+  var partyLabel = AppText.emptyValueDash;
+  AppRoute? partyTargetRoute;
+  if (record.type.isBorrower && record.borrowerId != null) {
+    borrower = borrowers[record.borrowerId!];
+    if (borrower != null) {
+      partyLabel = '${borrower.name} (${borrower.displayId})';
+      partyTargetRoute = AppRoute.borrowerDetail(borrower.id);
+    }
+  } else if (record.type.isLender && record.lenderId != null) {
+    lender = lenders[record.lenderId!];
+    if (lender != null) {
+      partyLabel = '${lender.name} (${lender.displayId})';
+      partyTargetRoute = AppRoute.lenderDetail(lender.id);
+    }
+  }
+
+  final currentRates = ratesAsync.asData?.value ?? const <ItemRate>[];
+  final liveItemValues = <String, Money?>{};
+  var liveTotalPaise = 0;
+  var allItemsHaveRate = record.items.isNotEmpty;
+  for (final item in record.items) {
+    final rate = usableRate(currentRates, item.itemCategory);
+    if (rate != null) {
+      final val = liveItemValue(item, rate);
+      liveItemValues[item.id] = val;
+      liveTotalPaise = safeAdd(liveTotalPaise, val.paise);
+    } else {
+      liveItemValues[item.id] = null;
+      allItemsHaveRate = false;
+    }
+  }
+  final totalCollateralToday = allItemsHaveRate ? Money(liveTotalPaise) : null;
+
+  final audits = auditAsync.asData?.value ?? const <AuditEntry>[];
+  final auditRows = [
+    for (final entry in audits) _buildAuditRow(entry),
+  ];
+
+  return UiState.success(
+    RecordDetailViewData(
+      record: record,
+      today: today,
+      businessInfo:
+          settingsAsync.asData?.value ?? const AppSettings.defaults(),
+      summary: summary,
+      interestPeriodLabel: interestPeriodLabel,
+      repaymentProgressPct: repaymentProgressPct,
+      partyLabel: partyLabel,
+      partyTargetRoute: partyTargetRoute,
+      borrower: borrower,
+      lender: lender,
+      linkedBorrowerRecord: linkedBorrowerRec,
+      linkedBorrower: linkedBorrower,
+      linkedLenderRecords: linkedLenderRecords,
+      lendersById: lenders,
+      custody: custodyAsync.asData?.value ?? RecordCustodyInfo.empty,
+      liveItemValues: liveItemValues,
+      totalCollateralToday: totalCollateralToday,
+      auditRows: auditRows,
+    ),
+  );
+});
+
+AuditRowViewData _buildAuditRow(AuditEntry entry) {
+  final actionLabel = switch (entry.action) {
+    AuditAction.record_create => 'Created',
+    AuditAction.record_edit => 'Updated',
+    AuditAction.record_delete => 'Deleted',
+    AuditAction.record_force_delete => 'Force Deleted',
+    AuditAction.payment_add => 'Payment Added',
+    AuditAction.payment_delete => 'Payment Removed',
+    AuditAction.record_settle => 'Settled',
+    AuditAction.record_reopen => 'Reopened',
+    AuditAction.party_create => 'Party Created',
+    AuditAction.party_edit => 'Party Updated',
+    AuditAction.party_delete => 'Party Deleted',
+    AuditAction.restore => 'Restored',
+  };
+  final dateStr = formatDate(
+    DateOnly.fromDateTime(
+      DateTime.fromMillisecondsSinceEpoch(entry.changedAt, isUtc: true)
+          .toLocal(),
+    ),
+  );
+
+  final parts = <String>[entry.recordDisplayId];
+  if (entry.oldValue != null && entry.oldValue!.isNotEmpty) {
+    parts.add('Previous: ${_humanizeAuditValue(entry.oldValue!)}');
+  }
+  if (entry.newValue != null && entry.newValue!.isNotEmpty) {
+    parts.add('Updated: ${_humanizeAuditValue(entry.newValue!)}');
+  }
+
+  return AuditRowViewData(
+    title: '$actionLabel · $dateStr',
+    subtitle: parts.join('\n'),
+  );
+}
+
+String _humanizeAuditValue(String raw) {
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is Map<String, dynamic>) {
+      return decoded.entries
+          .map((kv) => _formatAuditPair(kv.key, kv.value))
+          .join(', ');
+    }
+    return decoded.toString();
+  } on Object {
+    return raw;
+  }
+}
+
+String _formatAuditPair(String key, dynamic value) {
+  if ((key == 'principalAmount' || key == 'amount' || key == 'writeOffAmount') &&
+      value is int) {
+    final label = switch (key) {
+      'principalAmount' => 'Principal',
+      'writeOffAmount' => 'Write-off',
+      _ => AppText.pdfColAmount,
+    };
+    return '$label: ${formatCurrency(Money(value))}';
+  }
+  if (key == 'interestRate' && value is int) {
+    return 'Rate: ${formatRate(value)}%/mo';
+  }
+  final label = switch (key) {
+    'principalAmount' => 'Principal',
+    'interestRate' => 'Rate',
+    'startDate' => 'Start date',
+    'endDate' => 'End date',
+    'settledDate' => 'Settled date',
+    'amount' => AppText.pdfColAmount,
+    'notes' => 'Notes',
+    'status' => 'Status',
+    'items' => 'Items',
+    _ => key,
+  };
+  return '$label: $value';
+}
+
+// ============================================================================
+// PAYMENT MODAL & SETTLE DIALOG ENGINE CONTROLLERS (D56)
+// ============================================================================
+
+@immutable
+class PaymentDraftEvaluation {
+  const PaymentDraftEvaluation({
+    required this.currentFinancials,
+    required this.canSubmit,
+    this.amountError,
+    this.dateError,
+    this.noteError,
+    this.parsedAmount,
+    this.previewNewTotalDue,
+    this.previewInterestPaid,
+    this.previewPrincipalPaid,
+  });
+
+  final Financials currentFinancials;
+  final bool canSubmit;
+  final String? amountError;
+  final String? dateError;
+  final String? noteError;
+  final Money? parsedAmount;
+  final Money? previewNewTotalDue;
+  final Money? previewInterestPaid;
+  final Money? previewPrincipalPaid;
+}
+
+@immutable
+class SettlePreviewData {
+  const SettlePreviewData({
+    required this.minSettleDate,
+    required this.financials,
+    required this.hasRefundDue,
+  });
+
+  final DateOnly minSettleDate;
+  final Financials financials;
+  final bool hasRefundDue;
+}
+
+/// Pure engine evaluator & repository gateway for PaymentModal, PaymentDelete, and SettleDialog.
+class RecordActionController {
+  const RecordActionController(this._ref);
+
+  final Ref _ref;
+
+  PaymentDraftEvaluation evaluatePaymentDraft({
+    required LedgerRecord record,
+    required DateOnly today,
+    required String rawAmountText,
+    required bool isRefund,
+    required bool amountTouched,
+    required DateOnly? paymentDate,
+    required String notesText,
+  }) {
+    final currentFin = calculateRecordFinancials(record, today);
+    String? amountError;
+    String? dateError;
+    String? noteError;
+
+    if (notesText.trim().length > 200) {
+      noteError = AppText.errorPaymentNoteTooLong;
+    }
+
+    final parsedStatus = parseMoneyInputWithStatus(
+      rawAmountText,
+      maxPaise: LedgerCaps.maxPaymentPaise,
+    );
+    final hasExtraDecimals =
+        parsedStatus.status == DecimalParseStatus.tooManyDecimals;
+    final exceedsMax = parsedStatus.status == DecimalParseStatus.exceedsMax;
+    final candidateAmount = exceedsMax
+        ? const Money(LedgerCaps.maxPaymentPaise + 1)
+        : parsedStatus.money;
+
+    if (paymentDate != null) {
+      final dateOnlyCheck = checkPaymentInsert(
+        record: record,
+        enteredAmount: candidateAmount != null && candidateAmount > Money.zero
+            ? candidateAmount
+            : const Money(1),
+        isRefund: isRefund,
+        date: paymentDate,
+        today: today,
+      );
+      if (dateOnlyCheck.check == PaymentCheck.beforeStart ||
+          dateOnlyCheck.check == PaymentCheck.inFuture) {
+        dateError = AppText.paymentCheckMessage(
+          dateOnlyCheck,
+          startDate: record.startDate,
+        );
+      }
+
+      if (amountTouched || candidateAmount != null || hasExtraDecimals) {
+        final result = checkPaymentInsert(
+          record: record,
+          enteredAmount: candidateAmount,
+          hasExtraDecimals: hasExtraDecimals,
+          isRefund: isRefund,
+          date: paymentDate,
+          today: today,
+        );
+        if (!result.check.isOk) {
+          final msg = AppText.paymentCheckMessage(
+            result,
+            startDate: record.startDate,
+          );
+          final isDateErr = result.check == PaymentCheck.beforeStart ||
+              result.check == PaymentCheck.inFuture ||
+              result.check == PaymentCheck.refundBeforePayment;
+          if (isDateErr) {
+            dateError = msg;
+          } else {
+            amountError = msg;
+          }
+        }
+      }
+    }
+
+    Money? previewDue;
+    Money? previewInt;
+    Money? previewPrin;
+    final canSubmit = paymentDate != null &&
+        parsedStatus.money != null &&
+        parsedStatus.money! > Money.zero &&
+        amountError == null &&
+        dateError == null &&
+        noteError == null;
+
+    if (canSubmit) {
+      final signedAmount = isRefund ? -parsedStatus.money! : parsedStatus.money!;
+      final draft = Payment.draft(
+        recordId: record.id,
+        amount: signedAmount,
+        date: paymentDate,
+        paymentId: 'PREVIEW',
+      );
+      final simulated = record.copyWith(payments: [...record.payments, draft]);
+      final reallocated = reallocatePayments(simulated);
+      final inserted = reallocated.firstWhere((p) => p.id == draft.id);
+      final nextFin = calculateRecordFinancials(
+        simulated.copyWith(payments: reallocated),
+        today,
+      );
+      previewDue = nextFin.totalDue;
+      previewInt = inserted.interestPaid;
+      previewPrin = inserted.principalPaid;
+    }
+
+    return PaymentDraftEvaluation(
+      currentFinancials: currentFin,
+      canSubmit: canSubmit,
+      amountError: amountError,
+      dateError: dateError,
+      noteError: noteError,
+      parsedAmount: parsedStatus.money,
+      previewNewTotalDue: previewDue,
+      previewInterestPaid: previewInt,
+      previewPrincipalPaid: previewPrin,
+    );
+  }
+
+  Future<Payment> addPayment({
+    required String recordId,
+    required Money amount,
+    required bool isRefund,
+    required DateOnly date,
+    required String? notes,
+    required int loadedUpdatedAt,
+    required DateOnly today,
+  }) async {
+    final signedAmount = isRefund ? -amount : amount;
+    try {
+      return await _ref.read(recordRepositoryProvider).addPayment(
+            recordId: recordId,
+            amount: signedAmount,
+            date: date,
+            notes: notes,
+            loadedUpdatedAt: loadedUpdatedAt,
+            today: today,
+          );
+    } on StaleRecordException {
+      _ref.invalidate(recordByIdProvider(recordId));
+      rethrow;
+    } on RecordStatusException {
+      _ref.invalidate(recordByIdProvider(recordId));
+      rethrow;
+    }
+  }
+
+  PaymentDeleteResult checkPaymentDeleteDryRun({
+    required LedgerRecord record,
+    required String paymentId,
+  }) {
+    return checkPaymentDelete(record: record, paymentId: paymentId);
+  }
+
+  Future<void> deletePayment({
+    required String recordId,
+    required String paymentId,
+    required int loadedUpdatedAt,
+  }) async {
+    final container = _ref.container;
+    try {
+      await _ref.read(recordRepositoryProvider).deletePayment(
+            paymentId,
+            loadedUpdatedAt: loadedUpdatedAt,
+          );
+      container.invalidate(recordByIdProvider(recordId));
+    } on StaleRecordException {
+      container.invalidate(recordByIdProvider(recordId));
+      rethrow;
+    } on RecordStatusException {
+      container.invalidate(recordByIdProvider(recordId));
+      rethrow;
+    }
+  }
+
+  Future<int?> fetchLatestUpdatedAt(String recordId) async {
+    final rec =
+        await _ref.read(recordRepositoryProvider).getRecordById(recordId);
+    return rec?.updatedAt;
+  }
+
+  SettlePreviewData computeSettlePreview(
+    LedgerRecord record,
+    DateOnly settledOn,
+  ) {
+    final fin = calculateRecordFinancials(record, settledOn);
+    return SettlePreviewData(
+      minSettleDate: lastActivityDate(record),
+      financials: fin,
+      hasRefundDue: fin.overpaymentAmount > Money.zero,
+    );
+  }
+
+  Future<LedgerRecord> settleRecord({
+    required String recordId,
+    required DateOnly settledDate,
+    required int loadedUpdatedAt,
+  }) async {
+    try {
+      return await _ref.read(recordRepositoryProvider).settleRecord(
+            recordId,
+            settledDate: settledDate,
+            loadedUpdatedAt: loadedUpdatedAt,
+          );
+    } on StaleRecordException {
+      _ref.invalidate(recordByIdProvider(recordId));
+      rethrow;
+    } on RecordStatusException {
+      _ref.invalidate(recordByIdProvider(recordId));
+      rethrow;
+    }
+  }
+}
+
+final recordActionControllerProvider = Provider<RecordActionController>(
+  RecordActionController.new,
+);
+
+// ============================================================================
+// RECORD DETAIL DELETE / REOPEN ACTION NOTIFIER
+// ============================================================================
+
 sealed class RecordDeleteAttemptResult {
   const RecordDeleteAttemptResult();
 }
@@ -15,28 +593,26 @@ class RecordDeleteSuccess extends RecordDeleteAttemptResult {
 }
 
 class RecordDeleteNeedsConfirmation extends RecordDeleteAttemptResult {
-  final DeleteConfirmationState confirmation;
   const RecordDeleteNeedsConfirmation(this.confirmation);
+  final DeleteConfirmationState confirmation;
 }
 
 class RecordDeleteFailure extends RecordDeleteAttemptResult {
+  const RecordDeleteFailure(this.message, {this.staleOrStatusMismatch = false});
   final String message;
   final bool staleOrStatusMismatch;
-  const RecordDeleteFailure(this.message, {this.staleOrStatusMismatch = false});
 }
 
-/// Coordinates mutating actions for one [RecordDetailScreen] (delete confirmation,
-/// force delete, payment delete, reopen) with R63-11 concurrency & status reloads.
 class RecordDetailActionState {
-  final bool isBusy;
-  final DeleteConfirmationState? deleteConfirmation;
-  final String? errorMessage;
-
   const RecordDetailActionState({
     this.isBusy = false,
     this.deleteConfirmation,
     this.errorMessage,
   });
+
+  final bool isBusy;
+  final DeleteConfirmationState? deleteConfirmation;
+  final String? errorMessage;
 
   RecordDetailActionState copyWith({
     bool? isBusy,
@@ -56,8 +632,9 @@ class RecordDetailActionState {
 }
 
 class RecordDetailNotifier extends Notifier<RecordDetailActionState> {
-  final String recordId;
   RecordDetailNotifier(this.recordId);
+
+  final String recordId;
 
   @override
   RecordDetailActionState build() => const RecordDetailActionState();
@@ -79,9 +656,7 @@ class RecordDetailNotifier extends Notifier<RecordDetailActionState> {
       return const RecordDeleteSuccess();
     } on ItemPledgedException catch (e) {
       final msg = e.toString();
-      if (ref.mounted) {
-        state = state.copyWith(isBusy: false, errorMessage: msg);
-      }
+      if (ref.mounted) state = state.copyWith(isBusy: false, errorMessage: msg);
       return RecordDeleteFailure(msg);
     } on RecordLinkedLenderRecordException catch (e) {
       final confirmation = DeleteConfirmationState(
@@ -91,24 +666,17 @@ class RecordDetailNotifier extends Notifier<RecordDetailActionState> {
         displayId: record.transactionId,
       );
       if (ref.mounted) {
-        state = state.copyWith(
-          isBusy: false,
-          deleteConfirmation: confirmation,
-        );
+        state = state.copyWith(isBusy: false, deleteConfirmation: confirmation);
       }
       return RecordDeleteNeedsConfirmation(confirmation);
     } on StaleRecordException catch (e) {
       container.invalidate(recordByIdProvider(record.id));
       final msg = e.toString();
-      if (ref.mounted) {
-        state = state.copyWith(isBusy: false, errorMessage: msg);
-      }
+      if (ref.mounted) state = state.copyWith(isBusy: false, errorMessage: msg);
       return RecordDeleteFailure(msg, staleOrStatusMismatch: true);
-    } catch (e) {
+    } on Object catch (e) {
       final msg = e.toString();
-      if (ref.mounted) {
-        state = state.copyWith(isBusy: false, errorMessage: msg);
-      }
+      if (ref.mounted) state = state.copyWith(isBusy: false, errorMessage: msg);
       return RecordDeleteFailure(msg);
     }
   }
@@ -147,7 +715,7 @@ class RecordDetailNotifier extends Notifier<RecordDetailActionState> {
         );
       }
       return RecordDeleteFailure(msg, staleOrStatusMismatch: true);
-    } catch (e) {
+    } on Object catch (e) {
       final msg = e.toString();
       if (ref.mounted) {
         state = state.copyWith(
@@ -169,9 +737,7 @@ class RecordDetailNotifier extends Notifier<RecordDetailActionState> {
             loadedUpdatedAt: record.updatedAt,
           );
       container.invalidate(recordByIdProvider(record.id));
-      if (ref.mounted) {
-        state = state.copyWith(isBusy: false);
-      }
+      if (ref.mounted) state = state.copyWith(isBusy: false);
       return null;
     } on StaleRecordException catch (e) {
       container.invalidate(recordByIdProvider(record.id));
@@ -184,35 +750,7 @@ class RecordDetailNotifier extends Notifier<RecordDetailActionState> {
     } on ItemPledgedException catch (e) {
       if (ref.mounted) state = state.copyWith(isBusy: false);
       return e.toString();
-    } catch (e) {
-      if (ref.mounted) state = state.copyWith(isBusy: false);
-      return e.toString();
-    }
-  }
-
-  Future<String?> deletePayment(
-    LedgerRecord record,
-    String paymentId,
-  ) async {
-    final container = ref.container;
-    state = state.copyWith(isBusy: true, clearError: true);
-    try {
-      await ref.read(recordRepositoryProvider).deletePayment(
-            paymentId,
-            loadedUpdatedAt: record.updatedAt,
-          );
-      container.invalidate(recordByIdProvider(record.id));
-      if (ref.mounted) state = state.copyWith(isBusy: false);
-      return null;
-    } on StaleRecordException catch (e) {
-      container.invalidate(recordByIdProvider(record.id));
-      if (ref.mounted) state = state.copyWith(isBusy: false);
-      return e.toString();
-    } on RecordStatusException catch (e) {
-      container.invalidate(recordByIdProvider(record.id));
-      if (ref.mounted) state = state.copyWith(isBusy: false);
-      return e.toString();
-    } catch (e) {
+    } on Object catch (e) {
       if (ref.mounted) state = state.copyWith(isBusy: false);
       return e.toString();
     }

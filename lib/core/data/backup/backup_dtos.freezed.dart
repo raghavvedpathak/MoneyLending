@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$BackupSettings {
 
- String get name; String get phone; String get address; num get defaultInterestRate;
+ String get name; String? get phone; String get address; num get defaultInterestRate;
 /// Create a copy of BackupSettings
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -29,16 +29,21 @@ $BackupSettingsCopyWith<BackupSettings> get copyWith => _$BackupSettingsCopyWith
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupSettings&&(identical(other.name, name) || other.name == name)&&(identical(other.phone, phone) || other.phone == phone)&&(identical(other.address, address) || other.address == address)&&(identical(other.defaultInterestRate, defaultInterestRate) || other.defaultInterestRate == defaultInterestRate));
+  final _this = this as BackupSettings;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupSettings&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.phone, _this.phone) || other.phone == _this.phone)&&(identical(other.address, _this.address) || other.address == _this.address)&&(identical(other.defaultInterestRate, _this.defaultInterestRate) || other.defaultInterestRate == _this.defaultInterestRate));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,name,phone,address,defaultInterestRate);
+int get hashCode {
+  final _this = this as BackupSettings;
+  return Object.hash(runtimeType,_this.name,_this.phone,_this.address,_this.defaultInterestRate);
+}
 
 @override
 String toString() {
-  return 'BackupSettings(name: $name, phone: $phone, address: $address, defaultInterestRate: $defaultInterestRate)';
+  final _this = this as BackupSettings;
+  return 'BackupSettings(name: ${_this.name}, phone: ${_this.phone}, address: ${_this.address}, defaultInterestRate: ${_this.defaultInterestRate})';
 }
 
 
@@ -49,7 +54,7 @@ abstract mixin class $BackupSettingsCopyWith<$Res>  {
   factory $BackupSettingsCopyWith(BackupSettings value, $Res Function(BackupSettings) _then) = _$BackupSettingsCopyWithImpl;
 @useResult
 $Res call({
- String name, String phone, String address, num defaultInterestRate
+ String name, String? phone, String address, num defaultInterestRate
 });
 
 
@@ -66,11 +71,11 @@ class _$BackupSettingsCopyWithImpl<$Res>
 
 /// Create a copy of BackupSettings
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? phone = null,Object? address = null,Object? defaultInterestRate = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? phone = freezed,Object? address = null,Object? defaultInterestRate = null,}) {
   return _then(BackupSettings(
 name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
-as String,phone: null == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
-as String,address: null == address ? _self.address : address // ignore: cast_nullable_to_non_nullable
+as String,phone: freezed == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
+as String?,address: null == address ? _self.address : address // ignore: cast_nullable_to_non_nullable
 as String,defaultInterestRate: null == defaultInterestRate ? _self.defaultInterestRate : defaultInterestRate // ignore: cast_nullable_to_non_nullable
 as num,
   ));
@@ -157,7 +162,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String name,  String phone,  String address,  num defaultInterestRate)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String name,  String? phone,  String address,  num defaultInterestRate)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BackupSettings() when $default != null:
 return $default(_that.name,_that.phone,_that.address,_that.defaultInterestRate);case _:
@@ -178,7 +183,7 @@ return $default(_that.name,_that.phone,_that.address,_that.defaultInterestRate);
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String name,  String phone,  String address,  num defaultInterestRate)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String name,  String? phone,  String address,  num defaultInterestRate)  $default,) {final _that = this;
 switch (_that) {
 case _BackupSettings():
 return $default(_that.name,_that.phone,_that.address,_that.defaultInterestRate);case _:
@@ -198,7 +203,7 @@ return $default(_that.name,_that.phone,_that.address,_that.defaultInterestRate);
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String name,  String phone,  String address,  num defaultInterestRate)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String name,  String? phone,  String address,  num defaultInterestRate)?  $default,) {final _that = this;
 switch (_that) {
 case _BackupSettings() when $default != null:
 return $default(_that.name,_that.phone,_that.address,_that.defaultInterestRate);case _:
@@ -213,11 +218,11 @@ return $default(_that.name,_that.phone,_that.address,_that.defaultInterestRate);
 @JsonSerializable()
 
 class _BackupSettings implements BackupSettings {
-  const _BackupSettings({this.name = '', this.phone = '', this.address = '', this.defaultInterestRate = 2});
+  const _BackupSettings({this.name = '', this.phone, this.address = '', this.defaultInterestRate = 0});
   factory _BackupSettings.fromJson(Map<String, dynamic> json) => _$BackupSettingsFromJson(json);
 
 @override@JsonKey() final  String name;
-@override@JsonKey() final  String phone;
+@override final  String? phone;
 @override@JsonKey() final  String address;
 @override@JsonKey() final  num defaultInterestRate;
 
@@ -234,16 +239,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupSettings&&(identical(other.name, name) || other.name == name)&&(identical(other.phone, phone) || other.phone == phone)&&(identical(other.address, address) || other.address == address)&&(identical(other.defaultInterestRate, defaultInterestRate) || other.defaultInterestRate == defaultInterestRate));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupSettings&&(identical(other.name, name) || other.name == name)&&(identical(other.phone, phone) || other.phone == phone)&&(identical(other.address, address) || other.address == address)&&(identical(other.defaultInterestRate, defaultInterestRate) || other.defaultInterestRate == defaultInterestRate));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,name,phone,address,defaultInterestRate);
+int get hashCode {
+    return Object.hash(runtimeType,name,phone,address,defaultInterestRate);
+}
 
 @override
 String toString() {
-  return 'BackupSettings(name: $name, phone: $phone, address: $address, defaultInterestRate: $defaultInterestRate)';
+    return 'BackupSettings(name: $name, phone: $phone, address: $address, defaultInterestRate: $defaultInterestRate)';
 }
 
 
@@ -254,7 +261,7 @@ abstract mixin class _$BackupSettingsCopyWith<$Res> implements $BackupSettingsCo
   factory _$BackupSettingsCopyWith(_BackupSettings value, $Res Function(_BackupSettings) _then) = __$BackupSettingsCopyWithImpl;
 @override @useResult
 $Res call({
- String name, String phone, String address, num defaultInterestRate
+ String name, String? phone, String address, num defaultInterestRate
 });
 
 
@@ -271,11 +278,11 @@ class __$BackupSettingsCopyWithImpl<$Res>
 
 /// Create a copy of BackupSettings
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? name = null,Object? phone = null,Object? address = null,Object? defaultInterestRate = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? name = null,Object? phone = freezed,Object? address = null,Object? defaultInterestRate = null,}) {
   return _then(_BackupSettings(
 name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
-as String,phone: null == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
-as String,address: null == address ? _self.address : address // ignore: cast_nullable_to_non_nullable
+as String,phone: freezed == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
+as String?,address: null == address ? _self.address : address // ignore: cast_nullable_to_non_nullable
 as String,defaultInterestRate: null == defaultInterestRate ? _self.defaultInterestRate : defaultInterestRate // ignore: cast_nullable_to_non_nullable
 as num,
   ));
@@ -301,16 +308,21 @@ $BackupItemRateCopyWith<BackupItemRate> get copyWith => _$BackupItemRateCopyWith
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupItemRate&&(identical(other.id, id) || other.id == id)&&(identical(other.itemCategory, itemCategory) || other.itemCategory == itemCategory)&&(identical(other.ratePerUnit, ratePerUnit) || other.ratePerUnit == ratePerUnit)&&(identical(other.effectiveDate, effectiveDate) || other.effectiveDate == effectiveDate)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt));
+  final _this = this as BackupItemRate;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupItemRate&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.itemCategory, _this.itemCategory) || other.itemCategory == _this.itemCategory)&&(identical(other.ratePerUnit, _this.ratePerUnit) || other.ratePerUnit == _this.ratePerUnit)&&(identical(other.effectiveDate, _this.effectiveDate) || other.effectiveDate == _this.effectiveDate)&&const DeepCollectionEquality().equals(other.updatedAt, _this.updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,itemCategory,ratePerUnit,effectiveDate,const DeepCollectionEquality().hash(updatedAt));
+int get hashCode {
+  final _this = this as BackupItemRate;
+  return Object.hash(runtimeType,_this.id,_this.itemCategory,_this.ratePerUnit,_this.effectiveDate,const DeepCollectionEquality().hash(_this.updatedAt));
+}
 
 @override
 String toString() {
-  return 'BackupItemRate(id: $id, itemCategory: $itemCategory, ratePerUnit: $ratePerUnit, effectiveDate: $effectiveDate, updatedAt: $updatedAt)';
+  final _this = this as BackupItemRate;
+  return 'BackupItemRate(id: ${_this.id}, itemCategory: ${_this.itemCategory}, ratePerUnit: ${_this.ratePerUnit}, effectiveDate: ${_this.effectiveDate}, updatedAt: ${_this.updatedAt})';
 }
 
 
@@ -507,16 +519,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupItemRate&&(identical(other.id, id) || other.id == id)&&(identical(other.itemCategory, itemCategory) || other.itemCategory == itemCategory)&&(identical(other.ratePerUnit, ratePerUnit) || other.ratePerUnit == ratePerUnit)&&(identical(other.effectiveDate, effectiveDate) || other.effectiveDate == effectiveDate)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupItemRate&&(identical(other.id, id) || other.id == id)&&(identical(other.itemCategory, itemCategory) || other.itemCategory == itemCategory)&&(identical(other.ratePerUnit, ratePerUnit) || other.ratePerUnit == ratePerUnit)&&(identical(other.effectiveDate, effectiveDate) || other.effectiveDate == effectiveDate)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,itemCategory,ratePerUnit,effectiveDate,const DeepCollectionEquality().hash(updatedAt));
+int get hashCode {
+    return Object.hash(runtimeType,id,itemCategory,ratePerUnit,effectiveDate,const DeepCollectionEquality().hash(updatedAt));
+}
 
 @override
 String toString() {
-  return 'BackupItemRate(id: $id, itemCategory: $itemCategory, ratePerUnit: $ratePerUnit, effectiveDate: $effectiveDate, updatedAt: $updatedAt)';
+    return 'BackupItemRate(id: $id, itemCategory: $itemCategory, ratePerUnit: $ratePerUnit, effectiveDate: $effectiveDate, updatedAt: $updatedAt)';
 }
 
 
@@ -561,7 +575,7 @@ as String,updatedAt: freezed == updatedAt ? _self.updatedAt : updatedAt ,
 /// @nodoc
 mixin _$BackupBorrower {
 
- String? get id; String get displayId; String get name; String get phone; String get address; String? get photoFile; Object? get createdAt; Object? get updatedAt;
+ String? get id; String get displayId; String get name; String? get phone; String get address; String? get photoFile; Object? get createdAt; Object? get updatedAt;
 /// Create a copy of BackupBorrower
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -574,16 +588,21 @@ $BackupBorrowerCopyWith<BackupBorrower> get copyWith => _$BackupBorrowerCopyWith
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupBorrower&&(identical(other.id, id) || other.id == id)&&(identical(other.displayId, displayId) || other.displayId == displayId)&&(identical(other.name, name) || other.name == name)&&(identical(other.phone, phone) || other.phone == phone)&&(identical(other.address, address) || other.address == address)&&(identical(other.photoFile, photoFile) || other.photoFile == photoFile)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt));
+  final _this = this as BackupBorrower;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupBorrower&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.displayId, _this.displayId) || other.displayId == _this.displayId)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.phone, _this.phone) || other.phone == _this.phone)&&(identical(other.address, _this.address) || other.address == _this.address)&&(identical(other.photoFile, _this.photoFile) || other.photoFile == _this.photoFile)&&const DeepCollectionEquality().equals(other.createdAt, _this.createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, _this.updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,displayId,name,phone,address,photoFile,const DeepCollectionEquality().hash(createdAt),const DeepCollectionEquality().hash(updatedAt));
+int get hashCode {
+  final _this = this as BackupBorrower;
+  return Object.hash(runtimeType,_this.id,_this.displayId,_this.name,_this.phone,_this.address,_this.photoFile,const DeepCollectionEquality().hash(_this.createdAt),const DeepCollectionEquality().hash(_this.updatedAt));
+}
 
 @override
 String toString() {
-  return 'BackupBorrower(id: $id, displayId: $displayId, name: $name, phone: $phone, address: $address, photoFile: $photoFile, createdAt: $createdAt, updatedAt: $updatedAt)';
+  final _this = this as BackupBorrower;
+  return 'BackupBorrower(id: ${_this.id}, displayId: ${_this.displayId}, name: ${_this.name}, phone: ${_this.phone}, address: ${_this.address}, photoFile: ${_this.photoFile}, createdAt: ${_this.createdAt}, updatedAt: ${_this.updatedAt})';
 }
 
 
@@ -594,7 +613,7 @@ abstract mixin class $BackupBorrowerCopyWith<$Res>  {
   factory $BackupBorrowerCopyWith(BackupBorrower value, $Res Function(BackupBorrower) _then) = _$BackupBorrowerCopyWithImpl;
 @useResult
 $Res call({
- String? id, String displayId, String name, String phone, String address, String? photoFile, Object? createdAt, Object? updatedAt
+ String? id, String displayId, String name, String? phone, String address, String? photoFile, Object? createdAt, Object? updatedAt
 });
 
 
@@ -611,13 +630,13 @@ class _$BackupBorrowerCopyWithImpl<$Res>
 
 /// Create a copy of BackupBorrower
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? displayId = null,Object? name = null,Object? phone = null,Object? address = null,Object? photoFile = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? displayId = null,Object? name = null,Object? phone = freezed,Object? address = null,Object? photoFile = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
   return _then(BackupBorrower(
 id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String?,displayId: null == displayId ? _self.displayId : displayId // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
-as String,phone: null == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
-as String,address: null == address ? _self.address : address // ignore: cast_nullable_to_non_nullable
+as String,phone: freezed == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
+as String?,address: null == address ? _self.address : address // ignore: cast_nullable_to_non_nullable
 as String,photoFile: freezed == photoFile ? _self.photoFile : photoFile // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt ,updatedAt: freezed == updatedAt ? _self.updatedAt : updatedAt ,
   ));
@@ -704,7 +723,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? id,  String displayId,  String name,  String phone,  String address,  String? photoFile,  Object? createdAt,  Object? updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? id,  String displayId,  String name,  String? phone,  String address,  String? photoFile,  Object? createdAt,  Object? updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BackupBorrower() when $default != null:
 return $default(_that.id,_that.displayId,_that.name,_that.phone,_that.address,_that.photoFile,_that.createdAt,_that.updatedAt);case _:
@@ -725,7 +744,7 @@ return $default(_that.id,_that.displayId,_that.name,_that.phone,_that.address,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? id,  String displayId,  String name,  String phone,  String address,  String? photoFile,  Object? createdAt,  Object? updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? id,  String displayId,  String name,  String? phone,  String address,  String? photoFile,  Object? createdAt,  Object? updatedAt)  $default,) {final _that = this;
 switch (_that) {
 case _BackupBorrower():
 return $default(_that.id,_that.displayId,_that.name,_that.phone,_that.address,_that.photoFile,_that.createdAt,_that.updatedAt);case _:
@@ -745,7 +764,7 @@ return $default(_that.id,_that.displayId,_that.name,_that.phone,_that.address,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? id,  String displayId,  String name,  String phone,  String address,  String? photoFile,  Object? createdAt,  Object? updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? id,  String displayId,  String name,  String? phone,  String address,  String? photoFile,  Object? createdAt,  Object? updatedAt)?  $default,) {final _that = this;
 switch (_that) {
 case _BackupBorrower() when $default != null:
 return $default(_that.id,_that.displayId,_that.name,_that.phone,_that.address,_that.photoFile,_that.createdAt,_that.updatedAt);case _:
@@ -760,13 +779,13 @@ return $default(_that.id,_that.displayId,_that.name,_that.phone,_that.address,_t
 @JsonSerializable()
 
 class _BackupBorrower implements BackupBorrower {
-  const _BackupBorrower({this.id, this.displayId = '', required this.name, this.phone = '', this.address = '', this.photoFile, this.createdAt, this.updatedAt});
+  const _BackupBorrower({this.id, this.displayId = '', required this.name, this.phone, this.address = '', this.photoFile, this.createdAt, this.updatedAt});
   factory _BackupBorrower.fromJson(Map<String, dynamic> json) => _$BackupBorrowerFromJson(json);
 
 @override final  String? id;
 @override@JsonKey() final  String displayId;
 @override final  String name;
-@override@JsonKey() final  String phone;
+@override final  String? phone;
 @override@JsonKey() final  String address;
 @override final  String? photoFile;
 @override final  Object? createdAt;
@@ -785,16 +804,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupBorrower&&(identical(other.id, id) || other.id == id)&&(identical(other.displayId, displayId) || other.displayId == displayId)&&(identical(other.name, name) || other.name == name)&&(identical(other.phone, phone) || other.phone == phone)&&(identical(other.address, address) || other.address == address)&&(identical(other.photoFile, photoFile) || other.photoFile == photoFile)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupBorrower&&(identical(other.id, id) || other.id == id)&&(identical(other.displayId, displayId) || other.displayId == displayId)&&(identical(other.name, name) || other.name == name)&&(identical(other.phone, phone) || other.phone == phone)&&(identical(other.address, address) || other.address == address)&&(identical(other.photoFile, photoFile) || other.photoFile == photoFile)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,displayId,name,phone,address,photoFile,const DeepCollectionEquality().hash(createdAt),const DeepCollectionEquality().hash(updatedAt));
+int get hashCode {
+    return Object.hash(runtimeType,id,displayId,name,phone,address,photoFile,const DeepCollectionEquality().hash(createdAt),const DeepCollectionEquality().hash(updatedAt));
+}
 
 @override
 String toString() {
-  return 'BackupBorrower(id: $id, displayId: $displayId, name: $name, phone: $phone, address: $address, photoFile: $photoFile, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'BackupBorrower(id: $id, displayId: $displayId, name: $name, phone: $phone, address: $address, photoFile: $photoFile, createdAt: $createdAt, updatedAt: $updatedAt)';
 }
 
 
@@ -805,7 +826,7 @@ abstract mixin class _$BackupBorrowerCopyWith<$Res> implements $BackupBorrowerCo
   factory _$BackupBorrowerCopyWith(_BackupBorrower value, $Res Function(_BackupBorrower) _then) = __$BackupBorrowerCopyWithImpl;
 @override @useResult
 $Res call({
- String? id, String displayId, String name, String phone, String address, String? photoFile, Object? createdAt, Object? updatedAt
+ String? id, String displayId, String name, String? phone, String address, String? photoFile, Object? createdAt, Object? updatedAt
 });
 
 
@@ -822,13 +843,13 @@ class __$BackupBorrowerCopyWithImpl<$Res>
 
 /// Create a copy of BackupBorrower
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = freezed,Object? displayId = null,Object? name = null,Object? phone = null,Object? address = null,Object? photoFile = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = freezed,Object? displayId = null,Object? name = null,Object? phone = freezed,Object? address = null,Object? photoFile = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
   return _then(_BackupBorrower(
 id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String?,displayId: null == displayId ? _self.displayId : displayId // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
-as String,phone: null == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
-as String,address: null == address ? _self.address : address // ignore: cast_nullable_to_non_nullable
+as String,phone: freezed == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
+as String?,address: null == address ? _self.address : address // ignore: cast_nullable_to_non_nullable
 as String,photoFile: freezed == photoFile ? _self.photoFile : photoFile // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt ,updatedAt: freezed == updatedAt ? _self.updatedAt : updatedAt ,
   ));
@@ -841,7 +862,7 @@ as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt ,update
 /// @nodoc
 mixin _$BackupLender {
 
- String? get id; String get displayId; String get lenderType; String get name; String get phone; String? get institutionDetails; String? get notes; Object? get createdAt; Object? get updatedAt;
+ String? get id; String get displayId; String get lenderType; String get name; String? get phone; String? get institutionDetails; Object? get createdAt; Object? get updatedAt;
 /// Create a copy of BackupLender
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -854,16 +875,21 @@ $BackupLenderCopyWith<BackupLender> get copyWith => _$BackupLenderCopyWithImpl<B
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupLender&&(identical(other.id, id) || other.id == id)&&(identical(other.displayId, displayId) || other.displayId == displayId)&&(identical(other.lenderType, lenderType) || other.lenderType == lenderType)&&(identical(other.name, name) || other.name == name)&&(identical(other.phone, phone) || other.phone == phone)&&(identical(other.institutionDetails, institutionDetails) || other.institutionDetails == institutionDetails)&&(identical(other.notes, notes) || other.notes == notes)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt));
+  final _this = this as BackupLender;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupLender&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.displayId, _this.displayId) || other.displayId == _this.displayId)&&(identical(other.lenderType, _this.lenderType) || other.lenderType == _this.lenderType)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.phone, _this.phone) || other.phone == _this.phone)&&(identical(other.institutionDetails, _this.institutionDetails) || other.institutionDetails == _this.institutionDetails)&&const DeepCollectionEquality().equals(other.createdAt, _this.createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, _this.updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,displayId,lenderType,name,phone,institutionDetails,notes,const DeepCollectionEquality().hash(createdAt),const DeepCollectionEquality().hash(updatedAt));
+int get hashCode {
+  final _this = this as BackupLender;
+  return Object.hash(runtimeType,_this.id,_this.displayId,_this.lenderType,_this.name,_this.phone,_this.institutionDetails,const DeepCollectionEquality().hash(_this.createdAt),const DeepCollectionEquality().hash(_this.updatedAt));
+}
 
 @override
 String toString() {
-  return 'BackupLender(id: $id, displayId: $displayId, lenderType: $lenderType, name: $name, phone: $phone, institutionDetails: $institutionDetails, notes: $notes, createdAt: $createdAt, updatedAt: $updatedAt)';
+  final _this = this as BackupLender;
+  return 'BackupLender(id: ${_this.id}, displayId: ${_this.displayId}, lenderType: ${_this.lenderType}, name: ${_this.name}, phone: ${_this.phone}, institutionDetails: ${_this.institutionDetails}, createdAt: ${_this.createdAt}, updatedAt: ${_this.updatedAt})';
 }
 
 
@@ -874,7 +900,7 @@ abstract mixin class $BackupLenderCopyWith<$Res>  {
   factory $BackupLenderCopyWith(BackupLender value, $Res Function(BackupLender) _then) = _$BackupLenderCopyWithImpl;
 @useResult
 $Res call({
- String? id, String displayId, String lenderType, String name, String phone, String? institutionDetails, String? notes, Object? createdAt, Object? updatedAt
+ String? id, String displayId, String lenderType, String name, String? phone, String? institutionDetails, Object? createdAt, Object? updatedAt
 });
 
 
@@ -891,15 +917,14 @@ class _$BackupLenderCopyWithImpl<$Res>
 
 /// Create a copy of BackupLender
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? displayId = null,Object? lenderType = null,Object? name = null,Object? phone = null,Object? institutionDetails = freezed,Object? notes = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? displayId = null,Object? lenderType = null,Object? name = null,Object? phone = freezed,Object? institutionDetails = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
   return _then(BackupLender(
 id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String?,displayId: null == displayId ? _self.displayId : displayId // ignore: cast_nullable_to_non_nullable
 as String,lenderType: null == lenderType ? _self.lenderType : lenderType // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
-as String,phone: null == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
-as String,institutionDetails: freezed == institutionDetails ? _self.institutionDetails : institutionDetails // ignore: cast_nullable_to_non_nullable
-as String?,notes: freezed == notes ? _self.notes : notes // ignore: cast_nullable_to_non_nullable
+as String,phone: freezed == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
+as String?,institutionDetails: freezed == institutionDetails ? _self.institutionDetails : institutionDetails // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt ,updatedAt: freezed == updatedAt ? _self.updatedAt : updatedAt ,
   ));
 }
@@ -985,10 +1010,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? id,  String displayId,  String lenderType,  String name,  String phone,  String? institutionDetails,  String? notes,  Object? createdAt,  Object? updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? id,  String displayId,  String lenderType,  String name,  String? phone,  String? institutionDetails,  Object? createdAt,  Object? updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BackupLender() when $default != null:
-return $default(_that.id,_that.displayId,_that.lenderType,_that.name,_that.phone,_that.institutionDetails,_that.notes,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.displayId,_that.lenderType,_that.name,_that.phone,_that.institutionDetails,_that.createdAt,_that.updatedAt);case _:
   return orElse();
 
 }
@@ -1006,10 +1031,10 @@ return $default(_that.id,_that.displayId,_that.lenderType,_that.name,_that.phone
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? id,  String displayId,  String lenderType,  String name,  String phone,  String? institutionDetails,  String? notes,  Object? createdAt,  Object? updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? id,  String displayId,  String lenderType,  String name,  String? phone,  String? institutionDetails,  Object? createdAt,  Object? updatedAt)  $default,) {final _that = this;
 switch (_that) {
 case _BackupLender():
-return $default(_that.id,_that.displayId,_that.lenderType,_that.name,_that.phone,_that.institutionDetails,_that.notes,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.displayId,_that.lenderType,_that.name,_that.phone,_that.institutionDetails,_that.createdAt,_that.updatedAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1026,10 +1051,10 @@ return $default(_that.id,_that.displayId,_that.lenderType,_that.name,_that.phone
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? id,  String displayId,  String lenderType,  String name,  String phone,  String? institutionDetails,  String? notes,  Object? createdAt,  Object? updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? id,  String displayId,  String lenderType,  String name,  String? phone,  String? institutionDetails,  Object? createdAt,  Object? updatedAt)?  $default,) {final _that = this;
 switch (_that) {
 case _BackupLender() when $default != null:
-return $default(_that.id,_that.displayId,_that.lenderType,_that.name,_that.phone,_that.institutionDetails,_that.notes,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.displayId,_that.lenderType,_that.name,_that.phone,_that.institutionDetails,_that.createdAt,_that.updatedAt);case _:
   return null;
 
 }
@@ -1041,16 +1066,15 @@ return $default(_that.id,_that.displayId,_that.lenderType,_that.name,_that.phone
 @JsonSerializable()
 
 class _BackupLender implements BackupLender {
-  const _BackupLender({this.id, this.displayId = '', this.lenderType = 'individual', required this.name, this.phone = '', this.institutionDetails, this.notes, this.createdAt, this.updatedAt});
+  const _BackupLender({this.id, this.displayId = '', this.lenderType = 'individual', required this.name, this.phone, this.institutionDetails, this.createdAt, this.updatedAt});
   factory _BackupLender.fromJson(Map<String, dynamic> json) => _$BackupLenderFromJson(json);
 
 @override final  String? id;
 @override@JsonKey() final  String displayId;
 @override@JsonKey() final  String lenderType;
 @override final  String name;
-@override@JsonKey() final  String phone;
+@override final  String? phone;
 @override final  String? institutionDetails;
-@override final  String? notes;
 @override final  Object? createdAt;
 @override final  Object? updatedAt;
 
@@ -1067,16 +1091,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupLender&&(identical(other.id, id) || other.id == id)&&(identical(other.displayId, displayId) || other.displayId == displayId)&&(identical(other.lenderType, lenderType) || other.lenderType == lenderType)&&(identical(other.name, name) || other.name == name)&&(identical(other.phone, phone) || other.phone == phone)&&(identical(other.institutionDetails, institutionDetails) || other.institutionDetails == institutionDetails)&&(identical(other.notes, notes) || other.notes == notes)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupLender&&(identical(other.id, id) || other.id == id)&&(identical(other.displayId, displayId) || other.displayId == displayId)&&(identical(other.lenderType, lenderType) || other.lenderType == lenderType)&&(identical(other.name, name) || other.name == name)&&(identical(other.phone, phone) || other.phone == phone)&&(identical(other.institutionDetails, institutionDetails) || other.institutionDetails == institutionDetails)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,displayId,lenderType,name,phone,institutionDetails,notes,const DeepCollectionEquality().hash(createdAt),const DeepCollectionEquality().hash(updatedAt));
+int get hashCode {
+    return Object.hash(runtimeType,id,displayId,lenderType,name,phone,institutionDetails,const DeepCollectionEquality().hash(createdAt),const DeepCollectionEquality().hash(updatedAt));
+}
 
 @override
 String toString() {
-  return 'BackupLender(id: $id, displayId: $displayId, lenderType: $lenderType, name: $name, phone: $phone, institutionDetails: $institutionDetails, notes: $notes, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'BackupLender(id: $id, displayId: $displayId, lenderType: $lenderType, name: $name, phone: $phone, institutionDetails: $institutionDetails, createdAt: $createdAt, updatedAt: $updatedAt)';
 }
 
 
@@ -1087,7 +1113,7 @@ abstract mixin class _$BackupLenderCopyWith<$Res> implements $BackupLenderCopyWi
   factory _$BackupLenderCopyWith(_BackupLender value, $Res Function(_BackupLender) _then) = __$BackupLenderCopyWithImpl;
 @override @useResult
 $Res call({
- String? id, String displayId, String lenderType, String name, String phone, String? institutionDetails, String? notes, Object? createdAt, Object? updatedAt
+ String? id, String displayId, String lenderType, String name, String? phone, String? institutionDetails, Object? createdAt, Object? updatedAt
 });
 
 
@@ -1104,15 +1130,14 @@ class __$BackupLenderCopyWithImpl<$Res>
 
 /// Create a copy of BackupLender
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = freezed,Object? displayId = null,Object? lenderType = null,Object? name = null,Object? phone = null,Object? institutionDetails = freezed,Object? notes = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = freezed,Object? displayId = null,Object? lenderType = null,Object? name = null,Object? phone = freezed,Object? institutionDetails = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
   return _then(_BackupLender(
 id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String?,displayId: null == displayId ? _self.displayId : displayId // ignore: cast_nullable_to_non_nullable
 as String,lenderType: null == lenderType ? _self.lenderType : lenderType // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
-as String,phone: null == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
-as String,institutionDetails: freezed == institutionDetails ? _self.institutionDetails : institutionDetails // ignore: cast_nullable_to_non_nullable
-as String?,notes: freezed == notes ? _self.notes : notes // ignore: cast_nullable_to_non_nullable
+as String,phone: freezed == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
+as String?,institutionDetails: freezed == institutionDetails ? _self.institutionDetails : institutionDetails // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt ,updatedAt: freezed == updatedAt ? _self.updatedAt : updatedAt ,
   ));
 }
@@ -1137,16 +1162,21 @@ $BackupItemImageCopyWith<BackupItemImage> get copyWith => _$BackupItemImageCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupItemImage&&(identical(other.id, id) || other.id == id)&&(identical(other.itemId, itemId) || other.itemId == itemId)&&(identical(other.file, file) || other.file == file)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&(identical(other.sortOrder, sortOrder) || other.sortOrder == sortOrder));
+  final _this = this as BackupItemImage;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupItemImage&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.itemId, _this.itemId) || other.itemId == _this.itemId)&&(identical(other.file, _this.file) || other.file == _this.file)&&const DeepCollectionEquality().equals(other.createdAt, _this.createdAt)&&(identical(other.sortOrder, _this.sortOrder) || other.sortOrder == _this.sortOrder));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,itemId,file,const DeepCollectionEquality().hash(createdAt),sortOrder);
+int get hashCode {
+  final _this = this as BackupItemImage;
+  return Object.hash(runtimeType,_this.id,_this.itemId,_this.file,const DeepCollectionEquality().hash(_this.createdAt),_this.sortOrder);
+}
 
 @override
 String toString() {
-  return 'BackupItemImage(id: $id, itemId: $itemId, file: $file, createdAt: $createdAt, sortOrder: $sortOrder)';
+  final _this = this as BackupItemImage;
+  return 'BackupItemImage(id: ${_this.id}, itemId: ${_this.itemId}, file: ${_this.file}, createdAt: ${_this.createdAt}, sortOrder: ${_this.sortOrder})';
 }
 
 
@@ -1343,16 +1373,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupItemImage&&(identical(other.id, id) || other.id == id)&&(identical(other.itemId, itemId) || other.itemId == itemId)&&(identical(other.file, file) || other.file == file)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&(identical(other.sortOrder, sortOrder) || other.sortOrder == sortOrder));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupItemImage&&(identical(other.id, id) || other.id == id)&&(identical(other.itemId, itemId) || other.itemId == itemId)&&(identical(other.file, file) || other.file == file)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&(identical(other.sortOrder, sortOrder) || other.sortOrder == sortOrder));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,itemId,file,const DeepCollectionEquality().hash(createdAt),sortOrder);
+int get hashCode {
+    return Object.hash(runtimeType,id,itemId,file,const DeepCollectionEquality().hash(createdAt),sortOrder);
+}
 
 @override
 String toString() {
-  return 'BackupItemImage(id: $id, itemId: $itemId, file: $file, createdAt: $createdAt, sortOrder: $sortOrder)';
+    return 'BackupItemImage(id: $id, itemId: $itemId, file: $file, createdAt: $createdAt, sortOrder: $sortOrder)';
 }
 
 
@@ -1410,16 +1442,21 @@ $BackupItemCopyWith<BackupItem> get copyWith => _$BackupItemCopyWithImpl<BackupI
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupItem&&(identical(other.id, id) || other.id == id)&&(identical(other.recordId, recordId) || other.recordId == recordId)&&(identical(other.name, name) || other.name == name)&&(identical(other.itemCategory, itemCategory) || other.itemCategory == itemCategory)&&(identical(other.description, description) || other.description == description)&&(identical(other.weight, weight) || other.weight == weight)&&(identical(other.purity, purity) || other.purity == purity)&&(identical(other.rate, rate) || other.rate == rate)&&(identical(other.itemValue, itemValue) || other.itemValue == itemValue)&&(identical(other.lendPercentage, lendPercentage) || other.lendPercentage == lendPercentage)&&(identical(other.lendableAmount, lendableAmount) || other.lendableAmount == lendableAmount)&&(identical(other.sourceItemId, sourceItemId) || other.sourceItemId == sourceItemId)&&const DeepCollectionEquality().equals(other.images, images));
+  final _this = this as BackupItem;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupItem&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.recordId, _this.recordId) || other.recordId == _this.recordId)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.itemCategory, _this.itemCategory) || other.itemCategory == _this.itemCategory)&&(identical(other.description, _this.description) || other.description == _this.description)&&(identical(other.weight, _this.weight) || other.weight == _this.weight)&&(identical(other.purity, _this.purity) || other.purity == _this.purity)&&(identical(other.rate, _this.rate) || other.rate == _this.rate)&&(identical(other.itemValue, _this.itemValue) || other.itemValue == _this.itemValue)&&(identical(other.lendPercentage, _this.lendPercentage) || other.lendPercentage == _this.lendPercentage)&&(identical(other.lendableAmount, _this.lendableAmount) || other.lendableAmount == _this.lendableAmount)&&(identical(other.sourceItemId, _this.sourceItemId) || other.sourceItemId == _this.sourceItemId)&&const DeepCollectionEquality().equals(other.images, _this.images));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,recordId,name,itemCategory,description,weight,purity,rate,itemValue,lendPercentage,lendableAmount,sourceItemId,const DeepCollectionEquality().hash(images));
+int get hashCode {
+  final _this = this as BackupItem;
+  return Object.hash(runtimeType,_this.id,_this.recordId,_this.name,_this.itemCategory,_this.description,_this.weight,_this.purity,_this.rate,_this.itemValue,_this.lendPercentage,_this.lendableAmount,_this.sourceItemId,const DeepCollectionEquality().hash(_this.images));
+}
 
 @override
 String toString() {
-  return 'BackupItem(id: $id, recordId: $recordId, name: $name, itemCategory: $itemCategory, description: $description, weight: $weight, purity: $purity, rate: $rate, itemValue: $itemValue, lendPercentage: $lendPercentage, lendableAmount: $lendableAmount, sourceItemId: $sourceItemId, images: $images)';
+  final _this = this as BackupItem;
+  return 'BackupItem(id: ${_this.id}, recordId: ${_this.recordId}, name: ${_this.name}, itemCategory: ${_this.itemCategory}, description: ${_this.description}, weight: ${_this.weight}, purity: ${_this.purity}, rate: ${_this.rate}, itemValue: ${_this.itemValue}, lendPercentage: ${_this.lendPercentage}, lendableAmount: ${_this.lendableAmount}, sourceItemId: ${_this.sourceItemId}, images: ${_this.images})';
 }
 
 
@@ -1639,16 +1676,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupItem&&(identical(other.id, id) || other.id == id)&&(identical(other.recordId, recordId) || other.recordId == recordId)&&(identical(other.name, name) || other.name == name)&&(identical(other.itemCategory, itemCategory) || other.itemCategory == itemCategory)&&(identical(other.description, description) || other.description == description)&&(identical(other.weight, weight) || other.weight == weight)&&(identical(other.purity, purity) || other.purity == purity)&&(identical(other.rate, rate) || other.rate == rate)&&(identical(other.itemValue, itemValue) || other.itemValue == itemValue)&&(identical(other.lendPercentage, lendPercentage) || other.lendPercentage == lendPercentage)&&(identical(other.lendableAmount, lendableAmount) || other.lendableAmount == lendableAmount)&&(identical(other.sourceItemId, sourceItemId) || other.sourceItemId == sourceItemId)&&const DeepCollectionEquality().equals(other._images, _images));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupItem&&(identical(other.id, id) || other.id == id)&&(identical(other.recordId, recordId) || other.recordId == recordId)&&(identical(other.name, name) || other.name == name)&&(identical(other.itemCategory, itemCategory) || other.itemCategory == itemCategory)&&(identical(other.description, description) || other.description == description)&&(identical(other.weight, weight) || other.weight == weight)&&(identical(other.purity, purity) || other.purity == purity)&&(identical(other.rate, rate) || other.rate == rate)&&(identical(other.itemValue, itemValue) || other.itemValue == itemValue)&&(identical(other.lendPercentage, lendPercentage) || other.lendPercentage == lendPercentage)&&(identical(other.lendableAmount, lendableAmount) || other.lendableAmount == lendableAmount)&&(identical(other.sourceItemId, sourceItemId) || other.sourceItemId == sourceItemId)&&const DeepCollectionEquality().equals(other.images, _images));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,recordId,name,itemCategory,description,weight,purity,rate,itemValue,lendPercentage,lendableAmount,sourceItemId,const DeepCollectionEquality().hash(_images));
+int get hashCode {
+    return Object.hash(runtimeType,id,recordId,name,itemCategory,description,weight,purity,rate,itemValue,lendPercentage,lendableAmount,sourceItemId,const DeepCollectionEquality().hash(_images));
+}
 
 @override
 String toString() {
-  return 'BackupItem(id: $id, recordId: $recordId, name: $name, itemCategory: $itemCategory, description: $description, weight: $weight, purity: $purity, rate: $rate, itemValue: $itemValue, lendPercentage: $lendPercentage, lendableAmount: $lendableAmount, sourceItemId: $sourceItemId, images: $images)';
+    return 'BackupItem(id: $id, recordId: $recordId, name: $name, itemCategory: $itemCategory, description: $description, weight: $weight, purity: $purity, rate: $rate, itemValue: $itemValue, lendPercentage: $lendPercentage, lendableAmount: $lendableAmount, sourceItemId: $sourceItemId, images: $images)';
 }
 
 
@@ -1715,16 +1754,21 @@ $BackupPaymentCopyWith<BackupPayment> get copyWith => _$BackupPaymentCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupPayment&&(identical(other.id, id) || other.id == id)&&(identical(other.recordId, recordId) || other.recordId == recordId)&&(identical(other.amount, amount) || other.amount == amount)&&(identical(other.date, date) || other.date == date)&&(identical(other.notes, notes) || other.notes == notes)&&(identical(other.interestPaid, interestPaid) || other.interestPaid == interestPaid)&&(identical(other.principalPaid, principalPaid) || other.principalPaid == principalPaid)&&(identical(other.paymentId, paymentId) || other.paymentId == paymentId));
+  final _this = this as BackupPayment;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupPayment&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.recordId, _this.recordId) || other.recordId == _this.recordId)&&(identical(other.amount, _this.amount) || other.amount == _this.amount)&&(identical(other.date, _this.date) || other.date == _this.date)&&(identical(other.notes, _this.notes) || other.notes == _this.notes)&&(identical(other.interestPaid, _this.interestPaid) || other.interestPaid == _this.interestPaid)&&(identical(other.principalPaid, _this.principalPaid) || other.principalPaid == _this.principalPaid)&&(identical(other.paymentId, _this.paymentId) || other.paymentId == _this.paymentId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,recordId,amount,date,notes,interestPaid,principalPaid,paymentId);
+int get hashCode {
+  final _this = this as BackupPayment;
+  return Object.hash(runtimeType,_this.id,_this.recordId,_this.amount,_this.date,_this.notes,_this.interestPaid,_this.principalPaid,_this.paymentId);
+}
 
 @override
 String toString() {
-  return 'BackupPayment(id: $id, recordId: $recordId, amount: $amount, date: $date, notes: $notes, interestPaid: $interestPaid, principalPaid: $principalPaid, paymentId: $paymentId)';
+  final _this = this as BackupPayment;
+  return 'BackupPayment(id: ${_this.id}, recordId: ${_this.recordId}, amount: ${_this.amount}, date: ${_this.date}, notes: ${_this.notes}, interestPaid: ${_this.interestPaid}, principalPaid: ${_this.principalPaid}, paymentId: ${_this.paymentId})';
 }
 
 
@@ -1928,16 +1972,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupPayment&&(identical(other.id, id) || other.id == id)&&(identical(other.recordId, recordId) || other.recordId == recordId)&&(identical(other.amount, amount) || other.amount == amount)&&(identical(other.date, date) || other.date == date)&&(identical(other.notes, notes) || other.notes == notes)&&(identical(other.interestPaid, interestPaid) || other.interestPaid == interestPaid)&&(identical(other.principalPaid, principalPaid) || other.principalPaid == principalPaid)&&(identical(other.paymentId, paymentId) || other.paymentId == paymentId));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupPayment&&(identical(other.id, id) || other.id == id)&&(identical(other.recordId, recordId) || other.recordId == recordId)&&(identical(other.amount, amount) || other.amount == amount)&&(identical(other.date, date) || other.date == date)&&(identical(other.notes, notes) || other.notes == notes)&&(identical(other.interestPaid, interestPaid) || other.interestPaid == interestPaid)&&(identical(other.principalPaid, principalPaid) || other.principalPaid == principalPaid)&&(identical(other.paymentId, paymentId) || other.paymentId == paymentId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,recordId,amount,date,notes,interestPaid,principalPaid,paymentId);
+int get hashCode {
+    return Object.hash(runtimeType,id,recordId,amount,date,notes,interestPaid,principalPaid,paymentId);
+}
 
 @override
 String toString() {
-  return 'BackupPayment(id: $id, recordId: $recordId, amount: $amount, date: $date, notes: $notes, interestPaid: $interestPaid, principalPaid: $principalPaid, paymentId: $paymentId)';
+    return 'BackupPayment(id: $id, recordId: $recordId, amount: $amount, date: $date, notes: $notes, interestPaid: $interestPaid, principalPaid: $principalPaid, paymentId: $paymentId)';
 }
 
 
@@ -1999,16 +2045,21 @@ $BackupRecordCopyWith<BackupRecord> get copyWith => _$BackupRecordCopyWithImpl<B
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupRecord&&(identical(other.id, id) || other.id == id)&&(identical(other.transactionId, transactionId) || other.transactionId == transactionId)&&(identical(other.type, type) || other.type == type)&&(identical(other.borrowerId, borrowerId) || other.borrowerId == borrowerId)&&(identical(other.lenderId, lenderId) || other.lenderId == lenderId)&&(identical(other.customerId, customerId) || other.customerId == customerId)&&(identical(other.customerName, customerName) || other.customerName == customerName)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.principalAmount, principalAmount) || other.principalAmount == principalAmount)&&(identical(other.interestRate, interestRate) || other.interestRate == interestRate)&&(identical(other.endDate, endDate) || other.endDate == endDate)&&(identical(other.status, status) || other.status == status)&&(identical(other.settledDate, settledDate) || other.settledDate == settledDate)&&(identical(other.calculatedInterest, calculatedInterest) || other.calculatedInterest == calculatedInterest)&&(identical(other.linkedRecordId, linkedRecordId) || other.linkedRecordId == linkedRecordId)&&(identical(other.itemCategory, itemCategory) || other.itemCategory == itemCategory)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt)&&const DeepCollectionEquality().equals(other.items, items)&&const DeepCollectionEquality().equals(other.payments, payments));
+  final _this = this as BackupRecord;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupRecord&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.transactionId, _this.transactionId) || other.transactionId == _this.transactionId)&&(identical(other.type, _this.type) || other.type == _this.type)&&(identical(other.borrowerId, _this.borrowerId) || other.borrowerId == _this.borrowerId)&&(identical(other.lenderId, _this.lenderId) || other.lenderId == _this.lenderId)&&(identical(other.customerId, _this.customerId) || other.customerId == _this.customerId)&&(identical(other.customerName, _this.customerName) || other.customerName == _this.customerName)&&(identical(other.startDate, _this.startDate) || other.startDate == _this.startDate)&&(identical(other.principalAmount, _this.principalAmount) || other.principalAmount == _this.principalAmount)&&(identical(other.interestRate, _this.interestRate) || other.interestRate == _this.interestRate)&&(identical(other.endDate, _this.endDate) || other.endDate == _this.endDate)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.settledDate, _this.settledDate) || other.settledDate == _this.settledDate)&&(identical(other.calculatedInterest, _this.calculatedInterest) || other.calculatedInterest == _this.calculatedInterest)&&(identical(other.linkedRecordId, _this.linkedRecordId) || other.linkedRecordId == _this.linkedRecordId)&&(identical(other.itemCategory, _this.itemCategory) || other.itemCategory == _this.itemCategory)&&const DeepCollectionEquality().equals(other.createdAt, _this.createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, _this.updatedAt)&&const DeepCollectionEquality().equals(other.items, _this.items)&&const DeepCollectionEquality().equals(other.payments, _this.payments));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,id,transactionId,type,borrowerId,lenderId,customerId,customerName,startDate,principalAmount,interestRate,endDate,status,settledDate,calculatedInterest,linkedRecordId,itemCategory,const DeepCollectionEquality().hash(createdAt),const DeepCollectionEquality().hash(updatedAt),const DeepCollectionEquality().hash(items),const DeepCollectionEquality().hash(payments)]);
+int get hashCode {
+  final _this = this as BackupRecord;
+  return Object.hashAll([runtimeType,_this.id,_this.transactionId,_this.type,_this.borrowerId,_this.lenderId,_this.customerId,_this.customerName,_this.startDate,_this.principalAmount,_this.interestRate,_this.endDate,_this.status,_this.settledDate,_this.calculatedInterest,_this.linkedRecordId,_this.itemCategory,const DeepCollectionEquality().hash(_this.createdAt),const DeepCollectionEquality().hash(_this.updatedAt),const DeepCollectionEquality().hash(_this.items),const DeepCollectionEquality().hash(_this.payments)]);
+}
 
 @override
 String toString() {
-  return 'BackupRecord(id: $id, transactionId: $transactionId, type: $type, borrowerId: $borrowerId, lenderId: $lenderId, customerId: $customerId, customerName: $customerName, startDate: $startDate, principalAmount: $principalAmount, interestRate: $interestRate, endDate: $endDate, status: $status, settledDate: $settledDate, calculatedInterest: $calculatedInterest, linkedRecordId: $linkedRecordId, itemCategory: $itemCategory, createdAt: $createdAt, updatedAt: $updatedAt, items: $items, payments: $payments)';
+  final _this = this as BackupRecord;
+  return 'BackupRecord(id: ${_this.id}, transactionId: ${_this.transactionId}, type: ${_this.type}, borrowerId: ${_this.borrowerId}, lenderId: ${_this.lenderId}, customerId: ${_this.customerId}, customerName: ${_this.customerName}, startDate: ${_this.startDate}, principalAmount: ${_this.principalAmount}, interestRate: ${_this.interestRate}, endDate: ${_this.endDate}, status: ${_this.status}, settledDate: ${_this.settledDate}, calculatedInterest: ${_this.calculatedInterest}, linkedRecordId: ${_this.linkedRecordId}, itemCategory: ${_this.itemCategory}, createdAt: ${_this.createdAt}, updatedAt: ${_this.updatedAt}, items: ${_this.items}, payments: ${_this.payments})';
 }
 
 
@@ -2246,16 +2297,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupRecord&&(identical(other.id, id) || other.id == id)&&(identical(other.transactionId, transactionId) || other.transactionId == transactionId)&&(identical(other.type, type) || other.type == type)&&(identical(other.borrowerId, borrowerId) || other.borrowerId == borrowerId)&&(identical(other.lenderId, lenderId) || other.lenderId == lenderId)&&(identical(other.customerId, customerId) || other.customerId == customerId)&&(identical(other.customerName, customerName) || other.customerName == customerName)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.principalAmount, principalAmount) || other.principalAmount == principalAmount)&&(identical(other.interestRate, interestRate) || other.interestRate == interestRate)&&(identical(other.endDate, endDate) || other.endDate == endDate)&&(identical(other.status, status) || other.status == status)&&(identical(other.settledDate, settledDate) || other.settledDate == settledDate)&&(identical(other.calculatedInterest, calculatedInterest) || other.calculatedInterest == calculatedInterest)&&(identical(other.linkedRecordId, linkedRecordId) || other.linkedRecordId == linkedRecordId)&&(identical(other.itemCategory, itemCategory) || other.itemCategory == itemCategory)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt)&&const DeepCollectionEquality().equals(other._items, _items)&&const DeepCollectionEquality().equals(other._payments, _payments));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupRecord&&(identical(other.id, id) || other.id == id)&&(identical(other.transactionId, transactionId) || other.transactionId == transactionId)&&(identical(other.type, type) || other.type == type)&&(identical(other.borrowerId, borrowerId) || other.borrowerId == borrowerId)&&(identical(other.lenderId, lenderId) || other.lenderId == lenderId)&&(identical(other.customerId, customerId) || other.customerId == customerId)&&(identical(other.customerName, customerName) || other.customerName == customerName)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.principalAmount, principalAmount) || other.principalAmount == principalAmount)&&(identical(other.interestRate, interestRate) || other.interestRate == interestRate)&&(identical(other.endDate, endDate) || other.endDate == endDate)&&(identical(other.status, status) || other.status == status)&&(identical(other.settledDate, settledDate) || other.settledDate == settledDate)&&(identical(other.calculatedInterest, calculatedInterest) || other.calculatedInterest == calculatedInterest)&&(identical(other.linkedRecordId, linkedRecordId) || other.linkedRecordId == linkedRecordId)&&(identical(other.itemCategory, itemCategory) || other.itemCategory == itemCategory)&&const DeepCollectionEquality().equals(other.createdAt, createdAt)&&const DeepCollectionEquality().equals(other.updatedAt, updatedAt)&&const DeepCollectionEquality().equals(other.items, _items)&&const DeepCollectionEquality().equals(other.payments, _payments));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,id,transactionId,type,borrowerId,lenderId,customerId,customerName,startDate,principalAmount,interestRate,endDate,status,settledDate,calculatedInterest,linkedRecordId,itemCategory,const DeepCollectionEquality().hash(createdAt),const DeepCollectionEquality().hash(updatedAt),const DeepCollectionEquality().hash(_items),const DeepCollectionEquality().hash(_payments)]);
+int get hashCode {
+    return Object.hashAll([runtimeType,id,transactionId,type,borrowerId,lenderId,customerId,customerName,startDate,principalAmount,interestRate,endDate,status,settledDate,calculatedInterest,linkedRecordId,itemCategory,const DeepCollectionEquality().hash(createdAt),const DeepCollectionEquality().hash(updatedAt),const DeepCollectionEquality().hash(_items),const DeepCollectionEquality().hash(_payments)]);
+}
 
 @override
 String toString() {
-  return 'BackupRecord(id: $id, transactionId: $transactionId, type: $type, borrowerId: $borrowerId, lenderId: $lenderId, customerId: $customerId, customerName: $customerName, startDate: $startDate, principalAmount: $principalAmount, interestRate: $interestRate, endDate: $endDate, status: $status, settledDate: $settledDate, calculatedInterest: $calculatedInterest, linkedRecordId: $linkedRecordId, itemCategory: $itemCategory, createdAt: $createdAt, updatedAt: $updatedAt, items: $items, payments: $payments)';
+    return 'BackupRecord(id: $id, transactionId: $transactionId, type: $type, borrowerId: $borrowerId, lenderId: $lenderId, customerId: $customerId, customerName: $customerName, startDate: $startDate, principalAmount: $principalAmount, interestRate: $interestRate, endDate: $endDate, status: $status, settledDate: $settledDate, calculatedInterest: $calculatedInterest, linkedRecordId: $linkedRecordId, itemCategory: $itemCategory, createdAt: $createdAt, updatedAt: $updatedAt, items: $items, payments: $payments)';
 }
 
 
@@ -2327,16 +2380,21 @@ $BackupRetiredIdCopyWith<BackupRetiredId> get copyWith => _$BackupRetiredIdCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupRetiredId&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.displayId, displayId) || other.displayId == displayId)&&const DeepCollectionEquality().equals(other.retiredAt, retiredAt));
+  final _this = this as BackupRetiredId;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupRetiredId&&(identical(other.kind, _this.kind) || other.kind == _this.kind)&&(identical(other.displayId, _this.displayId) || other.displayId == _this.displayId)&&const DeepCollectionEquality().equals(other.retiredAt, _this.retiredAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,kind,displayId,const DeepCollectionEquality().hash(retiredAt));
+int get hashCode {
+  final _this = this as BackupRetiredId;
+  return Object.hash(runtimeType,_this.kind,_this.displayId,const DeepCollectionEquality().hash(_this.retiredAt));
+}
 
 @override
 String toString() {
-  return 'BackupRetiredId(kind: $kind, displayId: $displayId, retiredAt: $retiredAt)';
+  final _this = this as BackupRetiredId;
+  return 'BackupRetiredId(kind: ${_this.kind}, displayId: ${_this.displayId}, retiredAt: ${_this.retiredAt})';
 }
 
 
@@ -2529,16 +2587,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupRetiredId&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.displayId, displayId) || other.displayId == displayId)&&const DeepCollectionEquality().equals(other.retiredAt, retiredAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupRetiredId&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.displayId, displayId) || other.displayId == displayId)&&const DeepCollectionEquality().equals(other.retiredAt, retiredAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,kind,displayId,const DeepCollectionEquality().hash(retiredAt));
+int get hashCode {
+    return Object.hash(runtimeType,kind,displayId,const DeepCollectionEquality().hash(retiredAt));
+}
 
 @override
 String toString() {
-  return 'BackupRetiredId(kind: $kind, displayId: $displayId, retiredAt: $retiredAt)';
+    return 'BackupRetiredId(kind: $kind, displayId: $displayId, retiredAt: $retiredAt)';
 }
 
 
@@ -2594,16 +2654,21 @@ $BackupAuditEntryCopyWith<BackupAuditEntry> get copyWith => _$BackupAuditEntryCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupAuditEntry&&(identical(other.id, id) || other.id == id)&&(identical(other.entityKind, entityKind) || other.entityKind == entityKind)&&(identical(other.entityId, entityId) || other.entityId == entityId)&&(identical(other.recordDisplayId, recordDisplayId) || other.recordDisplayId == recordDisplayId)&&(identical(other.action, action) || other.action == action)&&const DeepCollectionEquality().equals(other.changedAt, changedAt)&&(identical(other.oldValue, oldValue) || other.oldValue == oldValue)&&(identical(other.newValue, newValue) || other.newValue == newValue));
+  final _this = this as BackupAuditEntry;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupAuditEntry&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.entityKind, _this.entityKind) || other.entityKind == _this.entityKind)&&(identical(other.entityId, _this.entityId) || other.entityId == _this.entityId)&&(identical(other.recordDisplayId, _this.recordDisplayId) || other.recordDisplayId == _this.recordDisplayId)&&(identical(other.action, _this.action) || other.action == _this.action)&&const DeepCollectionEquality().equals(other.changedAt, _this.changedAt)&&(identical(other.oldValue, _this.oldValue) || other.oldValue == _this.oldValue)&&(identical(other.newValue, _this.newValue) || other.newValue == _this.newValue));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,entityKind,entityId,recordDisplayId,action,const DeepCollectionEquality().hash(changedAt),oldValue,newValue);
+int get hashCode {
+  final _this = this as BackupAuditEntry;
+  return Object.hash(runtimeType,_this.id,_this.entityKind,_this.entityId,_this.recordDisplayId,_this.action,const DeepCollectionEquality().hash(_this.changedAt),_this.oldValue,_this.newValue);
+}
 
 @override
 String toString() {
-  return 'BackupAuditEntry(id: $id, entityKind: $entityKind, entityId: $entityId, recordDisplayId: $recordDisplayId, action: $action, changedAt: $changedAt, oldValue: $oldValue, newValue: $newValue)';
+  final _this = this as BackupAuditEntry;
+  return 'BackupAuditEntry(id: ${_this.id}, entityKind: ${_this.entityKind}, entityId: ${_this.entityId}, recordDisplayId: ${_this.recordDisplayId}, action: ${_this.action}, changedAt: ${_this.changedAt}, oldValue: ${_this.oldValue}, newValue: ${_this.newValue})';
 }
 
 
@@ -2806,16 +2871,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupAuditEntry&&(identical(other.id, id) || other.id == id)&&(identical(other.entityKind, entityKind) || other.entityKind == entityKind)&&(identical(other.entityId, entityId) || other.entityId == entityId)&&(identical(other.recordDisplayId, recordDisplayId) || other.recordDisplayId == recordDisplayId)&&(identical(other.action, action) || other.action == action)&&const DeepCollectionEquality().equals(other.changedAt, changedAt)&&(identical(other.oldValue, oldValue) || other.oldValue == oldValue)&&(identical(other.newValue, newValue) || other.newValue == newValue));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupAuditEntry&&(identical(other.id, id) || other.id == id)&&(identical(other.entityKind, entityKind) || other.entityKind == entityKind)&&(identical(other.entityId, entityId) || other.entityId == entityId)&&(identical(other.recordDisplayId, recordDisplayId) || other.recordDisplayId == recordDisplayId)&&(identical(other.action, action) || other.action == action)&&const DeepCollectionEquality().equals(other.changedAt, changedAt)&&(identical(other.oldValue, oldValue) || other.oldValue == oldValue)&&(identical(other.newValue, newValue) || other.newValue == newValue));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,entityKind,entityId,recordDisplayId,action,const DeepCollectionEquality().hash(changedAt),oldValue,newValue);
+int get hashCode {
+    return Object.hash(runtimeType,id,entityKind,entityId,recordDisplayId,action,const DeepCollectionEquality().hash(changedAt),oldValue,newValue);
+}
 
 @override
 String toString() {
-  return 'BackupAuditEntry(id: $id, entityKind: $entityKind, entityId: $entityId, recordDisplayId: $recordDisplayId, action: $action, changedAt: $changedAt, oldValue: $oldValue, newValue: $newValue)';
+    return 'BackupAuditEntry(id: $id, entityKind: $entityKind, entityId: $entityId, recordDisplayId: $recordDisplayId, action: $action, changedAt: $changedAt, oldValue: $oldValue, newValue: $newValue)';
 }
 
 
@@ -2876,16 +2943,21 @@ $BackupWrapperCopyWith<BackupWrapper> get copyWith => _$BackupWrapperCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupWrapper&&(identical(other.backupVersion, backupVersion) || other.backupVersion == backupVersion)&&(identical(other.exportedAt, exportedAt) || other.exportedAt == exportedAt)&&(identical(other.settings, settings) || other.settings == settings)&&const DeepCollectionEquality().equals(other.itemRates, itemRates)&&const DeepCollectionEquality().equals(other.borrowers, borrowers)&&const DeepCollectionEquality().equals(other.lenders, lenders)&&const DeepCollectionEquality().equals(other.records, records)&&const DeepCollectionEquality().equals(other.retiredIds, retiredIds)&&const DeepCollectionEquality().equals(other.auditLog, auditLog));
+  final _this = this as BackupWrapper;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupWrapper&&(identical(other.backupVersion, _this.backupVersion) || other.backupVersion == _this.backupVersion)&&(identical(other.exportedAt, _this.exportedAt) || other.exportedAt == _this.exportedAt)&&(identical(other.settings, _this.settings) || other.settings == _this.settings)&&const DeepCollectionEquality().equals(other.itemRates, _this.itemRates)&&const DeepCollectionEquality().equals(other.borrowers, _this.borrowers)&&const DeepCollectionEquality().equals(other.lenders, _this.lenders)&&const DeepCollectionEquality().equals(other.records, _this.records)&&const DeepCollectionEquality().equals(other.retiredIds, _this.retiredIds)&&const DeepCollectionEquality().equals(other.auditLog, _this.auditLog));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,backupVersion,exportedAt,settings,const DeepCollectionEquality().hash(itemRates),const DeepCollectionEquality().hash(borrowers),const DeepCollectionEquality().hash(lenders),const DeepCollectionEquality().hash(records),const DeepCollectionEquality().hash(retiredIds),const DeepCollectionEquality().hash(auditLog));
+int get hashCode {
+  final _this = this as BackupWrapper;
+  return Object.hash(runtimeType,_this.backupVersion,_this.exportedAt,_this.settings,const DeepCollectionEquality().hash(_this.itemRates),const DeepCollectionEquality().hash(_this.borrowers),const DeepCollectionEquality().hash(_this.lenders),const DeepCollectionEquality().hash(_this.records),const DeepCollectionEquality().hash(_this.retiredIds),const DeepCollectionEquality().hash(_this.auditLog));
+}
 
 @override
 String toString() {
-  return 'BackupWrapper(backupVersion: $backupVersion, exportedAt: $exportedAt, settings: $settings, itemRates: $itemRates, borrowers: $borrowers, lenders: $lenders, records: $records, retiredIds: $retiredIds, auditLog: $auditLog)';
+  final _this = this as BackupWrapper;
+  return 'BackupWrapper(backupVersion: ${_this.backupVersion}, exportedAt: ${_this.exportedAt}, settings: ${_this.settings}, itemRates: ${_this.itemRates}, borrowers: ${_this.borrowers}, lenders: ${_this.lenders}, records: ${_this.records}, retiredIds: ${_this.retiredIds}, auditLog: ${_this.auditLog})';
 }
 
 
@@ -3145,16 +3217,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupWrapper&&(identical(other.backupVersion, backupVersion) || other.backupVersion == backupVersion)&&(identical(other.exportedAt, exportedAt) || other.exportedAt == exportedAt)&&(identical(other.settings, settings) || other.settings == settings)&&const DeepCollectionEquality().equals(other._itemRates, _itemRates)&&const DeepCollectionEquality().equals(other._borrowers, _borrowers)&&const DeepCollectionEquality().equals(other._lenders, _lenders)&&const DeepCollectionEquality().equals(other._records, _records)&&const DeepCollectionEquality().equals(other._retiredIds, _retiredIds)&&const DeepCollectionEquality().equals(other._auditLog, _auditLog));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupWrapper&&(identical(other.backupVersion, backupVersion) || other.backupVersion == backupVersion)&&(identical(other.exportedAt, exportedAt) || other.exportedAt == exportedAt)&&(identical(other.settings, settings) || other.settings == settings)&&const DeepCollectionEquality().equals(other.itemRates, _itemRates)&&const DeepCollectionEquality().equals(other.borrowers, _borrowers)&&const DeepCollectionEquality().equals(other.lenders, _lenders)&&const DeepCollectionEquality().equals(other.records, _records)&&const DeepCollectionEquality().equals(other.retiredIds, _retiredIds)&&const DeepCollectionEquality().equals(other.auditLog, _auditLog));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,backupVersion,exportedAt,settings,const DeepCollectionEquality().hash(_itemRates),const DeepCollectionEquality().hash(_borrowers),const DeepCollectionEquality().hash(_lenders),const DeepCollectionEquality().hash(_records),const DeepCollectionEquality().hash(_retiredIds),const DeepCollectionEquality().hash(_auditLog));
+int get hashCode {
+    return Object.hash(runtimeType,backupVersion,exportedAt,settings,const DeepCollectionEquality().hash(_itemRates),const DeepCollectionEquality().hash(_borrowers),const DeepCollectionEquality().hash(_lenders),const DeepCollectionEquality().hash(_records),const DeepCollectionEquality().hash(_retiredIds),const DeepCollectionEquality().hash(_auditLog));
+}
 
 @override
 String toString() {
-  return 'BackupWrapper(backupVersion: $backupVersion, exportedAt: $exportedAt, settings: $settings, itemRates: $itemRates, borrowers: $borrowers, lenders: $lenders, records: $records, retiredIds: $retiredIds, auditLog: $auditLog)';
+    return 'BackupWrapper(backupVersion: $backupVersion, exportedAt: $exportedAt, settings: $settings, itemRates: $itemRates, borrowers: $borrowers, lenders: $lenders, records: $records, retiredIds: $retiredIds, auditLog: $auditLog)';
 }
 
 

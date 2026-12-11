@@ -3,14 +3,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:money_lending/app/app_launchers.dart';
 import 'package:money_lending/app/router.dart';
 import 'package:money_lending/core/clock/clock.dart';
-import 'package:money_lending/core/data/backup/backup_codec.dart';
+import 'package:money_lending/core/data/backup/backup_restore_service.dart';
+import 'package:money_lending/core/data/backup/backup_serializer.dart';
+import 'package:money_lending/core/data/backup/in_memory_file_exchange_service.dart';
 import 'package:money_lending/core/data/database/database.dart' show AppDatabase;
 import 'package:money_lending/core/data/providers/repository_providers.dart';
 import 'package:money_lending/core/domain/date_only.dart';
@@ -145,7 +147,6 @@ void main() {
         container: container,
         child: MaterialApp.router(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           routerConfig: router,
         ),
       ),
@@ -704,13 +705,26 @@ void main() {
         );
         final copiedItemId = lRec.items.first.id;
 
-        // Export JSON
-        final exportedJson = await BackupCodec.exportJson(db);
+        // Export JSON via BackupRestoreService + BackupSerializer
+        final snap = await BackupRestoreService.readFullSnapshot(db);
+        final exportedJson = BackupSerializer.encodeSnapshot(
+          snap,
+          exportedAtUtc: Clock.nowUtc(),
+        );
 
         // Import into fresh in-memory DB -> sourceItemId & custody state preserved!
         final db2 = AppDatabase.inMemory();
         addTearDown(db2.close);
-        await BackupCodec.importJson(db2, exportedJson);
+        final restore2 = BackupRestoreService(
+          db: db2,
+          fileExchange: InMemoryFileExchangeService(),
+          imagesRootPath: p.join(tempDir.path, 'images_db2'),
+        );
+        final prep2 = await restore2.preparePreviewFromJson(
+          exportedJson,
+          sourceLabel: 'custody.json',
+        );
+        await restore2.executeRestore(validated: prep2.validated);
         final container2 = ProviderContainer(
           overrides: [
             appDatabaseProvider.overrideWith((ref) => db2),
@@ -740,17 +754,26 @@ void main() {
 
         // Simulate legacy backup JSON (omits 'sourceItemId' key completely) -> defaults to null
         final legacyDecoded = jsonDecode(exportedJson) as Map<String, Object?>;
-        final legacyItems =
-            (legacyDecoded['ledgerItems'] as List<Object?>)
-                .cast<Map<String, Object?>>();
-        for (final itemMap in legacyItems) {
-          itemMap.remove('sourceItemId');
+        for (final recObj in (legacyDecoded['records'] as List<Object?>)) {
+          final recMap = recObj! as Map<String, Object?>;
+          for (final itemObj in (recMap['items'] as List<Object?>)) {
+            (itemObj! as Map<String, Object?>).remove('sourceItemId');
+          }
         }
         final legacyJson = jsonEncode(legacyDecoded);
 
         final db3 = AppDatabase.inMemory();
         addTearDown(db3.close);
-        await BackupCodec.importJson(db3, legacyJson);
+        final restore3 = BackupRestoreService(
+          db: db3,
+          fileExchange: InMemoryFileExchangeService(),
+          imagesRootPath: p.join(tempDir.path, 'images_db3'),
+        );
+        final prep3 = await restore3.preparePreviewFromJson(
+          legacyJson,
+          sourceLabel: 'custody_legacy.json',
+        );
+        await restore3.executeRestore(validated: prep3.validated);
         final container3 = ProviderContainer(
           overrides: [
             appDatabaseProvider.overrideWith((ref) => db3),

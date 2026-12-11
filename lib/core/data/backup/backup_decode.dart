@@ -3,16 +3,15 @@ import '../../domain/exceptions.dart';
 import '../../domain/record_type.dart';
 import '../../engine/ledger_engine.dart';
 
-/// §1.1, §1.7, §4 Backup JSON decoder (R618-5, R619-5, R4).
+/// Backup JSON decoder (§1.1, §1.7, D52).
 ///
-/// Allow-listed for double solely to receive raw decoded JSON numbers from older backups
-/// and pass them straight to the engine converters. Backup DTO fields are typed `num`.
+/// The ONLY file outside `ledger_engine.dart` allow-listed to bridge decoded
+/// JSON numbers straight into the engine's D52 converters, and the ONLY place
+/// legacy enum names (`GIVEN`/`TAKEN`) are mapped.
 abstract final class BackupDecode {
-  /// Maps legacy Kotlin enum names (`GIVEN` / `TAKEN`) as well as modern names
-  /// (`borrower` / `lender`) to [RecordType].
+  /// Maps legacy Kotlin names (`GIVEN` / `TAKEN`) and modern names (`borrower` / `lender`).
   static RecordType decodeRecordType(String raw) {
-    final normalized = raw.trim().toLowerCase();
-    switch (normalized) {
+    switch (raw.trim().toLowerCase()) {
       case 'given':
       case 'borrower':
         return RecordType.borrower;
@@ -27,10 +26,9 @@ abstract final class BackupDecode {
     }
   }
 
-  /// Maps legacy Kotlin status names (`ACTIVE` / `SETTLED`) and modern names to [RecordStatus].
+  /// Maps legacy Kotlin status names (`ACTIVE` / `SETTLED`) and modern names.
   static RecordStatus decodeRecordStatus(String raw) {
-    final normalized = raw.trim().toLowerCase();
-    switch (normalized) {
+    switch (raw.trim().toLowerCase()) {
       case 'active':
         return RecordStatus.active;
       case 'settled':
@@ -43,16 +41,14 @@ abstract final class BackupDecode {
     }
   }
 
-  /// Maps legacy lender types to [LenderType].
+  /// Maps lender types (`individual`, legacy `person` -> `individual`, `institution`).
   static LenderType decodeLenderType(String raw) {
-    final normalized = raw.trim().toLowerCase();
-    switch (normalized) {
+    switch (raw.trim().toLowerCase()) {
       case 'individual':
+      case 'person':
         return LenderType.individual;
       case 'institution':
         return LenderType.institution;
-      case 'person':
-        return LenderType.person;
       default:
         throw DomainValidationException(
           'Unknown lender type in backup: $raw',
@@ -60,7 +56,8 @@ abstract final class BackupDecode {
         );
     }
   }
-  /// Converts a decoded JSON rupee number to [Money].
+
+  /// Converts a decoded JSON rupee number to [Money] via the engine's D52 converter.
   static Money decodeRupees(
     num jsonNum, {
     required bool strict,
@@ -68,7 +65,7 @@ abstract final class BackupDecode {
     String? field,
     void Function()? onRounded,
   }) {
-    return Money.fromImportedDouble(
+    return moneyFromImportedDouble(
       jsonNum,
       strict: strict,
       transactionId: transactionId,

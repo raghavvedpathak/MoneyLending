@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import '../domain/app_settings.dart';
 import '../domain/ledger_record.dart';
 import '../domain/party.dart';
-import '../pdf/pdf_fonts.dart';
-import 'app_text.dart';
+import '../ui/app_text.dart';
+import 'pdf_fonts.dart';
 
-/// Asset paths for the bundled Noto Sans + Noto Sans Devanagari fonts (§Step 9).
+/// Asset paths for the bundled Noto Sans + Noto Sans Devanagari fonts (Step 9).
 abstract final class PdfFontAssets {
   static const String notoSansRegular = 'assets/fonts/NotoSans-Regular.ttf';
   static const String notoSansBold = 'assets/fonts/NotoSans-Bold.ttf';
@@ -18,10 +18,10 @@ abstract final class PdfFontAssets {
       'assets/fonts/NotoSansDevanagari-Bold.ttf';
 }
 
-/// UI-isolate loader and Devanagari 3x rasterizer for PDF generation (§Step 9, P-SPIKE-1).
+/// UI-isolate loader and Devanagari 3x rasterizer for PDF generation (Step 9, P-SPIKE-1).
 ///
 /// Loads the bundled Noto TTF fonts from [rootBundle], registers them into `dart:ui`
-/// font loader, and pre-rasterizes all unique Devanagari runs in [candidateTexts] at
+/// font loader, and pre-rasterizes all unique Devanagari runs in `candidateTexts` at
 /// `3.0x` scale so `compute()` PDF isolates embed crisp shaped conjuncts & matras
 /// without requiring OpenType GSUB/GPOS shaping in `package:pdf`.
 abstract final class PdfFontLoader {
@@ -40,16 +40,20 @@ abstract final class PdfFontLoader {
     Uint8List dev,
     Uint8List devBold,
   })> _ensureFontBytesLoaded() async {
-    _baseBytes ??=
-        (await rootBundle.load(PdfFontAssets.notoSansRegular)).buffer.asUint8List();
-    _boldBytes ??=
-        (await rootBundle.load(PdfFontAssets.notoSansBold)).buffer.asUint8List();
-    _devBytes ??= (await rootBundle.load(PdfFontAssets.notoSansDevanagariRegular))
+    _baseBytes ??= (await rootBundle.load(PdfFontAssets.notoSansRegular))
         .buffer
         .asUint8List();
-    _devBoldBytes ??= (await rootBundle.load(PdfFontAssets.notoSansDevanagariBold))
+    _boldBytes ??= (await rootBundle.load(PdfFontAssets.notoSansBold))
         .buffer
         .asUint8List();
+    _devBytes ??=
+        (await rootBundle.load(PdfFontAssets.notoSansDevanagariRegular))
+            .buffer
+            .asUint8List();
+    _devBoldBytes ??=
+        (await rootBundle.load(PdfFontAssets.notoSansDevanagariBold))
+            .buffer
+            .asUint8List();
 
     if (!_uiFontsRegistered) {
       await ui.loadFontFromList(_baseBytes!, fontFamily: 'Noto Sans');
@@ -184,7 +188,7 @@ List<String> collectStatementCandidateTexts({
 }) {
   return <String>[
     businessInfo.name,
-    businessInfo.phone,
+    if (businessInfo.phone != null) businessInfo.phone!,
     businessInfo.address,
     ?partyName,
     ?partyAddress,
@@ -207,7 +211,7 @@ List<String> collectAllBorrowersCandidateTexts({
 }) {
   return <String>[
     businessInfo.name,
-    businessInfo.phone,
+    if (businessInfo.phone != null) businessInfo.phone!,
     businessInfo.address,
     for (final b in borrowers) ...[
       b.name,
@@ -223,11 +227,34 @@ List<String> collectAllLendersCandidateTexts({
 }) {
   return <String>[
     businessInfo.name,
-    businessInfo.phone,
+    if (businessInfo.phone != null) businessInfo.phone!,
     businessInfo.address,
     for (final l in lenders) ...[
       l.name,
       if (l.institutionDetails != null) l.institutionDetails!,
+    ],
+  ];
+}
+
+/// Collects candidate Devanagari strings for a D70 Settlement Receipt PDF.
+List<String> collectSettlementReceiptCandidateTexts({
+  required AppSettings businessInfo,
+  required LedgerRecord record,
+  Borrower? borrower,
+  Lender? lender,
+}) {
+  final partyName = borrower?.name ?? lender?.name;
+  return <String>[
+    businessInfo.name,
+    if (businessInfo.phone != null) businessInfo.phone!,
+    businessInfo.address,
+    ?partyName,
+    if (borrower?.address != null) borrower!.address!,
+    if (lender?.institutionDetails != null) lender!.institutionDetails!,
+    for (final item in record.items) ...[
+      item.name,
+      item.itemCategory,
+      if (item.description != null) item.description!,
     ],
   ];
 }

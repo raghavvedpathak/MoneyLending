@@ -1,23 +1,18 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/data/providers/repository_providers.dart';
-import '../../../core/domain/caps.dart';
 import '../../../core/domain/custody.dart';
-import '../../../core/domain/date_only.dart';
 import '../../../core/domain/ledger_item.dart';
 import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/party_option.dart';
 import '../../../core/domain/record_type.dart';
-import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/entry_callbacks.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/add_edit_record_provider.dart';
 import '../providers/item_entry_notifier.dart';
-import 'full_screen_photo_viewer.dart';
 import 'item_entry_subform.dart';
 
 /// Add / Edit Ledger Record form shown as a scrollable bottom sheet in Compact
@@ -71,6 +66,7 @@ class _AddEditRecordBottomSheetState
   final GlobalKey<DateInputFieldState> _startDateFieldKey = GlobalKey();
   final GlobalKey<DateInputFieldState> _endDateFieldKey = GlobalKey();
   bool _syncingRateController = false;
+  bool _saveInProgress = false;
 
   @override
   void initState() {
@@ -90,10 +86,25 @@ class _AddEditRecordBottomSheetState
     super.dispose();
   }
 
-  Future<void> _handleCancel(AddEditRecordNotifier notifier) async {
+  Future<void> _discardAndClose(AddEditRecordNotifier notifier) async {
     await notifier.discardTempPhotos();
     if (mounted) {
-      await closeAppModal<LedgerRecord?>(context);
+      Navigator.of(context).pop<LedgerRecord?>(null);
+    }
+  }
+
+  Future<void> _requestClose(
+    AddEditRecordState state,
+    AddEditRecordNotifier notifier,
+  ) async {
+    if (state.isSaving || _saveInProgress) return;
+    if (!state.hasUnsavedChanges) {
+      await _discardAndClose(notifier);
+      return;
+    }
+    final discard = await showDiscardChangesDialog(context);
+    if (discard && mounted) {
+      await _discardAndClose(notifier);
     }
   }
 
@@ -112,52 +123,64 @@ class _AddEditRecordBottomSheetState
   }
 
   Future<void> _handleSave(AddEditRecordNotifier notifier) async {
-    // Synchronously validate date text fields even if focus has not left them yet
-    final startValid = _startDateFieldKey.currentState?.validateNow() ?? true;
-    final endValid = _endDateFieldKey.currentState?.validateNow() ?? true;
-    if (!startValid || !endValid) return;
+    if (_saveInProgress) return;
+    final currentBeforeValidate = ref.read(addEditRecordNotifierProvider(_args));
+    if (currentBeforeValidate.isSaving) return;
 
-    final current = ref.read(addEditRecordNotifierProvider(_args));
-    if (!current.canSave) return;
+    _saveInProgress = true;
+    try {
+      // Synchronously validate date text fields even if focus has not left them yet
+      final startValid =
+          _startDateFieldKey.currentState?.validateNow() ?? true;
+      final endValid = _endDateFieldKey.currentState?.validateNow() ?? true;
+      if (!startValid || !endValid) return;
 
-    final preview = notifier.buildConfirmationPreview();
-    if (preview != null) {
-      final confirmed = await showAppDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          return AppDialog.alert(
-            title: const Text('Recalculate payment splits?'),
-            actions: [
-              AppButton.ghost(
-                key: const Key('split_confirm_cancel_btn'),
-                onPressed: () => closeAppModal<bool>(dialogContext, false),
-                child: const Text(AppText.actionCancel),
-              ),
-              AppButton(
-                key: const Key('split_confirm_proceed_btn'),
-                onPressed: () => closeAppModal<bool>(dialogContext, true),
-                child: const Text('Update & Recalculate'),
-              ),
-            ],
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(AppText.formatRecalculatesSplits(preview.paymentCount)),
-                const Gap(AppTokens.space12),
-                Text('Previous Total due: ${formatCurrency(preview.oldTotalDue)}'),
-                Text('New Total due: ${formatCurrency(preview.newTotalDue)}'),
+      final current = ref.read(addEditRecordNotifierProvider(_args));
+      if (!current.canSave) return;
+
+      final preview = notifier.buildConfirmationPreview();
+      if (preview != null) {
+        final confirmed = await showAppDialog<bool>(
+          context: context,
+          builder: (dialogContext) {
+            return AppDialog.alert(
+              title: const Text('Recalculate payment splits?'),
+              actions: [
+                AppButton.ghost(
+                  key: const Key('split_confirm_cancel_btn'),
+                  onPressed: () => closeAppModal<bool>(dialogContext, false),
+                  child: const Text(AppText.actionCancel),
+                ),
+                AppButton(
+                  key: const Key('split_confirm_proceed_btn'),
+                  onPressed: () => closeAppModal<bool>(dialogContext, true),
+                  child: const Text('Update & Recalculate'),
+                ),
               ],
-            ),
-          );
-        },
-      );
-      if (confirmed != true || !mounted) return;
-    }
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(AppText.formatRecalculatesSplits(preview.paymentCount)),
+                  const Gap(AppTokens.space12),
+                  Text(
+                    'Previous Total due: ${formatCurrency(preview.oldTotalDue)}',
+                  ),
+                  Text('New Total due: ${formatCurrency(preview.newTotalDue)}'),
+                ],
+              ),
+            );
+          },
+        );
+        if (confirmed != true || !mounted) return;
+      }
 
-    final saved = await notifier.save();
-    if (saved != null && mounted) {
-      await closeAppModal<LedgerRecord?>(context, saved);
+      final saved = await notifier.save();
+      if (saved != null && mounted) {
+        Navigator.of(context).pop<LedgerRecord?>(saved);
+      }
+    } finally {
+      _saveInProgress = false;
     }
   }
 
@@ -181,68 +204,15 @@ class _AddEditRecordBottomSheetState
       }
     }
 
-    final borrowersAsync = ref.watch(borrowersProvider);
-    final lendersAsync = ref.watch(lendersProvider);
-    final activeRecordsAsync = ref.watch(allActiveRecordsProvider);
-    final allRecordsAsync = ref.watch(allRecordsProvider);
-
-    final borrowers = borrowersAsync.asData?.value ?? const <Borrower>[];
-    final lenders = lendersAsync.asData?.value ?? const <Lender>[];
-    final activeRecords =
-        activeRecordsAsync.asData?.value ?? const <LedgerRecord>[];
-    final allRecords = allRecordsAsync.asData?.value ?? activeRecords;
-
-    final borrowersById = {for (final b in borrowers) b.id: b};
-    final lendersById = {for (final l in lenders) l.id: l};
-    final activeCountByBorrower = <String, int>{};
-    final activeCountByLender = <String, int>{};
-    final activeBorrowerRecords = <LedgerRecord>[];
-    final linkedLendersByBorrowerRecordId = <String, List<LedgerRecord>>{};
-    for (final rec in activeRecords) {
-      if (rec.type.isBorrower) {
-        activeBorrowerRecords.add(rec);
-        if (rec.borrowerId != null) {
-          activeCountByBorrower[rec.borrowerId!] =
-              (activeCountByBorrower[rec.borrowerId!] ?? 0) + 1;
-        }
-      } else if (rec.lenderId != null) {
-        activeCountByLender[rec.lenderId!] =
-            (activeCountByLender[rec.lenderId!] ?? 0) + 1;
-      }
-    }
-    for (final rec in allRecords) {
-      if (rec.type.isLender && rec.linkedRecordId != null) {
-        linkedLendersByBorrowerRecordId
-            .putIfAbsent(rec.linkedRecordId!, () => <LedgerRecord>[])
-            .add(rec);
-      }
-    }
-    activeBorrowerRecords.sort((a, b) => b.startDate.compareTo(a.startDate));
-
+    final ctxData = ref.watch(recordEntryContextProvider);
+    final borrowersById = ctxData.borrowersById;
+    final lendersById = ctxData.lendersById;
+    final activeBorrowerRecords = ctxData.activeBorrowerRecords;
+    final linkedLendersByBorrowerRecordId =
+        ctxData.linkedLendersByBorrowerRecordId;
     final partyOptions = state.type.isBorrower
-        ? [
-            for (final b in borrowers)
-              PartyOption(
-                id: b.id,
-                displayId: b.displayId,
-                name: b.name,
-                partyType: PartyType.borrower,
-                subtitle: b.phone,
-                activeRecordCount: activeCountByBorrower[b.id] ?? 0,
-              ),
-          ]
-        : [
-            for (final l in lenders)
-              PartyOption(
-                id: l.id,
-                displayId: l.displayId,
-                name: l.name,
-                partyType: PartyType.lender,
-                lenderType: l.lenderType,
-                subtitle: l.phone,
-                activeRecordCount: activeCountByLender[l.id] ?? 0,
-              ),
-          ];
+        ? ctxData.borrowerPartyOptions
+        : ctxData.lenderPartyOptions;
 
     final labels = RecordLabels.forType(state.type);
     final media = MediaQuery.of(context);
@@ -308,7 +278,7 @@ class _AddEditRecordBottomSheetState
           AppIconButton.ghost(
             key: const Key('record_sheet_close_btn'),
             enabled: !state.isSaving,
-            onPressed: () => _handleCancel(notifier),
+            onPressed: () => _requestClose(state, notifier),
             icon: const Icon(AppIcons.close),
           ),
         ],
@@ -328,7 +298,7 @@ class _AddEditRecordBottomSheetState
           AppButton.ghost(
             key: const Key('record_cancel_btn'),
             enabled: !state.isSaving,
-            onPressed: () => _handleCancel(notifier),
+            onPressed: () => _requestClose(state, notifier),
             child: const Text(AppText.actionCancel),
           ),
           AppButton(
@@ -398,7 +368,7 @@ class _AddEditRecordBottomSheetState
         key: _endDateFieldKey,
         value: state.noEndDate ? null : state.endDate,
         enabled: !state.noEndDate && !state.isSaving,
-        label: 'End Date',
+        label: AppText.pdfEndDateLabel,
         minDate: state.startDate,
         beforeMinErrorBuilder: (_) => AppText.errorEndDateBeforeStart,
         errorText: state.endDateError,
@@ -589,12 +559,12 @@ class _AddEditRecordBottomSheetState
                           const Gap(AppTokens.space12),
                           rateField,
                         ],
-                        if (state.principalMoney != null &&
-                            state.principalMoney! > Money.zero &&
-                            state.interestRateBp != null &&
-                            state.interestRateError == null) ...[
+                        if (state.interestPreview != null) ...[
                           const Gap(AppTokens.space12),
-                          _InterestCalculationPreviewCard(state: state),
+                          _InterestCalculationPreviewCard(
+                            type: state.type,
+                            preview: state.interestPreview!,
+                          ),
                         ],
                       ],
                     );
@@ -605,10 +575,10 @@ class _AddEditRecordBottomSheetState
 
               // Section 3: Collateral Items
               AppGlassSection(
-                title: 'Collateral Items',
+                title: AppText.pdfCollateralItemsLabel,
                 subtitle: state.items.isEmpty
                     ? 'Add pledged gold, silver, or other collateral items'
-                    : '${state.items.length} item(s) added to this record',
+                    : '${state.items.length} ${state.items.length == 1 ? 'item' : 'items'} added to this record',
                 icon: AppIcons.category,
                 trailing: state.items.isNotEmpty
                     ? AppBadge(child: Text('${state.items.length}'))
@@ -671,18 +641,41 @@ class _AddEditRecordBottomSheetState
     final useSingleScrollLayout =
         screenHeight < 700.0 || media.textScaler.scale(14.0) > 20.0;
 
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.escape): () =>
-            _handleCancel(notifier),
-      },
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: screenHeight * 0.9),
-        child: Padding(
-          padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-          child: useSingleScrollLayout
-              ? SingleChildScrollView(
-                  child: Column(
+    return UnsavedChangesPopScope(
+      hasUnsavedChanges: state.hasUnsavedChanges && !state.isSaving,
+      onDiscard: () => _discardAndClose(notifier),
+      child: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              _requestClose(state, notifier),
+        },
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: screenHeight * 0.9),
+          child: Padding(
+            padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+            child: useSingleScrollLayout
+                ? SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        headerWidget,
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: colors.borderSubtle,
+                        ),
+                        keyedFormBody,
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: colors.borderSubtle,
+                        ),
+                        footerWidget,
+                      ],
+                    ),
+                  )
+                : Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -692,7 +685,11 @@ class _AddEditRecordBottomSheetState
                         thickness: 1,
                         color: colors.borderSubtle,
                       ),
-                      keyedFormBody,
+                      Flexible(
+                        child: SingleChildScrollView(
+                          child: keyedFormBody,
+                        ),
+                      ),
                       Divider(
                         height: 1,
                         thickness: 1,
@@ -701,30 +698,7 @@ class _AddEditRecordBottomSheetState
                       footerWidget,
                     ],
                   ),
-                )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    headerWidget,
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: colors.borderSubtle,
-                    ),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: keyedFormBody,
-                      ),
-                    ),
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: colors.borderSubtle,
-                    ),
-                    footerWidget,
-                  ],
-                ),
+          ),
         ),
       ),
     );
@@ -821,11 +795,7 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
     final semantic = context.appColors;
     final linkedCustody = state.linkedRecordId == null
         ? RecordCustodyInfo.empty
-        : (ref
-                .watch(recordCustodyProvider(state.linkedRecordId!))
-                .asData
-                ?.value ??
-            RecordCustodyInfo.empty);
+        : ref.watch(recordEntryLinkedCustodyProvider(state.linkedRecordId!));
 
     if (state.linkedRecordIsReadOnlySettled) {
       return AppGlassCard(
@@ -1077,9 +1047,9 @@ class _CommittedItemCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final photoStore = ref.watch(photoStoreProvider);
+    final photoStore = ref.watch(recordEntryPhotoStoreProvider);
     final d = row.draft;
-    final fineMg = calculateFineWeightMg(d.weightMg, d.purityBp);
+    final fineMg = row.fineWeightMg;
     final theme = Theme.of(context);
 
     return AppGlassCard(
@@ -1165,11 +1135,15 @@ class _CommittedItemCard extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(AppTokens.radius8),
                     onTap: () => FullScreenPhotoViewer.show(
                       context,
+                      photoStore: photoStore,
                       relativePaths: [
                         for (final p in d.photos) p.relativePath,
                       ],
                       initialIndex: idx,
                       title: d.name,
+                      lockedProvider: photoViewerLockedProvider,
+                      onEnforceSecure:
+                          ref.read(enforcePhotoViewerSecureProvider),
                     ),
                     child: LazyPhotoThumbnail(
                       relativePath: d.photos[idx].relativePath,
@@ -1199,53 +1173,41 @@ class _CommittedItemCard extends ConsumerWidget {
 }
 
 class _InterestCalculationPreviewCard extends StatelessWidget {
-  final AddEditRecordState state;
+  final RecordType type;
+  final RecordInterestPreview preview;
 
-  const _InterestCalculationPreviewCard({required this.state});
+  const _InterestCalculationPreviewCard({
+    required this.type,
+    required this.preview,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final principal = state.principalMoney!;
-    final rateBp = state.interestRateBp!;
-    final monthlyInterest = calculateInterestForPeriod(principal, rateBp, 2);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final semantic = context.appColors;
 
     String? estimatedPeriodText;
-    if (state.startDate != null &&
-        state.startDateError == null &&
-        state.endDateError == null) {
-      final start = state.startDate!;
-      final DateOnly rawTarget =
-          state.noEndDate ? state.today : (state.endDate ?? state.today);
-      if (rawTarget >= start) {
-        final capDate = addMonths(start, LedgerCaps.maxLoanMonths);
-        final effEnd = capDate < rawTarget ? capDate : rawTarget;
-        final halfMonths = getHalfMonthsBetween(start, effEnd);
-        final estimatedInterest = calculateInterestForPeriod(
-          principal,
-          rateBp,
-          halfMonths,
-        );
-        final estimatedTotal = principal + estimatedInterest;
-        final interestLabel =
-            state.type.isBorrower ? 'interest accrued' : 'interest payable';
-        estimatedPeriodText =
-            'Estimated $interestLabel (${AppText.formatHalfMonthsDuration(halfMonths)}): ${formatCurrency(estimatedInterest)} · Total ${formatCurrency(estimatedTotal)}';
-      }
+    if (preview.halfMonths != null &&
+        preview.estimatedInterest != null &&
+        preview.estimatedTotal != null) {
+      final interestLabel =
+          type.isBorrower ? 'interest accrued' : 'interest payable';
+      estimatedPeriodText =
+          'Estimated $interestLabel (${AppText.formatHalfMonthsDuration(preview.halfMonths!)}): ${formatCurrency(preview.estimatedInterest!)} · Total ${formatCurrency(preview.estimatedTotal!)}';
     }
 
     return AppGlassCard(
       key: const Key('record_interest_preview_card'),
-      tintColor: state.type.isBorrower
+      tintColor: type.isBorrower
           ? colors.primaryContainer.withValues(alpha: 0.45)
-          : context.appColors.amberContainer.withValues(alpha: 0.55),
+          : semantic.amberContainer.withValues(alpha: 0.55),
       padding: const EdgeInsets.all(AppTokens.space12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Monthly interest: ${formatCurrency(monthlyInterest)}/month',
+            'Monthly interest: ${formatCurrency(preview.monthlyInterest)}/month',
             style: theme.textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.w600,
               color: colors.onSurface,

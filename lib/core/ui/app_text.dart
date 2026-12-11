@@ -1,21 +1,26 @@
 import '../domain/caps.dart';
 import '../domain/date_only.dart';
+import '../domain/money.dart';
+import '../domain/payment_check.dart';
 import '../domain/record_type.dart';
 import '../format/format.dart';
-import '../engine/ledger_engine.dart';
 
 /// Central wording and text table for the entire application (§1.7, D57, D61).
 ///
 /// Pure Dart (no Flutter imports), isolate-safe for PDF compute() and AndroidAlarmManager isolates.
 /// Every user-visible string in the application is declared here.
 abstract final class AppText {
-  // App Identity
+  // App Identity & Common Symbols
   static const String appName = 'Money Lending';
+  static const String currencySymbol = '₹';
+  static const String dateInputPlaceholder = 'DD/MM/YYYY';
 
   // Navigation Tabs
   static const String tabDashboard = 'Dashboard';
+  static const String tabCompactDashboard = 'Home';
   static const String tabLedger = 'Ledger';
   static const String tabBorrowersAndLenders = 'Borrowers & Lenders';
+  static const String tabCompactParties = 'Parties';
   static const String tabBorrowers = 'Borrowers';
   static const String tabLenders = 'Lenders';
   static const String tabReports = 'Reports';
@@ -31,8 +36,16 @@ abstract final class AppText {
   static const String actionAddPayment = 'Add Payment';
   static const String actionNewRecord = 'New Record';
   static const String actionExportPdf = 'Export PDF';
-  static const String actionBackupNow = 'Backup Now';
   static const String actionRestore = 'Restore';
+  static const String actionConfirm = 'Confirm';
+
+  // Shared UI Controls
+  static const String statusActive = 'Active';
+  static const String statusSettled = 'Settled';
+  static const String selectAnOption = 'Select an option';
+  static const String searchOptionsHint = 'Search options';
+  static const String noMatchingOptions = 'No matching options found.';
+  static String formatTypeWordToConfirm(String word) => 'Type $word to confirm';
 
   // Dialogs & Confirmations
   static const String dialogDiscardChangesTitle = 'Discard changes?';
@@ -54,8 +67,6 @@ abstract final class AppText {
       'Photo is too large (over 40 megapixels). Use a smaller photo.';
   static const String errorPhotoSizeLimit =
       'Photo exceeds 25 MB limit. Use a smaller photo.';
-  static const String errorVersionMismatch =
-      'Unsupported backup format version.';
   static const String errorRequiredField = 'This field is required';
 
   static String errorDateAfter(String maxDate) => 'Date cannot be after $maxDate';
@@ -71,7 +82,6 @@ abstract final class AppText {
   // J.3 Payment Messages & Banners
   static const String bannerFullySettled = 'Fully settled by existing payments';
   static const String bannerRefundIssued = 'Refund issued to borrower';
-  static const String bannerRateStale = 'Item market rate is stale. Update recommended.';
   static const String bannerBackupReminder =
       'Backup recommended: you have unbacked-up records.';
   static const String badgeWrittenOffAtSettlement = 'Written off at settlement';
@@ -109,13 +119,18 @@ abstract final class AppText {
   static const String photoRemove = 'Remove photo';
   static const String borrowerPhotoConsentNotice =
       'Borrower photos are personal data. Tell the borrower and get consent before taking one.';
-  static const String errorMaxItemPhotos = PhotoCaps.errorMaxPhotosPerItem;
+  static const String errorMaxItemPhotos = 'At most 5 photos per item';
   static const String dialogRemovePaidItemPhotoTitle = 'Remove item photo?';
   static const String dialogRemovePaidItemPhotoMessage =
       'This record already has payments. Collateral photos are evidence of the item’s condition at lending. Remove this photo?';
+  static const String photoCannotBeShown = 'Photo cannot be shown';
+  static const String photoViewerLockedMessage =
+      'App locked — unlock to view photo';
 
-  static String formatRiskSummary(int count, Money totalExposure) =>
-      '$count records at risk today · ${formatCurrency(totalExposure)} total exposure';
+  static String formatRiskSummary(int count, Money totalExposure) {
+    final unit = count == 1 ? 'record' : 'records';
+    return '$count $unit at risk today · ${formatCurrency(totalExposure)} total exposure';
+  }
 
   static String formatRateMissingChip(String category) =>
       'Rate missing for $category';
@@ -170,8 +185,10 @@ abstract final class AppText {
       'No rate recorded for ${formatDate(start)} — today’s rate was used; change it if it was different';
   static String formatInterestStopsOn(DateOnly date) =>
       'Interest stops on ${formatDate(date)}';
-  static String formatRecalculatesSplits(int count) =>
-      'This recalculates $count payment splits. Statements already issued will no longer match.';
+  static String formatRecalculatesSplits(int count) {
+    final unit = count == 1 ? 'payment split' : 'payment splits';
+    return 'This recalculates $count $unit. Statements already issued will no longer match.';
+  }
 
   static String formatRepledgedFrom(String source, String borrower) =>
       'Re-pledged from $source ($borrower)';
@@ -260,17 +277,29 @@ abstract final class AppText {
   static String formatDeleteRecordConfirmation(
     int paymentCount,
     int linkedCount,
-  ) =>
-      'This record has $paymentCount payment(s) and $linkedCount linked record(s). Deleting it permanently removes them, and their numbers will not be reused.';
+  ) {
+    final pUnit = paymentCount == 1 ? 'payment' : 'payments';
+    final lUnit = linkedCount == 1 ? 'linked record' : 'linked records';
+    return 'This record has $paymentCount $pUnit and $linkedCount $lUnit. Deleting it permanently removes them, and their numbers will not be reused.';
+  }
 
   static String formatConfirmDeleteParty(String name, String displayId) =>
       'Delete $name ($displayId)? This cannot be undone.';
 
   static String formatBorrowerHasRecords(int count) =>
-      'This borrower still has $count record(s). Delete them first.';
+      'This borrower still has $count ${count == 1 ? 'record' : 'records'}. Delete them first.';
 
   static String formatLenderHasRecords(int count) =>
-      'This lender still has $count record(s). Delete them first.';
+      'This lender still has $count ${count == 1 ? 'record' : 'records'}. Delete them first.';
+
+  // D67 — Payment optional note & D70 — Settlement receipt CTA
+  static const String paymentNoteLabel = 'Note (optional)';
+  static const String paymentNoteHint = 'Optional note (up to 200 characters)';
+  static const String errorPaymentNoteTooLong =
+      'Note cannot exceed 200 characters';
+  static const String recordSettledMessage = 'Record settled';
+  static const String actionPrintReceipt = 'Print receipt';
+  static const String actionSettlementReceiptPdf = 'Settlement receipt (PDF)';
 
   static String formatReopenRecordDialog(String transactionId) =>
       'Reopen $transactionId? Interest will run again from the start date until you settle it again.';
@@ -298,8 +327,6 @@ abstract final class AppText {
   static const String reportExportAllLendersPdf = 'Export all Lenders (PDF)';
   static const String lenderTypeIndividual = 'Individual';
   static const String lenderTypeInstitution = 'Institution';
-  static const String pdfExportPendingStep9 =
-      'PDF report export is added in Step 9.';
 
   static String formatCollateralNotChecked(Iterable<String> categories) =>
       'Collateral not checked for ${categories.join(', ')}';
@@ -371,6 +398,57 @@ abstract final class AppText {
 
   static String formatPdfSavedMessage(String path) => 'Saved to $path';
 
+  // D70 — Settlement and Collateral Return Receipt
+  static const String pdfBorrowerReceiptTitle =
+      'Settlement and Collateral Return Receipt';
+  static const String pdfLenderReceiptTitle =
+      'Settlement and Collateral Return Acknowledgement';
+  static const String pdfSettledOnLabel = 'Settled on';
+  static const String pdfColNo = 'No.';
+  static const String pdfColDescription = 'Description';
+  static const String pdfColWeight = 'Weight';
+  static const String pdfColPurity = 'Purity';
+  static const String pdfItemsCountLabel = 'Total items';
+  static const String pdfSignatureBorrower = 'Signature of Borrower';
+  static const String pdfSignatureLender = 'Signature of Lender';
+  static const String pdfSignatureDateLabel = 'Date';
+  static const String pdfSubjectReceiptPrefix = 'Settlement receipt';
+
+  static String formatPdfAuthorisedSignature(String businessName) =>
+      'Authorised signature — $businessName';
+
+  static String formatPdfReceiptSubject(String name) =>
+      '$pdfSubjectReceiptPrefix — $name';
+
+  static String formatSettlementReceiptDeclaration({
+    required RecordType recordType,
+    required String partyName,
+    required String partyDisplayId,
+    required String transactionId,
+    required String businessName,
+    required bool hasItems,
+  }) {
+    final biz = businessName.trim().isEmpty ? appName : businessName.trim();
+    if (recordType == RecordType.borrower) {
+      final itemsClause = hasItems
+          ? ' and that I have received back, in full and in good condition, all the items listed above'
+          : '';
+      return 'I, $partyName ($partyDisplayId), confirm that record $transactionId with $biz is settled as shown above$itemsClause. '
+          'I have no further claim against $biz in respect of this record.';
+    }
+    final itemsClause = hasItems
+        ? ' and that I have returned to $biz, in full and in good condition, all the items listed above'
+        : '';
+    return 'I, $partyName ($partyDisplayId), confirm that record $transactionId with $biz is settled as shown above$itemsClause. '
+        'I have no further claim against $biz in respect of this record.';
+  }
+
+  // D65 — Automatic backup notifications
+  static String formatBackupSavedNotification(String dateTimeText) =>
+      'Backup saved · $dateTimeText · Documents/MoneyLending';
+  static String formatBackupFailedNotification(String reason) =>
+      'Backup failed: $reason. Tap to fix.';
+
   // Step 10 — Settings, JSON Backup/Restore, App Lock & Notifications (R67-8, R67-9, R612-4)
   static const String noBackupFolderSet = 'No backup folder set';
   static const String backupFolderInsideAppError =
@@ -387,13 +465,14 @@ abstract final class AppText {
       'Cross-device transfer (Android ↔ Windows) works by exporting a backup and importing it here as replace-all. There is no merge or live sync — the last import wins.';
   static const String clearAllDataTitle = 'Clear all data';
   static const String clearAllDataConfirmMessage =
-      'This permanently deletes all borrowers, lenders, records, payments, audit log entries, retired IDs, and photos. '
-      'Your business info and settings, item rates, and app lock (PIN) are kept. '
+      'This permanently deletes all borrowers, lenders, records, payments, audit log entries, retired IDs, and local photos. '
+      'Your business info and settings, item rates, app lock (PIN), and your backup folder (MoneyLending) and its files are kept. '
       'Numbering restarts at 01, all safety copies are deleted, and the last restore can no longer be undone. '
       'Type DELETE to confirm.';
   static const String resetAppTitle = 'Reset app';
   static const String resetAppConfirmMessage =
-      'This erases everything on this device: ledger data, audit log, retired IDs, business info and settings, item rates, the PIN, safety copies, last backup time, and all photos, returning the app to first run. Numbering restarts at 01. '
+      'This erases everything on this device: ledger data, audit log, retired IDs, business info and settings, item rates, the PIN, safety copies, last backup time, and all local photos, returning the app to first run. '
+      'Your backup folder (MoneyLending) and its files are kept. Numbering restarts at 01. '
       'Type RESET to confirm.';
   static const String notificationDetailCountsOnly = 'Counts only';
   static const String notificationDetailNamesAmounts =
@@ -424,11 +503,9 @@ abstract final class AppText {
     errorUnsupportedPhotoFormat,
     errorPhotoTooLarge,
     errorPhotoSizeLimit,
-    errorVersionMismatch,
     errorRequiredField,
     bannerFullySettled,
     bannerRefundIssued,
-    bannerRateStale,
     bannerBackupReminder,
     badgeWrittenOffAtSettlement,
     allRecordsSafeToday,
@@ -493,7 +570,6 @@ abstract final class AppText {
     reportExportAllLendersPdf,
     lenderTypeIndividual,
     lenderTypeInstitution,
-    pdfExportPendingStep9,
     pdfBorrowerStatementTitle,
     pdfLenderStatementTitle,
     pdfAllBorrowersReportTitle,
@@ -573,6 +649,15 @@ abstract final class AppText {
     actionUndoLastRestore,
     appLockEnterPinToTurnOff,
     appLockPinLengthError,
+    recordSettledMessage,
+    actionPrintReceipt,
+    actionSettlementReceiptPdf,
+    pdfBorrowerReceiptTitle,
+    pdfLenderReceiptTitle,
+    pdfSignatureBorrower,
+    pdfSignatureLender,
+    errorPaymentNoteTooLong,
+    photoCannotBeShown,
   ];
 }
 
@@ -635,13 +720,6 @@ class RecordLabels {
   String formatSettleRefund(Money amount) =>
       settleRefundLabel.replaceAll('{amount}', formatCurrency(amount));
 
-  // Legacy accessor compatibility
-  static String actionVerb(RecordType type) => type.actionVerb;
-  static String dateLabelFor(RecordType type) => type.dateLabel;
-  static String totalDueTodayLabel(RecordType type) => type.totalDueTodayLabel;
-  static String dashboardTotalLabel(RecordType type) => type.dashboardTotalLabel;
-  static String entityName(RecordType type) => type.entityName;
-
   static String formattedMoney(Money amount) => formatCurrency(amount);
-  static String formattedDate(dynamic date) => formatDate(date);
+  static String formattedDate(Object date) => formatDate(date);
 }

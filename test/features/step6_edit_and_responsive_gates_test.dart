@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,8 +24,8 @@ import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
+import 'package:money_lending/core/ui/full_screen_photo_viewer.dart';
 import 'package:money_lending/features/record_entry/ui/add_edit_record_sheet.dart';
-import 'package:money_lending/features/record_entry/ui/full_screen_photo_viewer.dart';
 import 'package:path/path.dart' as p;
 
 Uint8List _testPng({int r = 200, int g = 160, int b = 40}) {
@@ -117,7 +117,6 @@ void main() {
         container: container,
         child: MaterialApp.router(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           routerConfig: router,
           builder: (context, child) {
             return MediaQuery(
@@ -348,7 +347,6 @@ void main() {
           await rRepo.settleRecord(
             bRec.id,
             settledDate: const DateOnly(2026, 9, 20),
-            writeOffAmount: const Money(990000),
             loadedUpdatedAt: (await rRepo.getRecordById(bRec.id))!.updatedAt,
           );
           router.go('/record/${bRec.id}');
@@ -668,8 +666,30 @@ void main() {
           );
           expect(dialogBox.width, lessThanOrEqualTo(640.0));
 
-          // Esc closes cleanly
+          // Esc closes cleanly when untouched
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await _pumpUntilSettled(tester);
+          expect(find.byType(AddEditRecordBottomSheet), findsNothing);
+
+          // Dirty form + Esc prompts "Discard changes?" before closing (Step 1 FIX-TARGETSDK-1)
+          await tester.tap(find.byKey(const Key('new_record_fab')));
+          await _pumpUntilSettled(tester);
+          await tester.tap(find.text(AppText.lendToBorrower));
+          await _pumpUntilSettled(tester);
+          await scrollAndEnterText(
+            tester,
+            find.byKey(const Key('record_principal_field')),
+            '5000',
+          );
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await _pumpUntilSettled(tester);
+          expect(find.text(AppText.dialogDiscardChangesTitle), findsOneWidget);
+          await tester.tap(find.text(AppText.actionKeepEditing));
+          await _pumpUntilSettled(tester);
+          expect(find.byType(AddEditRecordBottomSheet), findsOneWidget);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await _pumpUntilSettled(tester);
+          await tester.tap(find.text(AppText.actionDiscard));
           await _pumpUntilSettled(tester);
           expect(find.byType(AddEditRecordBottomSheet), findsNothing);
 

@@ -323,6 +323,7 @@ void main() {
         recordId: repoRec.id,
         amount: Money(-repoOverpay.paise),
         date: const DateOnly(2026, 1, 15),
+        today: const DateOnly(2026, 1, 15),
         loadedUpdatedAt: repoRec.updatedAt,
       );
       repoRec = (await recordRepo.getRecordById(repoRec.id))!;
@@ -408,11 +409,35 @@ void main() {
       var loadedB = (await recordRepo.getRecordById(bRec.id))!;
       final pPay = await recordRepo.addPayment(
         recordId: bRec.id,
-        amount: const Money(120000), // overpay ₹200
+        amount: const Money(100000),
         date: const DateOnly(2026, 2, 1),
         loadedUpdatedAt: loadedB.updatedAt,
       );
       loadedB = (await recordRepo.getRecordById(bRec.id))!;
+      loadedB = await recordRepo.updateRecord(
+        bRec.id,
+        RecordDraft(
+          type: RecordType.borrower,
+          borrowerId: b.id,
+          startDate: const DateOnly(2026, 1, 1),
+          principalAmount: const Money(80000), // downward edit creates ₹200 overpayment
+          interestRate: 0,
+        ),
+        [
+          ItemDraft(
+            id: bRec.items.first.id,
+            name: 'Gold Chain',
+            itemCategory: 'Gold',
+            weightMg: 5000,
+            purityBp: 9160,
+            rate: const Money(600000),
+            itemValue: const Money(2748000),
+            lendPercentageBp: 7500,
+            lendableAmount: const Money(2061000),
+          ),
+        ],
+        loadedUpdatedAt: loadedB.updatedAt,
+      );
       await expectLater(
         recordRepo.settleRecord(
           bRec.id,
@@ -933,7 +958,6 @@ void main() {
       final settledRec = await recordRepo.settleRecord(
         rec.id,
         settledDate: const DateOnly(2026, 4, 1),
-        writeOffAmount: const Money(100000),
         loadedUpdatedAt: rec.updatedAt,
       );
       final noPayActive = await recordRepo.insertRecordWithSequence(

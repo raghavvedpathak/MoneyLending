@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart';
 import '../../domain/date_only.dart';
-import '../../engine/ledger_engine.dart';
+import '../../domain/money.dart';
 
 /// Drift TypeConverter for [DateOnly] stored as TEXT `yyyy-MM-dd`.
 class DriftDateOnlyConverter extends TypeConverter<DateOnly, String> {

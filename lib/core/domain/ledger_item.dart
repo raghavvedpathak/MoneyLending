@@ -1,4 +1,4 @@
-import '../engine/ledger_engine.dart';
+import 'money.dart';
 import 'party.dart';
 
 /// §3 Collateral item domain model.

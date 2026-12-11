@@ -1,5 +1,5 @@
 import 'date_only.dart';
-import '../engine/ledger_engine.dart';
+import 'money.dart';
 
 /// §3 Payment domain model.
 class Payment {

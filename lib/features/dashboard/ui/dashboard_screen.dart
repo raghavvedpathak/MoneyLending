@@ -1,31 +1,30 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/dashboard_stats.dart';
 import '../../../core/domain/date_only.dart';
+import '../../../core/domain/money.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/risk.dart';
-import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/dashboard_provider.dart';
 
-/// Dashboard tab screen (v1-37 §10.1 tab 1, §Step 5).
+/// Dashboard tab screen (v1-37 §10.1 tab 1, Step 5, D50, D59, D68).
 class DashboardScreen extends ConsumerStatefulWidget {
-  final bool focusAlerts;
-  final Widget? backupBannerSlot;
-  final VoidCallback? onOpenOverdue;
-
   const DashboardScreen({
     super.key,
     this.focusAlerts = false,
     this.backupBannerSlot,
     this.onOpenOverdue,
   });
+
+  final bool focusAlerts;
+  final Widget? backupBannerSlot;
+  final VoidCallback? onOpenOverdue;
 
   @override
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
@@ -89,9 +88,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final uiState = ref.watch(dashboardNotifierProvider);
-    final liveRatesAsync = ref.watch(currentRatesProvider);
+    final liveRates = ref.watch(dashboardLiveRatesProvider);
     final semantic = context.appColors;
     final isCompact = windowClassOf(context).isCompact;
+
+    if (widget.focusAlerts &&
+        !_scrolledToAlerts &&
+        uiState is UiSuccess<DashboardViewData>) {
+      _scheduleScrollToAlerts();
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -134,7 +139,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               key: const Key('new_record_fab'),
               onPressed: () => showNewRecordTypeMenuAndSheet(context),
               icon: const Icon(AppIcons.add),
-              label: const Text('New Record'),
+              label: const Text(AppText.actionNewRecord),
             )
           : null,
       body: AppCanvasBackdrop(
@@ -167,7 +172,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 rateCardKey: _rateCardKey,
                 alertsSectionKey: _alertsSectionKey,
                 data: data,
-                liveRates: liveRatesAsync.asData?.value ?? data.debouncedRates,
+                liveRates: liveRates ?? data.debouncedRates,
                 backupBannerSlot: widget.backupBannerSlot,
                 onTapStaleRatesBanner: _scrollToRateCard,
                 onTapOverdueBanner: widget.onOpenOverdue ??
@@ -181,15 +186,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 }
 
 class _DashboardBody extends StatelessWidget {
-  final ScrollController scrollController;
-  final GlobalKey rateCardKey;
-  final GlobalKey alertsSectionKey;
-  final DashboardViewData data;
-  final List<ItemRate> liveRates;
-  final Widget? backupBannerSlot;
-  final VoidCallback onTapStaleRatesBanner;
-  final VoidCallback onTapOverdueBanner;
-
   const _DashboardBody({
     required this.scrollController,
     required this.rateCardKey,
@@ -200,6 +196,15 @@ class _DashboardBody extends StatelessWidget {
     required this.onTapStaleRatesBanner,
     required this.onTapOverdueBanner,
   });
+
+  final ScrollController scrollController;
+  final GlobalKey rateCardKey;
+  final GlobalKey alertsSectionKey;
+  final DashboardViewData data;
+  final List<ItemRate> liveRates;
+  final Widget? backupBannerSlot;
+  final VoidCallback onTapStaleRatesBanner;
+  final VoidCallback onTapOverdueBanner;
 
   @override
   Widget build(BuildContext context) {
@@ -219,13 +224,13 @@ class _DashboardBody extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Top optional backup reminder banner (Step 10)
+            // 1. Backup reminder banner (Step 10)
             if (backupBannerSlot != null) ...[
               backupBannerSlot!,
               const Gap(AppTokens.space12),
             ],
 
-            // Overdue banner (D59): below backup reminder banner and above stale-rate banner
+            // 2. Overdue banner (D59): directly below backup banner, above Rate Management Card
             if (data.overdueBannerCount > 0) ...[
               _OverdueBanner(
                 count: data.overdueBannerCount,
@@ -234,11 +239,14 @@ class _DashboardBody extends StatelessWidget {
               const Gap(AppTokens.space12),
             ],
 
-            // Portfolio Summary KPIs at the top (Google Pay / Groww fintech hierarchy)
-            _SummaryCardsGrid(stats: data.stats),
-            const Gap(AppTokens.space16),
+            // 3. (0) Rate Management Card (with D50 Add category row)
+            _RateManagementCard(
+              key: rateCardKey,
+              rates: liveRates,
+            ),
+            const Gap(AppTokens.space12),
 
-            // Stale-rate banner (R66-6): before the Risk Summary line
+            // 4. Stale-rate banner: directly after Rate Management Card, before Risk Summary
             if (data.oldestStaleRateDate != null) ...[
               _StaleRateBanner(
                 oldestDate: data.oldestStaleRateDate!,
@@ -247,18 +255,15 @@ class _DashboardBody extends StatelessWidget {
               const Gap(AppTokens.space12),
             ],
 
-            // Collection Alert Section (Risk Summary + at-risk unified cards)
+            // 5. (1) Collection Alert Section: between Rate Management Card and Summary Cards
             Container(
               key: alertsSectionKey,
               child: _CollectionAlertSection(data: data),
             ),
             const Gap(AppTokens.space16),
 
-            // Live Item Market Rate Management
-            _RateManagementCard(
-              key: rateCardKey,
-              rates: liveRates,
-            ),
+            // 6. (2) Borrowers, (3) Lenders, (4) Net Interest (accrued) cards
+            _SummaryCardsGrid(stats: data.stats),
           ],
         ),
       ),
@@ -267,13 +272,13 @@ class _DashboardBody extends StatelessWidget {
 }
 
 class _OverdueBanner extends StatelessWidget {
-  final int count;
-  final VoidCallback onTap;
-
   const _OverdueBanner({
     required this.count,
     required this.onTap,
   });
+
+  final int count;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -320,13 +325,13 @@ class _OverdueBanner extends StatelessWidget {
 }
 
 class _StaleRateBanner extends StatelessWidget {
-  final DateOnly oldestDate;
-  final VoidCallback onTap;
-
   const _StaleRateBanner({
     required this.oldestDate,
     required this.onTap,
   });
+
+  final DateOnly oldestDate;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -372,27 +377,30 @@ class _StaleRateBanner extends StatelessWidget {
 }
 
 class _RateManagementCard extends StatelessWidget {
-  final List<ItemRate> rates;
-
   const _RateManagementCard({
     super.key,
     required this.rates,
   });
+
+  final List<ItemRate> rates;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final sortedRates = List<ItemRate>.from(rates)
-      ..sort((a, b) =>
-          a.itemCategory.toLowerCase().compareTo(b.itemCategory.toLowerCase()));
+      ..sort(
+        (a, b) => a.itemCategory
+            .toLowerCase()
+            .compareTo(b.itemCategory.toLowerCase()),
+      );
 
     return AppGlassCard(
       padding: const EdgeInsets.all(AppTokens.space16),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isTightHeader = constraints.maxWidth < 340 ||
-              MediaQuery.textScalerOf(context).scale(14.0) > 20.0;
+              MediaQuery.textScalerOf(context).scale(14) > 20;
           final manageButton = AppButton.ghost(
             key: const Key('dash_manage_rates_btn'),
             size: AppButtonSize.sm,
@@ -438,46 +446,24 @@ class _RateManagementCard extends StatelessWidget {
                 ),
               ],
               const Gap(AppTokens.space12),
-              if (sortedRates.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(AppTokens.space12),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(AppTokens.radius12),
-                    border: Border.all(
-                      color: colors.outlineVariant.withValues(alpha: 0.75),
-                    ),
+              if (sortedRates.isEmpty) ...[
+                Text(
+                  AppText.emptyItemCategories,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        AppText.emptyItemCategories,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const Gap(AppTokens.space8),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: AppButton.tonal(
-                          size: AppButtonSize.sm,
-                          onPressed: () =>
-                              openPush(context, AppRoute.settingsItemRates),
-                          child: const Text('Add in Settings'),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                for (int i = 0; i < sortedRates.length; i++) ...[
+                ),
+                const Gap(AppTokens.space8),
+              ] else
+                for (var i = 0; i < sortedRates.length; i++) ...[
                   if (i > 0) const Gap(AppTokens.space8),
                   _RateCategoryRow(
                     key: ValueKey('dash_rate_${sortedRates[i].itemCategory}'),
                     rate: sortedRates[i],
                   ),
                 ],
+              const Gap(AppTokens.space12),
+              _AddCategoryRow(existingRates: sortedRates),
             ],
           );
         },
@@ -487,12 +473,12 @@ class _RateManagementCard extends StatelessWidget {
 }
 
 class _RateCategoryRow extends ConsumerStatefulWidget {
-  final ItemRate rate;
-
   const _RateCategoryRow({
     super.key,
     required this.rate,
   });
+
+  final ItemRate rate;
 
   @override
   ConsumerState<_RateCategoryRow> createState() => _RateCategoryRowState();
@@ -524,9 +510,7 @@ class _RateCategoryRowState extends ConsumerState<_RateCategoryRow> {
       rate: _editedRate,
     );
     if (!mounted) return;
-    setState(() {
-      _errorText = err;
-    });
+    setState(() => _errorText = err);
   }
 
   @override
@@ -569,6 +553,7 @@ class _RateCategoryRowState extends ConsumerState<_RateCategoryRow> {
             label: 'Rate (₹/g)',
             errorText: _errorText,
             textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _onUpdatePressed(),
             onChanged: (v) {
               setState(() {
                 _editedRate = v;
@@ -617,10 +602,155 @@ class _RateCategoryRowState extends ConsumerState<_RateCategoryRow> {
   }
 }
 
-class _CollectionAlertSection extends StatelessWidget {
-  final DashboardViewData data;
+/// D50 / D68 Add category row at the bottom of the Dashboard Rate Management Card.
+class _AddCategoryRow extends ConsumerStatefulWidget {
+  const _AddCategoryRow({required this.existingRates});
 
+  final List<ItemRate> existingRates;
+
+  @override
+  ConsumerState<_AddCategoryRow> createState() => _AddCategoryRowState();
+}
+
+class _AddCategoryRowState extends ConsumerState<_AddCategoryRow> {
+  final TextEditingController _nameController = TextEditingController();
+  Money? _rate;
+  String? _errorText;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onAddPressed() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final err = await ref.read(dashboardNotifierProvider.notifier).addCategory(
+            name: _nameController.text,
+            rate: _rate,
+            existingRates: widget.existingRates,
+          );
+      if (!mounted) return;
+      if (err == null) {
+        _nameController.clear();
+        setState(() {
+          _rate = null;
+          _errorText = null;
+        });
+      } else {
+        setState(() => _errorText = err);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = context.appColors;
+
+    return Container(
+      padding: const EdgeInsets.all(AppTokens.space12),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.75),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow = constraints.maxWidth < 460;
+          final nameField = AppFormField(
+            label: 'Add category',
+            child: AppInput(
+              key: const Key('dash_add_category_name'),
+              controller: _nameController,
+              enabled: !_saving,
+              placeholder: const Text('Category name'),
+              textInputAction: TextInputAction.next,
+              onChanged: (_) {
+                if (_errorText != null) setState(() => _errorText = null);
+              },
+            ),
+          );
+          final rateField = MoneyInputField(
+            key: const Key('dash_add_category_rate'),
+            value: _rate,
+            label: 'Rate (₹/g)',
+            enabled: !_saving,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _onAddPressed(),
+            onChanged: (v) {
+              setState(() {
+                _rate = v;
+                _errorText = null;
+              });
+            },
+          );
+          final addBtn = AppIconButton.tonal(
+            key: const Key('dash_add_category_btn'),
+            enabled: !_saving,
+            tooltip: 'Add category',
+            icon: const Icon(AppIcons.add, size: AppTokens.iconSizeSmall),
+            onPressed: _onAddPressed,
+          );
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (narrow) ...[
+                nameField,
+                const Gap(AppTokens.space8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(child: rateField),
+                    const Gap(AppTokens.space8),
+                    addBtn,
+                  ],
+                ),
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(flex: 2, child: nameField),
+                    const Gap(AppTokens.space8),
+                    Expanded(flex: 2, child: rateField),
+                    const Gap(AppTokens.space8),
+                    addBtn,
+                  ],
+                ),
+              if (_errorText != null) ...[
+                const Gap(AppTokens.space8),
+                Text(
+                  _errorText!,
+                  key: const Key('dash_add_category_error'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: semantic.red,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CollectionAlertSection extends StatelessWidget {
   const _CollectionAlertSection({required this.data});
+
+  final DashboardViewData data;
 
   @override
   Widget build(BuildContext context) {
@@ -688,16 +818,16 @@ class _CollectionAlertSection extends StatelessWidget {
 }
 
 class _AlertRecordCard extends StatelessWidget {
-  final RecordRisk risk;
-  final Borrower? borrower;
-  final VoidCallback onTap;
-
   const _AlertRecordCard({
     super.key,
     required this.risk,
     required this.borrower,
     required this.onTap,
   });
+
+  final RecordRisk risk;
+  final Borrower? borrower;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -854,9 +984,9 @@ class _AlertRecordCard extends StatelessWidget {
 }
 
 class _SummaryCardsGrid extends StatelessWidget {
-  final DashboardStats stats;
-
   const _SummaryCardsGrid({required this.stats});
+
+  final DashboardStats stats;
 
   @override
   Widget build(BuildContext context) {
@@ -865,13 +995,11 @@ class _SummaryCardsGrid extends StatelessWidget {
     final semantic = context.appColors;
     final isNeg = stats.netInterest.isNegative;
     final isPos = stats.netInterest > Money.zero;
-    final netColor = isNeg
-        ? semantic.red
-        : (isPos ? semantic.green : colors.onSurface);
+    final netColor =
+        isNeg ? semantic.red : (isPos ? semantic.green : colors.onSurface);
 
     return ResponsiveCardGrid(
       children: [
-        // Borrowers card (money lent · coming in)
         AppGlassCard(
           key: const Key('dashboard_borrowers_card'),
           padding: const EdgeInsets.all(AppTokens.space16),
@@ -960,8 +1088,6 @@ class _SummaryCardsGrid extends StatelessWidget {
             ],
           ),
         ),
-
-        // Lenders card (money borrowed · going out)
         AppGlassCard(
           key: const Key('dashboard_lenders_card'),
           padding: const EdgeInsets.all(AppTokens.space16),
@@ -1050,8 +1176,6 @@ class _SummaryCardsGrid extends StatelessWidget {
             ],
           ),
         ),
-
-        // Net interest (accrued) card
         AppGlassCard(
           key: const Key('dashboard_net_interest_card'),
           padding: const EdgeInsets.all(AppTokens.space16),

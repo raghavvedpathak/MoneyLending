@@ -1,59 +1,54 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_lending/core/data/backup/backup_decode.dart';
 import 'package:money_lending/core/domain/record_type.dart';
-import 'package:money_lending/core/domain/terminology.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 
 void main() {
-  group('§1.6 Terminology and RecordType [R4]', () {
-    test('Borrower domain labels and invariants', () {
+  group('§1.6 RecordLabels and RecordType [R4, D57]', () {
+    test('Borrower domain flags and UI RecordLabels', () {
       const type = RecordType.borrower;
+      final labels = RecordLabels.forType(type);
 
       expect(type.isBorrower, isTrue);
       expect(type.isLender, isFalse);
-      expect(type.entityName, 'Borrower');
-      expect(type.tableName, 'borrowers');
+      expect(type.toWireString(), 'borrower');
 
       // Word order rule: "lent" belongs to Borrower records
-      expect(type.actionVerb, 'lent');
-      expect(type.dateLabel, 'Date lent');
-      expect(type.totalDueTodayLabel, 'Total due today');
-      expect(type.dashboardTotalLabel, 'total lent');
-
-      // Legacy names
-      expect(LedgerTerminology.legacyCustomer, 'Customer');
-      expect(LedgerTerminology.legacyRecordGiven, 'GIVEN');
+      expect(labels.typeLabel, 'Lent to Borrower');
+      expect(labels.dateLabel, 'Date lent');
+      expect(labels.totalDueLabel, 'Total due today');
     });
 
-    test('Lender domain labels and invariants', () {
+    test('Lender domain flags and UI RecordLabels', () {
       const type = RecordType.lender;
+      final labels = RecordLabels.forType(type);
 
       expect(type.isLender, isTrue);
       expect(type.isBorrower, isFalse);
-      expect(type.entityName, 'Lender');
-      expect(type.tableName, 'lenders');
+      expect(type.toWireString(), 'lender');
 
       // Word order rule: "borrowed" belongs to Lender records
-      expect(type.actionVerb, 'borrowed');
-      expect(type.dateLabel, 'Date borrowed');
-      expect(type.totalDueTodayLabel, 'Total due to lender today');
-      expect(type.dashboardTotalLabel, 'total borrowed');
-
-      // Legacy names
-      expect(LedgerTerminology.legacyRecordTaken, 'TAKEN');
+      expect(labels.typeLabel, 'Borrowed from Lender');
+      expect(labels.dateLabel, 'Date borrowed');
+      expect(labels.totalDueLabel, 'Total due to lender today');
     });
 
-    test('Wire string parsing with legacy compatibility', () {
-      // Legacy wire strings
-      expect(RecordType.fromWireString('GIVEN'), RecordType.borrower);
-      expect(RecordType.fromWireString('given'), RecordType.borrower);
-      expect(RecordType.fromWireString('TAKEN'), RecordType.lender);
-      expect(RecordType.fromWireString('taken'), RecordType.lender);
-
-      // Modern wire strings
+    test('Modern RecordType wire string parsing rejects legacy strings', () {
       expect(RecordType.fromWireString('borrower'), RecordType.borrower);
       expect(RecordType.fromWireString('lender'), RecordType.lender);
 
-      // Invalid wire string throws ArgumentError
+      expect(() => RecordType.fromWireString('GIVEN'), throwsA(isA<ArgumentError>()));
+      expect(() => RecordType.fromWireString('TAKEN'), throwsA(isA<ArgumentError>()));
       expect(() => RecordType.fromWireString('UNKNOWN'), throwsA(isA<ArgumentError>()));
+    });
+
+    test('Legacy GIVEN/TAKEN strings are mapped only in BackupDecode', () {
+      expect(BackupDecode.decodeRecordType('GIVEN'), RecordType.borrower);
+      expect(BackupDecode.decodeRecordType('given'), RecordType.borrower);
+      expect(BackupDecode.decodeRecordType('TAKEN'), RecordType.lender);
+      expect(BackupDecode.decodeRecordType('taken'), RecordType.lender);
+      expect(BackupDecode.decodeRecordType('borrower'), RecordType.borrower);
+      expect(BackupDecode.decodeRecordType('lender'), RecordType.lender);
     });
   });
 }

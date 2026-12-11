@@ -10,7 +10,6 @@ import '../../domain/custody.dart';
 import '../../domain/date_only.dart';
 import '../../domain/enums.dart';
 import '../../domain/exceptions.dart';
-import '../../domain/id_scheme.dart';
 import '../../domain/ledger_item.dart' as domain;
 import '../../domain/ledger_record.dart';
 import '../../domain/party.dart' as domain_party;
@@ -481,7 +480,9 @@ class DriftRecordRepository implements RecordRepository {
     final now = Clock.nowUtcEpoch();
 
     try {
-      for (final item in items) {
+      for (int itemIdx = 0; itemIdx < items.length; itemIdx++) {
+        final item = items[itemIdx];
+        final itemOwnerLabel = '${ownerLabel}_i${itemIdx + 1}';
         final itemId =
             (item.id != null && item.id!.isNotEmpty) ? item.id! : AppDatabase.newId();
         final resolvedPhotos = <_ResolvedPhoto>[];
@@ -495,7 +496,7 @@ class DriftRecordRepository implements RecordRepository {
             final copied = await store.copy(
               photo.relativePath,
               folder: PhotoFolder.ornaments,
-              ownerDisplayId: ownerLabel,
+              ownerDisplayId: itemOwnerLabel,
             );
             newlyCreatedFiles.add(copied.relativePath);
             resolvedPhotos.add(_ResolvedPhoto(
@@ -515,7 +516,7 @@ class DriftRecordRepository implements RecordRepository {
               final copied = await photoStore!.copy(
                 photo.relativePath,
                 folder: PhotoFolder.ornaments,
-                ownerDisplayId: ownerLabel,
+                ownerDisplayId: itemOwnerLabel,
               );
               newlyCreatedFiles.add(copied.relativePath);
               resolvedPhotos.add(_ResolvedPhoto(
@@ -621,14 +622,43 @@ class DriftRecordRepository implements RecordRepository {
   // WRITES (CREATE / UPDATE / DELETE / PAYMENTS / SETTLE / REOPEN)
   // ==========================================================================
 
+  Future<String> _resolveOwnerLabel({
+    required RecordType type,
+    String? borrowerId,
+    String? lenderId,
+    required String recordPart,
+  }) async {
+    String? partyDisplayId;
+    if (type.isBorrower && borrowerId != null && borrowerId.isNotEmpty) {
+      final b = await (db.select(db.borrowers)
+            ..where((row) => row.id.equals(borrowerId)))
+          .getSingleOrNull();
+      partyDisplayId = b?.displayId;
+    } else if (type.isLender && lenderId != null && lenderId.isNotEmpty) {
+      final l = await (db.select(db.lenders)
+            ..where((row) => row.id.equals(lenderId)))
+          .getSingleOrNull();
+      partyDisplayId = l?.displayId;
+    }
+    return partyDisplayId != null && partyDisplayId.isNotEmpty
+        ? '${partyDisplayId}_$recordPart'
+        : recordPart;
+  }
+
   @override
   Future<LedgerRecord> insertRecordWithSequence(
     RecordDraft draft,
     List<ItemDraft> items,
   ) async {
+    final ownerLabel = await _resolveOwnerLabel(
+      type: draft.type,
+      borrowerId: draft.borrowerId,
+      lenderId: draft.lenderId,
+      recordPart: transactionIdPrefix(draft.startDate.toLocalMidnight()),
+    );
     final prepared = await _prepareItemsPhotosBeforeTx(
       items,
-      ownerLabel: IdScheme.transactionPrefix(draft.startDate.toLocalMidnight()),
+      ownerLabel: ownerLabel,
     );
 
     try {
@@ -667,6 +697,12 @@ class DriftRecordRepository implements RecordRepository {
                 actualStatus: linked.status.name,
               );
             }
+            if (draft.startDate < linked.startDate) {
+              throw const DomainValidationException(
+                'lender_start_before_linked_borrower',
+                field: 'startDate',
+              );
+            }
           }
 
           if (draft.type.isLender) {
@@ -689,7 +725,7 @@ class DriftRecordRepository implements RecordRepository {
           }
 
           final startDt = draft.startDate.toLocalMidnight();
-          final prefix = IdScheme.transactionPrefix(startDt);
+          final prefix = transactionIdPrefix(startDt);
 
           final liveRows = await (db.select(db.records)
                 ..where((r) => r.transactionId.like('$prefix%')))
@@ -700,14 +736,12 @@ class DriftRecordRepository implements RecordRepository {
                     r.displayId.like('$prefix%')))
               .get();
 
-          final seq = IdScheme.computeNextSequence(
+          final seq = nextSequence(
             prefix,
-            [
-              ...liveRows.map((r) => r.transactionId),
-              ...retiredRows.map((r) => r.displayId),
-            ],
+            liveRows.map((r) => r.transactionId),
+            retiredRows.map((r) => r.displayId),
           );
-          final transactionId = IdScheme.generateTransactionId(startDt, seq);
+          final transactionId = formatDisplayId(prefix, seq);
 
           final recordId = AppDatabase.newId();
           final now = Clock.nowUtcEpoch();
@@ -735,6 +769,15 @@ class DriftRecordRepository implements RecordRepository {
             debugOnInsertItem?.call(itemIdx);
             final resItem = prepared.resolvedItems[itemIdx];
             final itemDraft = resItem.draft;
+            final computedItemValue = calculateItemValue(
+              itemDraft.weightMg,
+              itemDraft.purityBp,
+              itemDraft.rate,
+            );
+            final computedLendable = calculateLendable(
+              computedItemValue,
+              itemDraft.lendPercentageBp,
+            );
             await db.into(db.ledgerItems).insert(
                   LedgerItemsCompanion(
                     id: Value(resItem.itemId),
@@ -745,9 +788,9 @@ class DriftRecordRepository implements RecordRepository {
                     weight: Value(itemDraft.weightMg),
                     purity: Value(itemDraft.purityBp),
                     rate: Value(itemDraft.rate),
-                    itemValue: Value(itemDraft.itemValue),
+                    itemValue: Value(computedItemValue),
                     lendPercentage: Value(itemDraft.lendPercentageBp),
-                    lendableAmount: Value(itemDraft.lendableAmount),
+                    lendableAmount: Value(computedLendable),
                     sourceItemId: Value(itemDraft.sourceItemId),
                   ),
                 );
@@ -782,9 +825,9 @@ class DriftRecordRepository implements RecordRepository {
               weightMg: itemDraft.weightMg,
               purityBp: itemDraft.purityBp,
               rate: itemDraft.rate,
-              itemValue: itemDraft.itemValue,
+              itemValue: computedItemValue,
               lendPercentageBp: itemDraft.lendPercentageBp,
-              lendableAmount: itemDraft.lendableAmount,
+              lendableAmount: computedLendable,
               sourceItemId: itemDraft.sourceItemId,
               images: createdImages,
             ));
@@ -849,10 +892,16 @@ class DriftRecordRepository implements RecordRepository {
     required int loadedUpdatedAt,
   }) async {
     final existingBeforePrepare = await getRecordById(id);
+    final ownerLabel = await _resolveOwnerLabel(
+      type: draft.type,
+      borrowerId: draft.borrowerId,
+      lenderId: draft.lenderId,
+      recordPart: existingBeforePrepare?.transactionId ??
+          transactionIdPrefix(draft.startDate.toLocalMidnight()),
+    );
     final prepared = await _prepareItemsPhotosBeforeTx(
       items,
-      ownerLabel: existingBeforePrepare?.transactionId ??
-          IdScheme.transactionPrefix(draft.startDate.toLocalMidnight()),
+      ownerLabel: ownerLabel,
       existingItemIdsOnRecord:
           existingBeforePrepare?.items.map((i) => i.id).toSet() ?? const {},
     );
@@ -876,12 +925,24 @@ class DriftRecordRepository implements RecordRepository {
           );
         }
 
+        if (draft.type != oldRecord.type) {
+          throw ArgumentError('Record type is immutable');
+        }
+
         // Optimistic concurrency guard (R65-4)
         if (oldRecord.updatedAt != loadedUpdatedAt) {
           throw StaleRecordException(
             recordId: id,
             loadedUpdatedAt: loadedUpdatedAt,
             currentUpdatedAt: oldRecord.updatedAt,
+          );
+        }
+
+        if (draft.startDate != oldRecord.startDate &&
+            oldRecord.payments.isNotEmpty) {
+          throw const DomainValidationException(
+            'start_date_locked_with_payments',
+            field: 'startDate',
           );
         }
 
@@ -894,11 +955,10 @@ class DriftRecordRepository implements RecordRepository {
           );
         }
 
-        // Link ACTIVE check runs only when adding or changing linkedRecordId (Step 6)
+        // Linked-record checks (active check on link add/change, date bound always when linked)
         if (draft.type.isLender &&
             draft.linkedRecordId != null &&
-            draft.linkedRecordId!.isNotEmpty &&
-            draft.linkedRecordId != oldRecord.linkedRecordId) {
+            draft.linkedRecordId!.isNotEmpty) {
           final linked = await (db.select(db.records)
                 ..where((r) => r.id.equals(draft.linkedRecordId!)))
               .getSingleOrNull();
@@ -911,12 +971,33 @@ class DriftRecordRepository implements RecordRepository {
               field: 'linkedRecordId',
             );
           }
-          if (!linked.status.isActive) {
+          if (draft.linkedRecordId != oldRecord.linkedRecordId &&
+              !linked.status.isActive) {
             throw RecordStatusException(
               recordId: linked.id,
               expectedStatus: RecordStatus.active.name,
               actualStatus: linked.status.name,
             );
+          }
+          if (draft.startDate < linked.startDate) {
+            throw const DomainValidationException(
+              'lender_start_before_linked_borrower',
+              field: 'startDate',
+            );
+          }
+        }
+
+        if (draft.type.isBorrower && draft.startDate != oldRecord.startDate) {
+          final linkedLenders = await (db.select(db.records)
+                ..where((r) => r.linkedRecordId.equals(id)))
+              .get();
+          for (final lRec in linkedLenders) {
+            if (draft.startDate > lRec.startDate) {
+              throw const DomainValidationException(
+                'borrower_start_after_linked_lender',
+                field: 'startDate',
+              );
+            }
           }
         }
 
@@ -1014,6 +1095,15 @@ class DriftRecordRepository implements RecordRepository {
 
         for (final resItem in prepared.resolvedItems) {
           final itemDraft = resItem.draft;
+          final computedItemValue = calculateItemValue(
+            itemDraft.weightMg,
+            itemDraft.purityBp,
+            itemDraft.rate,
+          );
+          final computedLendable = calculateLendable(
+            computedItemValue,
+            itemDraft.lendPercentageBp,
+          );
           if (oldItemIdsSet.contains(resItem.itemId)) {
             await (db.update(db.ledgerItems)
                   ..where((i) => i.id.equals(resItem.itemId)))
@@ -1025,9 +1115,9 @@ class DriftRecordRepository implements RecordRepository {
                 weight: Value(itemDraft.weightMg),
                 purity: Value(itemDraft.purityBp),
                 rate: Value(itemDraft.rate),
-                itemValue: Value(itemDraft.itemValue),
+                itemValue: Value(computedItemValue),
                 lendPercentage: Value(itemDraft.lendPercentageBp),
-                lendableAmount: Value(itemDraft.lendableAmount),
+                lendableAmount: Value(computedLendable),
                 sourceItemId: Value(itemDraft.sourceItemId),
               ),
             );
@@ -1046,9 +1136,9 @@ class DriftRecordRepository implements RecordRepository {
                     weight: Value(itemDraft.weightMg),
                     purity: Value(itemDraft.purityBp),
                     rate: Value(itemDraft.rate),
-                    itemValue: Value(itemDraft.itemValue),
+                    itemValue: Value(computedItemValue),
                     lendPercentage: Value(itemDraft.lendPercentageBp),
-                    lendableAmount: Value(itemDraft.lendableAmount),
+                    lendableAmount: Value(computedLendable),
                     sourceItemId: Value(itemDraft.sourceItemId),
                   ),
                 );
@@ -1084,9 +1174,9 @@ class DriftRecordRepository implements RecordRepository {
             weightMg: itemDraft.weightMg,
             purityBp: itemDraft.purityBp,
             rate: itemDraft.rate,
-            itemValue: itemDraft.itemValue,
+            itemValue: computedItemValue,
             lendPercentageBp: itemDraft.lendPercentageBp,
-            lendableAmount: itemDraft.lendableAmount,
+            lendableAmount: computedLendable,
             sourceItemId: itemDraft.sourceItemId,
             images: domainImages,
           ));
@@ -1410,9 +1500,8 @@ class DriftRecordRepository implements RecordRepository {
     required String recordId,
     required Money amount,
     required DateOnly date,
-    String? notes,
     required int loadedUpdatedAt,
-    bool allowOverpay = true,
+    String? notes,
     DateOnly? today,
   }) async {
     if (amount.isZero) {
@@ -1425,6 +1514,13 @@ class DriftRecordRepository implements RecordRepository {
       throw const PaymentValidationException(
         check: 'tooLarge',
         message: 'Payment amount cannot exceed ₹100 crore',
+      );
+    }
+    final normalizedNotes = normalizeOptionalText(notes);
+    if (normalizedNotes != null && normalizedNotes.length > 200) {
+      throw const DomainValidationException(
+        'payment_note_too_long',
+        field: 'notes',
       );
     }
 
@@ -1462,8 +1558,7 @@ class DriftRecordRepository implements RecordRepository {
           today: effectiveToday,
         );
 
-        if (!checkResult.check.isOk &&
-            !(checkResult.check == PaymentCheck.overpays && allowOverpay)) {
+        if (!checkResult.check.isOk) {
           throw PaymentValidationException(
             check: checkResult.check.name,
             message: 'Payment rejected by validation: ${checkResult.check.name}',
@@ -1473,7 +1568,7 @@ class DriftRecordRepository implements RecordRepository {
         }
 
         final payDt = date.toLocalMidnight();
-        final prefix = IdScheme.paymentPrefix(payDt);
+        final prefix = paymentIdPrefix(payDt);
         final liveRows = await (db.select(db.payments)
               ..where((p) => p.paymentId.like('$prefix%')))
             .get();
@@ -1483,23 +1578,20 @@ class DriftRecordRepository implements RecordRepository {
                   r.displayId.like('$prefix%')))
             .get();
 
-        final seq = IdScheme.computeNextSequence(
+        final seq = nextSequence(
           prefix,
-          [
-            ...liveRows.map((p) => p.paymentId),
-            ...retiredRows.map((r) => r.displayId),
-          ],
+          liveRows.map((p) => p.paymentId),
+          retiredRows.map((r) => r.displayId),
         );
-        final displayPaymentId = IdScheme.generatePaymentId(payDt, seq);
+        final displayPaymentId = formatDisplayId(prefix, seq);
         final paymentUuid = AppDatabase.newId();
-        final trimmedNotes = notes?.trim();
 
         final draftPayment = domain.Payment(
           id: paymentUuid,
           recordId: recordId,
           amount: amount,
           date: date,
-          notes: trimmedNotes,
+          notes: normalizedNotes,
           interestPaid: Money.zero,
           principalPaid: Money.zero,
           paymentId: displayPaymentId,
@@ -1518,7 +1610,7 @@ class DriftRecordRepository implements RecordRepository {
                 recordId: Value(recordId),
                 amount: Value(amount),
                 date: Value(date),
-                notes: Value(trimmedNotes),
+                notes: Value(normalizedNotes),
                 interestPaid: Value(insertedFinal.interestPaid),
                 principalPaid: Value(insertedFinal.principalPaid),
                 paymentId: Value(displayPaymentId),
@@ -1619,7 +1711,7 @@ class DriftRecordRepository implements RecordRepository {
       if (!deleteCheck.check.isOk) {
         throw PaymentRefundDependencyException(
           paymentId: paymentRow.paymentId,
-          onDate: deleteCheck.onDate,
+          onDate: deleteCheck.onDate!,
         );
       }
 
@@ -1675,9 +1767,8 @@ class DriftRecordRepository implements RecordRepository {
   @override
   Future<LedgerRecord> settleRecord(
     String id, {
-    Money writeOffAmount = Money.zero,
-    DateOnly? settledDate,
     required int loadedUpdatedAt,
+    DateOnly? settledDate,
   }) async {
     return guardSqliteConstraints(() => db.transactionWithDataRevision(() async {
       final record = await getRecordById(id);
@@ -1719,6 +1810,13 @@ class DriftRecordRepository implements RecordRepository {
 
       final now = Clock.nowUtcEpoch();
       final effectiveSettledDate = settledDate ?? Clock.today();
+      if (effectiveSettledDate < record.startDate ||
+          effectiveSettledDate < lastActivityDate(record)) {
+        throw const DomainValidationException(
+          'settled_date_before_start_or_last_payment',
+          field: 'settledDate',
+        );
+      }
       final financialsAtSettle = calculateRecordFinancials(
         record,
         effectiveSettledDate,
@@ -1730,6 +1828,7 @@ class DriftRecordRepository implements RecordRepository {
         );
       }
       final calcInterest = financialsAtSettle.totalInterest;
+      final derivedWriteOff = financialsAtSettle.totalDue;
 
       await (db.update(db.records)..where((r) => r.id.equals(id))).write(
         RecordsCompanion(
@@ -1749,7 +1848,7 @@ class DriftRecordRepository implements RecordRepository {
               action: const Value(AuditAction.record_settle),
               changedAt: Value(now),
               newValue: Value(jsonEncode({
-                'writeOffAmount': writeOffAmount.paise,
+                'writeOffAmount': derivedWriteOff.paise,
                 'settledDate': effectiveSettledDate.toIsoDateString(),
                 'calculatedInterest': calcInterest.paise,
               })),
@@ -1770,7 +1869,8 @@ class DriftRecordRepository implements RecordRepository {
     String id, {
     required int loadedUpdatedAt,
   }) async {
-    return guardSqliteConstraints(() => db.transactionWithDataRevision(() async {
+    return _insertLock.synchronized(() {
+      return guardSqliteConstraints(() => db.transactionWithDataRevision(() async {
       final record = await getRecordById(id);
       if (record == null) {
         throw RecordNotFoundException('record', id);
@@ -1883,6 +1983,7 @@ class DriftRecordRepository implements RecordRepository {
 
       return reopenedDraft.copyWith(payments: reallocated);
     }));
+    });
   }
 
   @override

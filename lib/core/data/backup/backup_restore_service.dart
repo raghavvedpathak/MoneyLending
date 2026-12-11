@@ -265,9 +265,13 @@ class BackupRestoreService {
     });
   }
 
-  /// Lists backup files in [folder] newest first by filename stamp (R614-9).
+  /// Lists backup files in [folder] newest first by filename stamp (D64, R614-9).
+  /// Reads `Backups/` first, falling back to root `''` for legacy flat folders.
   Future<List<BackupFileListItem>> listBackupFiles(BackupFolderRef folder) async {
-    final raw = await fileExchange.listFiles(folder, '');
+    var raw = await fileExchange.listFiles(folder, 'Backups');
+    if (raw.isEmpty) {
+      raw = await fileExchange.listFiles(folder, '');
+    }
     return sortBackupEntriesNewestFirst(raw);
   }
 
@@ -376,7 +380,7 @@ class BackupRestoreService {
     Future<void> Function()? testFailureInsideTransaction,
     bool simulateCrashAfterCommitBeforeSwap = false,
   }) async {
-    final nowDt = Clock.now();
+    final nowDt = Clock.nowUtc();
     final nowEpoch = Clock.nowUtcEpoch();
 
     // 0. Write pre-restore safety copy into <appData>/safety/ (last 3 kept)
@@ -606,12 +610,34 @@ class BackupRestoreService {
     int skippedInvalid = 0;
     int missing = 0;
 
-    // Cache valid photo filenames listed in backup folder (if folder restore)
+    // Cache valid photo filenames listed in backup folder (if folder restore, D64)
     Map<String, BackupFolderFileEntry>? folderBorrowerFiles;
     Map<String, BackupFolderFileEntry>? folderOrnamentFiles;
+    var borrowerSubfolder = 'Photos/${PhotoFolder.borrowers.dirName}';
+    var ornamentSubfolder = 'Photos/${PhotoFolder.ornaments.dirName}';
     if (folder != null) {
-      final bList = await fileExchange.listFiles(folder, 'images/borrowers');
-      final oList = await fileExchange.listFiles(folder, 'images/ornaments');
+      var bList = await fileExchange.listFiles(folder, borrowerSubfolder);
+      if (bList.isEmpty) {
+        final legacyList = await fileExchange.listFiles(
+          folder,
+          'images/${PhotoFolder.borrowers.dirName}',
+        );
+        if (legacyList.isNotEmpty) {
+          bList = legacyList;
+          borrowerSubfolder = 'images/${PhotoFolder.borrowers.dirName}';
+        }
+      }
+      var oList = await fileExchange.listFiles(folder, ornamentSubfolder);
+      if (oList.isEmpty) {
+        final legacyList = await fileExchange.listFiles(
+          folder,
+          'images/${PhotoFolder.ornaments.dirName}',
+        );
+        if (legacyList.isNotEmpty) {
+          oList = legacyList;
+          ornamentSubfolder = 'images/${PhotoFolder.ornaments.dirName}';
+        }
+      }
       folderBorrowerFiles = {for (final f in bList) f.name: f};
       folderOrnamentFiles = {for (final f in oList) f.name: f};
     }
@@ -658,9 +684,12 @@ class BackupRestoreService {
           skippedInvalid++;
           return null;
         }
+        final readSubdir = folderName == PhotoFolder.borrowers.dirName
+            ? borrowerSubfolder
+            : ornamentSubfolder;
         rawBytes = await fileExchange.readBytes(
           folder,
-          'images/$folderName',
+          readSubdir,
           fileName,
         );
       } else {
@@ -677,14 +706,7 @@ class BackupRestoreService {
       }
 
       // Header-only JPEG + <= 2,048 px check (zero pixel decode, R61-1, D40)
-      try {
-        final info = ImageHeaderParser.parseHeader(rawBytes);
-        if (info.format != SupportedImageFormat.jpeg ||
-            max(info.width, info.height) > maxRestorePhotoLongEdgePx) {
-          skippedInvalid++;
-          return null;
-        }
-      } catch (_) {
+      if (ImageHeaderParser.validateRestoredBackupPhoto(rawBytes) == null) {
         skippedInvalid++;
         return null;
       }
@@ -809,12 +831,13 @@ class BackupRestoreService {
       if (validated.settingsDto != null &&
           validated.settingsDefaultRateBp != null) {
         final sDto = validated.settingsDto!;
+        final normalizedPhone = normalizeOptionalText(sDto.phone);
         if (existingSettings == null) {
           await db.into(db.settings).insert(
                 SettingsCompanion.insert(
                   id: const Value(1),
                   name: Value(sDto.name),
-                  phone: Value(sDto.phone),
+                  phone: Value(normalizedPhone),
                   address: Value(sDto.address),
                   defaultInterestRate: Value(validated.settingsDefaultRateBp!),
                   restoreToken: Value(restoreToken),
@@ -825,7 +848,7 @@ class BackupRestoreService {
           await (db.update(db.settings)..where((s) => s.id.equals(1))).write(
             SettingsCompanion(
               name: Value(sDto.name),
-              phone: Value(sDto.phone),
+              phone: Value(normalizedPhone),
               address: Value(sDto.address),
               defaultInterestRate: Value(validated.settingsDefaultRateBp!),
               restoreToken: Value(restoreToken),
@@ -874,8 +897,8 @@ class BackupRestoreService {
                 id: b.id,
                 displayId: b.displayId,
                 name: b.name,
-                phone: b.phone,
-                address: b.address ?? '',
+                phone: Value(normalizeOptionalText(b.phone)),
+                address: Value(b.address ?? ''),
                 photoFile: Value(b.photoFile),
                 createdAt: b.createdAt,
                 updatedAt: b.updatedAt,
@@ -890,9 +913,8 @@ class BackupRestoreService {
                 displayId: l.displayId,
                 lenderType: l.lenderType,
                 name: l.name,
-                phone: l.phone,
+                phone: Value(normalizeOptionalText(l.phone)),
                 institutionDetails: Value(l.institutionDetails),
-                notes: Value(l.notes),
                 createdAt: l.createdAt,
                 updatedAt: l.updatedAt,
               ),
@@ -962,7 +984,7 @@ class BackupRestoreService {
                   recordId: pRow.recordId,
                   amount: pRow.amount,
                   date: pRow.date,
-                  notes: Value(pRow.notes),
+                  notes: Value(normalizeOptionalText(pRow.notes)),
                   interestPaid: pRow.interestPaid,
                   principalPaid: pRow.principalPaid,
                   paymentId: pRow.paymentId,
@@ -1124,6 +1146,7 @@ class BackupRestoreService {
         'settledSplitMismatches': validated.settledSplitMismatchCount,
         'skippedPhotos': skippedInvalidPhotos,
         'missingPhotos': missingPhotos,
+        'exportedAt': validated.exportedAt,
       });
 
       await db.into(db.recordAudit).insert(

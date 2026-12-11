@@ -11,7 +11,6 @@ import 'package:money_lending/core/data/repositories/drift_settings_repository.d
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/domain/enums.dart';
 import 'package:money_lending/core/domain/exceptions.dart';
-import 'package:money_lending/core/domain/id_scheme.dart';
 import 'package:money_lending/core/domain/party_option.dart';
 import 'package:money_lending/core/domain/record_draft.dart';
 import 'package:money_lending/core/domain/record_type.dart';
@@ -171,8 +170,8 @@ void main() {
                 id: AppDatabase.newId(),
                 displayId: disp,
                 name: disp,
-                phone: '',
-                address: '',
+                phone: const Value(''),
+                address: const Value(''),
                 createdAt: now,
                 updatedAt: now,
               ),
@@ -407,17 +406,17 @@ void main() {
     });
 
     test('Gate 10: Regex pattern acceptance & wrong-prefix / legacy validation', () {
-      expect(IdScheme.isValidId('CUST26-27-01', IdKind.borrower), isTrue);
-      expect(IdScheme.isValidId('CUST-0001', IdKind.borrower), isTrue);
-      expect(IdScheme.isValidId('TRAN092601', IdKind.transaction), isTrue);
-      expect(IdScheme.isValidId('TXN-000001', IdKind.transaction), isTrue);
-      expect(IdScheme.isValidId('PAY092601', IdKind.payment), isTrue);
-      expect(IdScheme.isValidId('LEND26-27-01', IdKind.lender), isTrue);
+      expect(isValidDisplayId('CUST26-27-01', IdKind.borrower), isTrue);
+      expect(isValidDisplayId('CUST-0001', IdKind.borrower), isTrue);
+      expect(isValidDisplayId('TRAN092601', IdKind.transaction), isTrue);
+      expect(isValidDisplayId('TXN-000001', IdKind.transaction), isTrue);
+      expect(isValidDisplayId('PAY092601', IdKind.payment), isTrue);
+      expect(isValidDisplayId('LEND26-27-01', IdKind.lender), isTrue);
 
       // Rejects wrong prefix in column (e.g. PAY... in transactionId)
-      expect(IdScheme.isValidId('PAY092601', IdKind.transaction), isFalse);
-      expect(IdScheme.isValidId('TRAN092601', IdKind.payment), isFalse);
-      expect(IdScheme.isValidId('CUST26-27-01', IdKind.lender), isFalse);
+      expect(isValidDisplayId('PAY092601', IdKind.transaction), isFalse);
+      expect(isValidDisplayId('TRAN092601', IdKind.payment), isFalse);
+      expect(isValidDisplayId('CUST26-27-01', IdKind.lender), isFalse);
     });
 
     test('Gate 13: Institution lender requires name + institutionDetails; individual requires name only; phone optional for both', () async {
@@ -436,7 +435,7 @@ void main() {
         name: 'Muthoot Finance',
         institutionDetails: 'Main Branch, Pune',
       );
-      expect(instLender.phone, isEmpty);
+      expect(instLender.phone, isNull);
       expect(instLender.institutionDetails, equals('Main Branch, Pune'));
 
       // Individual with name only succeeds with empty phone!
@@ -444,7 +443,7 @@ void main() {
         lenderType: LenderType.individual,
         name: 'Uncle Mohan',
       );
-      expect(indLender.phone, isEmpty);
+      expect(indLender.phone, isNull);
       expect(indLender.displayId, equals('LEND26-27-02'));
     });
 
@@ -520,7 +519,7 @@ void main() {
                 displayId: d,
                 lenderType: LenderType.individual,
                 name: d,
-                phone: '',
+                phone: const Value(''),
                 createdAt: now,
                 updatedAt: now,
               ),

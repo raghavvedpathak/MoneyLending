@@ -8,17 +8,17 @@ import '../../domain/repositories.dart';
 import '../database/database.dart';
 import 'drift_mappers.dart';
 
-/// Drift implementation of [SettingsRepository] (§4).
+/// Drift implementation of [SettingsRepository] (Step 4, D48, D63, D66).
 class DriftSettingsRepository implements SettingsRepository {
-  final AppDatabase db;
-  final PhotoStore? photoStore;
-  final Future<void> Function()? onResetSecureStorage;
-
   const DriftSettingsRepository(
     this.db, {
     this.photoStore,
     this.onResetSecureStorage,
   });
+
+  final AppDatabase db;
+  final PhotoStore? photoStore;
+  final Future<void> Function()? onResetSecureStorage;
 
   Future<void> _ensureDefaultRow() async {
     final existing = await (db.select(db.settings)
@@ -29,15 +29,15 @@ class DriftSettingsRepository implements SettingsRepository {
             const SettingsCompanion(
               id: Value(1),
               name: Value(''),
-              phone: Value(''),
+              phone: Value(null),
               address: Value(''),
-              defaultInterestRate: Value(200),
+              defaultInterestRate: Value(0),
               dataRevision: Value(0),
               backedUpRevision: Value(0),
               autoBackupEnabled: Value(true),
               appLockEnabled: Value(false),
               lockTimeoutMinutes: Value(5),
-              notificationDetail: Value(true),
+              notificationDetail: Value(false),
             ),
             mode: InsertMode.insertOrIgnore,
           );
@@ -64,6 +64,7 @@ class DriftSettingsRepository implements SettingsRepository {
   Future<void> updateBusinessSettings({
     String? name,
     String? phone,
+    bool clearPhone = false,
     String? address,
     int? defaultInterestRate,
   }) async {
@@ -71,7 +72,7 @@ class DriftSettingsRepository implements SettingsRepository {
         (defaultInterestRate < 0 ||
             defaultInterestRate > LedgerCaps.maxInterestRateBp)) {
       throw const DomainValidationException(
-        'Default interest rate must be between 0% and 100% per month',
+        'default_interest_rate_out_of_range',
         field: 'defaultInterestRate',
       );
     }
@@ -81,7 +82,11 @@ class DriftSettingsRepository implements SettingsRepository {
       await (db.update(db.settings)..where((s) => s.id.equals(1))).write(
         SettingsCompanion(
           name: name != null ? Value(name.trim()) : const Value.absent(),
-          phone: phone != null ? Value(phone.trim()) : const Value.absent(),
+          phone: clearPhone
+              ? const Value(null)
+              : (phone != null
+                  ? Value(normalizeOptionalText(phone))
+                  : const Value.absent()),
           address:
               address != null ? Value(address.trim()) : const Value.absent(),
           defaultInterestRate: defaultInterestRate != null
@@ -102,7 +107,7 @@ class DriftSettingsRepository implements SettingsRepository {
     bool? notificationDetail,
   }) async {
     await _ensureDefaultRow();
-    // Device-local columns NEVER raise dataRevision
+    // Device-local columns NEVER raise dataRevision (D48)
     await (db.update(db.settings)..where((s) => s.id.equals(1))).write(
       SettingsCompanion(
         autoBackupEnabled: autoBackupEnabled != null
@@ -134,14 +139,15 @@ class DriftSettingsRepository implements SettingsRepository {
     bool clearLastBackupError = false,
     String? restoreToken,
     bool clearRestoreToken = false,
+    String? lastDataBackupFile,
+    bool clearLastDataBackupFile = false,
   }) async {
     await _ensureDefaultRow();
-    // Device-local backup metadata NEVER raises dataRevision
+    // Device-local backup metadata NEVER raises dataRevision (D48, D66)
     await (db.update(db.settings)..where((s) => s.id.equals(1))).write(
       SettingsCompanion(
-        lastBackupAt: lastBackupAt != null
-            ? Value(lastBackupAt)
-            : const Value.absent(),
+        lastBackupAt:
+            lastBackupAt != null ? Value(lastBackupAt) : const Value.absent(),
         backedUpRevision: backedUpRevision != null
             ? Value(backedUpRevision)
             : const Value.absent(),
@@ -155,6 +161,11 @@ class DriftSettingsRepository implements SettingsRepository {
             : (restoreToken != null
                 ? Value(restoreToken)
                 : const Value.absent()),
+        lastDataBackupFile: clearLastDataBackupFile
+            ? const Value(null)
+            : (lastDataBackupFile != null
+                ? Value(lastDataBackupFile)
+                : const Value.absent()),
       ),
     );
   }
@@ -163,8 +174,9 @@ class DriftSettingsRepository implements SettingsRepository {
   Future<void> clearAllData() async {
     final photoPaths = await db.getReferencedPhotoPaths();
 
-    // Scope (§Step 10): Clear-all-data removes ledger data, audit log, retired_ids,
-    // safety copies, and photos; KEEPS settings, item_rates, and app lock.
+    // Scope (Step 10, D66): removes ledger data, audit log, retired_ids,
+    // safety copies, and local photos; KEEPS settings (including lastDataBackupFile),
+    // item_rates, app lock, and NEVER touches Documents/MoneyLending.
     await db.transaction(() async {
       await db.delete(db.itemImages).go();
       await db.delete(db.ledgerItems).go();
@@ -191,8 +203,9 @@ class DriftSettingsRepository implements SettingsRepository {
   Future<void> resetApp() async {
     final photoPaths = await db.getReferencedPhotoPaths();
 
-    // Scope (§Step 10): Reset app removes everything — ledger data, audit log,
-    // retired_ids, settings, item rates, PIN, safety copies, and lastBackupAt.
+    // Scope (Step 10, D66): removes everything on device (including settings,
+    // item_rates, PIN, safety copies, lastBackupAt, lastDataBackupFile);
+    // NEVER touches Documents/MoneyLending.
     await db.transaction(() async {
       await db.delete(db.itemImages).go();
       await db.delete(db.ledgerItems).go();
@@ -213,15 +226,15 @@ class DriftSettingsRepository implements SettingsRepository {
             const SettingsCompanion(
               id: Value(1),
               name: Value(''),
-              phone: Value(''),
+              phone: Value(null),
               address: Value(''),
-              defaultInterestRate: Value(200),
+              defaultInterestRate: Value(0),
               dataRevision: Value(0),
               backedUpRevision: Value(0),
               autoBackupEnabled: Value(true),
               appLockEnabled: Value(false),
               lockTimeoutMinutes: Value(5),
-              notificationDetail: Value(true),
+              notificationDetail: Value(false),
             ),
           );
     });

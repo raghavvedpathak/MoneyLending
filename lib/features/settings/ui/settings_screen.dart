@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -63,7 +63,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _syncingControllers = true;
       try {
         _nameCtrl.text = settings.name;
-        _phoneCtrl.text = settings.phone;
+        _phoneCtrl.text = settings.phone ?? '';
         _addressCtrl.text = settings.address;
         _rateCtrl.text = formatRate(settings.defaultInterestRate);
       } finally {
@@ -123,9 +123,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _isBusy = true;
     });
     try {
+      final trimmedPhone = _phoneCtrl.text.trim();
       await ref.read(settingsRepositoryProvider).updateBusinessSettings(
             name: _nameCtrl.text.trim(),
-            phone: _phoneCtrl.text.trim(),
+            phone: trimmedPhone.isEmpty ? null : trimmedPhone,
+            clearPhone: trimmedPhone.isEmpty,
             address: _addressCtrl.text.trim(),
             defaultInterestRate: parsedRate.bp!,
           );
@@ -173,7 +175,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _showSnack('Backup folder set to ${picked.displayName}');
       }
     } on BackupFolderException catch (e) {
-      _showSnack(e.message, isError: true);
+      _showSnack(_backupFolderErrorMessage(e), isError: true);
     } catch (e) {
       _showSnack('Could not set backup folder: $e', isError: true);
     } finally {
@@ -191,7 +193,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         'Backup saved: ${result.fileName} (${result.copiedPhotos} new photo(s) copied)',
       );
     } on BackupFolderException catch (e) {
-      _showSnack(e.message, isError: true);
+      _showSnack(_backupFolderErrorMessage(e), isError: true);
     } catch (e) {
       _showSnack('Backup failed: $e', isError: true);
     } finally {
@@ -367,8 +369,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           );
       _businessDirty = false;
       _showRestoreOutcome(outcome);
-    } on BackupVersionUnsupportedException catch (e) {
-      await _showErrorDialog('Unsupported Backup Version', e.message);
+    } on BackupVersionUnsupportedException {
+      await _showErrorDialog(
+        'Unsupported Backup Version',
+        AppText.futureBackupVersionError,
+      );
     } on BackupValidationException catch (e) {
       await _showErrorDialog('Invalid Backup File', e.message);
     } catch (e) {
@@ -406,8 +411,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           );
       _businessDirty = false;
       _showRestoreOutcome(outcome);
-    } on BackupVersionUnsupportedException catch (e) {
-      await _showErrorDialog('Unsupported Backup Version', e.message);
+    } on BackupVersionUnsupportedException {
+      await _showErrorDialog(
+        'Unsupported Backup Version',
+        AppText.futureBackupVersionError,
+      );
     } on BackupValidationException catch (e) {
       await _showErrorDialog('Invalid Backup File', e.message);
     } catch (e) {
@@ -415,6 +423,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
+  }
+
+  String _backupFolderErrorMessage(BackupFolderException e) {
+    if (e.detail == 'folder_inside_app_data') {
+      return AppText.backupFolderInsideAppError;
+    }
+    if (e.detail == 'no_backup_folder_set') {
+      return AppText.noBackupFolderSet;
+    }
+    return e.detail;
   }
 
   Future<void> _undoLastRestore() async {
@@ -710,7 +728,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   ),
                                   const Gap(2),
                                   Text(
-                                    'Default rate ${formatRate(settings.defaultInterestRate)}%/month${settings.phone.trim().isNotEmpty ? ' · ${settings.phone.trim()}' : ''}',
+                                    'Default rate ${formatRate(settings.defaultInterestRate)}%/month${settings.phone != null && settings.phone!.trim().isNotEmpty ? ' · ${settings.phone!.trim()}' : ''}',
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: colorScheme.onSurfaceVariant,
                                     ),

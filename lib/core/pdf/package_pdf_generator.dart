@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../clock/clock.dart';
 import '../domain/app_settings.dart';
 import '../domain/date_only.dart';
+import '../domain/ledger_item.dart';
 import '../domain/ledger_record.dart';
 import '../domain/party.dart';
 import '../ui/app_text.dart';
@@ -135,6 +136,42 @@ Future<Uint8List> generateAllLendersReportInIsolate(
     job.overdueRecordIds,
     job.businessInfo,
     job.fonts,
+    generatedDate: job.generatedDate,
+  );
+}
+
+/// Isolate-safe payload for [generateSettlementReceiptInIsolate] (D70).
+class SettlementReceiptPdfJob {
+  const SettlementReceiptPdfJob({
+    required this.record,
+    required this.businessInfo,
+    required this.fonts,
+    required this.generatedDate,
+    this.borrower,
+    this.lender,
+    this.items,
+  });
+
+  final LedgerRecord record;
+  final Borrower? borrower;
+  final Lender? lender;
+  final List<LedgerItem>? items;
+  final AppSettings businessInfo;
+  final PdfFonts fonts;
+  final DateOnly generatedDate;
+}
+
+/// Top-level `compute()` entrypoint for the D70 Settlement Receipt PDF.
+Future<Uint8List> generateSettlementReceiptInIsolate(
+  SettlementReceiptPdfJob job,
+) {
+  return const PackagePdfGenerator().generateSettlementReceipt(
+    job.record,
+    job.businessInfo,
+    job.fonts,
+    borrower: job.borrower,
+    lender: job.lender,
+    items: job.items,
     generatedDate: job.generatedDate,
   );
 }
@@ -273,6 +310,378 @@ class PackagePdfGenerator implements PdfGenerator {
       generatedDate ?? Clock.today(),
     );
     return _renderAllLendersReport(vm, fonts);
+  }
+
+  @override
+  Future<Uint8List> generateSettlementReceipt(
+    LedgerRecord record,
+    AppSettings businessInfo,
+    PdfFonts fonts, {
+    Borrower? borrower,
+    Lender? lender,
+    List<LedgerItem>? items,
+    DateOnly? generatedDate,
+  }) async {
+    final vm = buildSettlementReceiptViewModel(
+      record: record,
+      borrower: borrower,
+      lender: lender,
+      items: items,
+      businessInfo: businessInfo,
+      today: generatedDate ?? Clock.today(),
+    );
+    return _renderSettlementReceipt(vm, fonts);
+  }
+
+  Future<Uint8List> _renderSettlementReceipt(
+    SettlementReceiptViewModel vm,
+    PdfFonts fonts,
+  ) async {
+    final theme = _ResolvedPdfTheme.fromFonts(fonts);
+    final doc = pw.Document(theme: theme.toThemeData());
+
+    const black = PdfColors.black;
+    const greyText = PdfColors.grey800;
+    const ruleColor = PdfColors.grey600;
+
+    pw.Widget receiptKeyValue(String label, String value, {bool bold = false}) {
+      return pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              label,
+              style: theme.style(size: 9.5, color: greyText),
+            ),
+            pw.SizedBox(width: 12),
+            pw.Expanded(
+              child: pw.Align(
+                alignment: pw.Alignment.centerRight,
+                child: _mixedText(
+                  value,
+                  theme: theme,
+                  size: 9.5,
+                  bold: bold,
+                  color: black,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    pw.Widget signatureColumn({
+      required String roleLabel,
+      required String printedName,
+    }) {
+      return pw.Expanded(
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.SizedBox(height: 36),
+            pw.Container(height: 0.8, color: black),
+            pw.SizedBox(height: 5),
+            _mixedText(
+              roleLabel,
+              theme: theme,
+              size: 9,
+              bold: true,
+              color: black,
+            ),
+            pw.SizedBox(height: 2),
+            _mixedText(
+              printedName,
+              theme: theme,
+              size: 9,
+              color: greyText,
+            ),
+            pw.SizedBox(height: 14),
+            pw.Row(
+              children: [
+                pw.Text(
+                  '${AppText.pdfSignatureDateLabel}: ',
+                  style: theme.style(size: 9, color: black),
+                ),
+                pw.Expanded(
+                  child: pw.Container(
+                    margin: const pw.EdgeInsets.only(top: 8),
+                    height: 0.7,
+                    color: ruleColor,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        footer: (ctx) => _pageFooter(ctx, vm.businessHeader, theme),
+        build: (_) => [
+          // 1. Black-on-white Business Header + Generated Date
+          pw.Container(
+            padding: const pw.EdgeInsets.only(bottom: 10),
+            decoration: const pw.BoxDecoration(
+              border: pw.Border(
+                bottom: pw.BorderSide(color: black, width: 1),
+              ),
+            ),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Expanded(
+                  flex: 3,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      _mixedText(
+                        vm.businessHeader.shopName,
+                        theme: theme,
+                        size: 13,
+                        bold: true,
+                        color: black,
+                      ),
+                      pw.SizedBox(height: 3),
+                      _labelValueInline(
+                        AppText.pdfPhoneLabel,
+                        vm.businessHeader.phone,
+                        theme: theme,
+                        size: 9,
+                      ),
+                      pw.SizedBox(height: 2),
+                      _labelValueInline(
+                        AppText.pdfAddressLabel,
+                        vm.businessHeader.address,
+                        theme: theme,
+                        size: 9,
+                      ),
+                    ],
+                  ),
+                ),
+                pw.SizedBox(width: 16),
+                pw.Expanded(
+                  flex: 2,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      pw.Text(
+                        '${AppText.pdfGeneratedOnLabel}: ${vm.businessHeader.generatedDate}',
+                        style: theme.style(size: 9, color: greyText),
+                        textAlign: pw.TextAlign.right,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 12),
+
+          // 2. Document Title
+          pw.Center(
+            child: pw.Text(
+              vm.documentTitle,
+              style: theme.style(size: 13.5, isBold: true, color: black),
+              textAlign: pw.TextAlign.center,
+            ),
+          ),
+          pw.SizedBox(height: 12),
+
+          // 3. Party Info Block
+          pw.Container(
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: ruleColor, width: 0.7),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  vm.partyInfo.title,
+                  style: theme.style(size: 10, isBold: true, color: black),
+                ),
+                pw.SizedBox(height: 5),
+                for (final line in vm.partyInfo.lines) ...[
+                  _labelValueInline(
+                    line.label,
+                    line.value,
+                    theme: theme,
+                    size: 9.5,
+                  ),
+                  pw.SizedBox(height: 2),
+                ],
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 12),
+
+          // 4. Record Figures Block (same figures as Financials Summary)
+          pw.Container(
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: ruleColor, width: 0.7),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                receiptKeyValue(
+                  AppText.pdfRecordIdLabel,
+                  vm.transactionId,
+                  bold: true,
+                ),
+                receiptKeyValue(vm.startDateLabel, vm.startDate),
+                receiptKeyValue(vm.settledOnLabel, vm.settledOnDate, bold: true),
+                pw.Divider(color: ruleColor, thickness: 0.5, height: 10),
+                receiptKeyValue(vm.amountLabel, vm.amountValue),
+                receiptKeyValue(vm.interestLabel, vm.interestValue),
+                receiptKeyValue(vm.receivedLabel, vm.receivedValue, bold: true),
+                if (vm.writtenOffLabel != null && vm.writtenOffValue != null)
+                  receiptKeyValue(
+                    vm.writtenOffLabel!,
+                    vm.writtenOffValue!,
+                    bold: true,
+                  ),
+              ],
+            ),
+          ),
+
+          // 5. Text-only Items Table (omitted completely when record has no items)
+          if (vm.items.isNotEmpty) ...[
+            pw.SizedBox(height: 12),
+            pw.Text(
+              AppText.pdfCollateralItemsLabel,
+              style: theme.style(size: 10, isBold: true, color: black),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Table(
+              border: pw.TableBorder.all(color: ruleColor, width: 0.6),
+              columnWidths: const {
+                0: pw.FlexColumnWidth(0.7),
+                1: pw.FlexColumnWidth(3),
+                2: pw.FlexColumnWidth(1.5),
+                3: pw.FlexColumnWidth(1.2),
+                4: pw.FlexColumnWidth(1),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(
+                    border: pw.Border(
+                      bottom: pw.BorderSide(color: black, width: 0.8),
+                    ),
+                  ),
+                  children: [
+                    _textCell(AppText.pdfColNo, theme, bold: true, color: black),
+                    _textCell(
+                      AppText.pdfColDescription,
+                      theme,
+                      bold: true,
+                      color: black,
+                    ),
+                    _textCell(
+                      AppText.pdfColCategory,
+                      theme,
+                      bold: true,
+                      color: black,
+                    ),
+                    _textCell(
+                      AppText.pdfColWeight,
+                      theme,
+                      right: true,
+                      bold: true,
+                      color: black,
+                    ),
+                    _textCell(
+                      AppText.pdfColPurity,
+                      theme,
+                      right: true,
+                      bold: true,
+                      color: black,
+                    ),
+                  ],
+                ),
+                for (final item in vm.items)
+                  pw.TableRow(
+                    children: [
+                      _textCell('${item.index}', theme, color: black),
+                      _paddedCell(
+                        _mixedText(
+                          item.description,
+                          theme: theme,
+                          size: 8.5,
+                          color: black,
+                        ),
+                      ),
+                      _paddedCell(
+                        _mixedText(
+                          item.category,
+                          theme: theme,
+                          size: 8.5,
+                          color: black,
+                        ),
+                      ),
+                      _textCell(item.weight, theme, right: true, color: black),
+                      _textCell(item.purity, theme, right: true, color: black),
+                    ],
+                  ),
+              ],
+            ),
+            pw.SizedBox(height: 4),
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text(
+                '${AppText.pdfItemsCountLabel}: ${vm.items.length}',
+                style: theme.style(size: 9, isBold: true, color: black),
+              ),
+            ),
+          ],
+
+          // 6. Declaration + Both Signature Blocks kept together on one page (D70)
+          pw.SizedBox(height: 16),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(12),
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: ruleColor, width: 0.7),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                _mixedText(
+                  vm.declaration,
+                  theme: theme,
+                  size: 9.5,
+                  color: black,
+                ),
+                pw.SizedBox(height: 16),
+                pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    signatureColumn(
+                      roleLabel: vm.partySignatureLabel,
+                      printedName: vm.partyPrintedName,
+                    ),
+                    pw.SizedBox(width: 32),
+                    signatureColumn(
+                      roleLabel: vm.businessSignatureLabel,
+                      printedName: vm.businessPrintedName,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return doc.save();
   }
 
   Future<Uint8List> _renderPartyStatement(

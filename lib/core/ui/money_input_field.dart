@@ -1,12 +1,12 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 
-import '../engine/ledger_engine.dart';
+import '../domain/money.dart';
 import '../format/format.dart';
+import 'app_text.dart';
 import 'app_ui.dart';
 
-/// Formatter that allows numbers with at most 2 decimal places (§1.7).
-///
+/// Formatter allowing numbers with at most 2 decimal places (Step 1 Gate).
 /// Typing `154.327` leaves `154.32`.
 class TwoDecimalTextInputFormatter extends TextInputFormatter {
   @override
@@ -16,32 +16,16 @@ class TwoDecimalTextInputFormatter extends TextInputFormatter {
   ) {
     final text = newValue.text;
     if (text.isEmpty) return newValue;
-
-    final regex = RegExp(r'^\d*(\.\d{0,2})?$');
-    if (regex.hasMatch(text)) {
+    if (RegExp(r'^\d*(\.\d{0,2})?$').hasMatch(text)) {
       return newValue;
     }
     return oldValue;
   }
 }
 
-/// §1.7 MoneyInputField: Form input for Money in core/ui.
-///
-/// Accepts digits and one decimal point, refuses a third decimal digit, yields `Money?`.
+/// Form input for [Money] in `core/ui` (Step 1, D57).
+/// Accepts digits and one decimal point, refuses a 3rd decimal digit, yields `Money?`.
 class MoneyInputField extends StatefulWidget {
-  final Money? value;
-  final String? rawValueText;
-  final ValueChanged<Money?>? onChanged;
-  final ValueChanged<String>? onRawChanged;
-  final String? label;
-  final String? hintText;
-  final String? errorText;
-  final bool enabled;
-  final bool allowUnformattedDecimalValidation;
-  final FocusNode? focusNode;
-  final TextInputAction? textInputAction;
-  final ValueChanged<String>? onSubmitted;
-
   const MoneyInputField({
     super.key,
     this.value,
@@ -58,6 +42,19 @@ class MoneyInputField extends StatefulWidget {
     this.onSubmitted,
   });
 
+  final Money? value;
+  final String? rawValueText;
+  final ValueChanged<Money?>? onChanged;
+  final ValueChanged<String>? onRawChanged;
+  final String? label;
+  final String? hintText;
+  final String? errorText;
+  final bool enabled;
+  final bool allowUnformattedDecimalValidation;
+  final FocusNode? focusNode;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
+
   @override
   State<MoneyInputField> createState() => _MoneyInputFieldState();
 }
@@ -70,9 +67,7 @@ class _MoneyInputFieldState extends State<MoneyInputField> {
   void initState() {
     super.initState();
     final initialText = widget.rawValueText ??
-        (widget.value != null
-            ? paiseToExportNum(widget.value!.paise).toString()
-            : '');
+        (widget.value != null ? formatMoneyForInput(widget.value!) : '');
     _controller = TextEditingController(text: initialText);
   }
 
@@ -91,10 +86,8 @@ class _MoneyInputFieldState extends State<MoneyInputField> {
       if (widget.value != oldWidget.value) {
         final currentMoney = parseMoney(_controller.text);
         if (currentMoney != widget.value) {
-          final newText = widget.value != null
-              ? paiseToExportNum(widget.value!.paise).toString()
-              : '';
-          _controller.text = newText;
+          _controller.text =
+              widget.value != null ? formatMoneyForInput(widget.value!) : '';
         }
       }
     } finally {
@@ -111,8 +104,7 @@ class _MoneyInputFieldState extends State<MoneyInputField> {
   void _handleChange(String text) {
     if (_syncingController) return;
     widget.onRawChanged?.call(text);
-    final parsed = parseMoney(text);
-    widget.onChanged?.call(parsed);
+    widget.onChanged?.call(parseMoney(text));
   }
 
   @override
@@ -136,9 +128,8 @@ class _MoneyInputFieldState extends State<MoneyInputField> {
                 TwoDecimalTextInputFormatter(),
               ],
         leading: Text(
-          '₹',
-          style: theme.textTheme.labelMedium?.copyWith(
-            fontWeight: FontWeight.w700,
+          AppText.currencySymbol,
+          style: theme.textTheme.titleSmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),

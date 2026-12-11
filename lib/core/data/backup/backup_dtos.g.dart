@@ -9,9 +9,9 @@ part of 'backup_dtos.dart';
 _BackupSettings _$BackupSettingsFromJson(Map<String, dynamic> json) =>
     _BackupSettings(
       name: json['name'] as String? ?? '',
-      phone: json['phone'] as String? ?? '',
+      phone: json['phone'] as String?,
       address: json['address'] as String? ?? '',
-      defaultInterestRate: json['defaultInterestRate'] as num? ?? 2,
+      defaultInterestRate: json['defaultInterestRate'] as num? ?? 0,
     );
 
 Map<String, dynamic> _$BackupSettingsToJson(_BackupSettings instance) =>
@@ -45,7 +45,7 @@ _BackupBorrower _$BackupBorrowerFromJson(Map<String, dynamic> json) =>
       id: json['id'] as String?,
       displayId: json['displayId'] as String? ?? '',
       name: json['name'] as String,
-      phone: json['phone'] as String? ?? '',
+      phone: json['phone'] as String?,
       address: json['address'] as String? ?? '',
       photoFile: json['photoFile'] as String?,
       createdAt: json['createdAt'],
@@ -70,9 +70,8 @@ _BackupLender _$BackupLenderFromJson(Map<String, dynamic> json) =>
       displayId: json['displayId'] as String? ?? '',
       lenderType: json['lenderType'] as String? ?? 'individual',
       name: json['name'] as String,
-      phone: json['phone'] as String? ?? '',
+      phone: json['phone'] as String?,
       institutionDetails: json['institutionDetails'] as String?,
-      notes: json['notes'] as String?,
       createdAt: json['createdAt'],
       updatedAt: json['updatedAt'],
     );
@@ -85,7 +84,6 @@ Map<String, dynamic> _$BackupLenderToJson(_BackupLender instance) =>
       'name': instance.name,
       'phone': instance.phone,
       'institutionDetails': instance.institutionDetails,
-      'notes': instance.notes,
       'createdAt': instance.createdAt,
       'updatedAt': instance.updatedAt,
     };

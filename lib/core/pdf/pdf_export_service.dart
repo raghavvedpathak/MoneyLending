@@ -8,9 +8,9 @@ import '../domain/party.dart';
 import '../platform/platform_interfaces.dart';
 import '../platform/platform_providers.dart';
 import '../ui/app_text.dart';
-import '../ui/pdf_text_rasterizer.dart';
 import 'package_pdf_generator.dart';
 import 'pdf_fonts.dart';
+import 'pdf_text_rasterizer.dart';
 
 export '../platform/platform_interfaces.dart' show PdfDeliveryService;
 
@@ -154,6 +154,41 @@ class PdfExportService {
       pdfBytes: bytes,
       suggestedFileName: 'all_lenders_report.pdf',
       title: AppText.pdfAllLendersReportTitle,
+    );
+  }
+
+  /// Generates and delivers a D70 Settlement and Collateral Return Receipt PDF
+  /// (`<transactionId>_settlement_receipt.pdf`).
+  Future<String?> exportSettlementReceipt({
+    required LedgerRecord record,
+    required AppSettings businessInfo,
+    required DateOnly generatedDate,
+    Borrower? borrower,
+    Lender? lender,
+  }) async {
+    final candidates = collectSettlementReceiptCandidateTexts(
+      businessInfo: businessInfo,
+      record: record,
+      borrower: borrower,
+      lender: lender,
+    );
+    final fonts = await loadFonts(candidates);
+    final bytes = await compute(
+      generateSettlementReceiptInIsolate,
+      SettlementReceiptPdfJob(
+        record: record,
+        borrower: borrower,
+        lender: lender,
+        businessInfo: businessInfo,
+        fonts: fonts,
+        generatedDate: generatedDate,
+      ),
+    );
+    final partyName = borrower?.name ?? lender?.name ?? record.transactionId;
+    return deliveryService.deliverPdf(
+      pdfBytes: bytes,
+      suggestedFileName: '${record.transactionId}_settlement_receipt.pdf',
+      title: AppText.formatPdfReceiptSubject(partyName),
     );
   }
 

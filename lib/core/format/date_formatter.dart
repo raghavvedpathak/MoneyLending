@@ -1,8 +1,7 @@
 import '../domain/date_only.dart';
 
-/// Hand-built date formatting functions.
-///
-/// Requirement: Date format "20 September 2026" everywhere (hand-built formatDate/formatMonthYear).
+/// Hand-built date formatting functions (§1.1, §1.5).
+/// Output is always "20 September 2026" / "September 2026", independent of locale.
 abstract final class LedgerDateFormatter {
   static const List<String> _monthNames = <String>[
     'January',
@@ -19,55 +18,41 @@ abstract final class LedgerDateFormatter {
     'December',
   ];
 
-  /// Formats [date] as "20 September 2026".
-  static String formatDate(DateTime date) {
-    final day = date.day;
-    final month = _monthNames[date.month - 1];
-    final year = date.year;
-    return '$day $month $year';
-  }
+  static String formatDate(DateTime date) =>
+      '${date.day} ${_monthNames[date.month - 1]} ${date.year}';
 
-  /// Formats [dateOnly] as "20 September 2026".
-  static String formatDateOnly(DateOnly dateOnly) {
-    final day = dateOnly.day;
-    final month = _monthNames[dateOnly.month - 1];
-    final year = dateOnly.year;
-    return '$day $month $year';
-  }
+  static String formatDateOnly(DateOnly dateOnly) =>
+      '${dateOnly.day} ${_monthNames[dateOnly.month - 1]} ${dateOnly.year}';
 
-  /// Formats [date] as "September 2026".
-  static String formatMonthYear(DateTime date) {
-    final month = _monthNames[date.month - 1];
-    final year = date.year;
-    return '$month $year';
-  }
+  static String formatMonthYear(DateTime date) =>
+      '${_monthNames[date.month - 1]} ${date.year}';
 
-  /// Formats [dateOnly] as "September 2026".
-  static String formatMonthYearOnly(DateOnly dateOnly) {
-    final month = _monthNames[dateOnly.month - 1];
-    final year = dateOnly.year;
-    return '$month $year';
-  }
+  static String formatMonthYearOnly(DateOnly dateOnly) =>
+      '${_monthNames[dateOnly.month - 1]} ${dateOnly.year}';
 }
 
-/// Convenience top-level function for [LedgerDateFormatter.formatDate].
-/// Supports [DateTime], [DateOnly], or ISO String ("2026-09-20").
-String formatDate(dynamic date) {
-  if (date is DateOnly) {
-    return LedgerDateFormatter.formatDateOnly(date);
-  } else if (date is DateTime) {
-    return LedgerDateFormatter.formatDate(date);
-  } else if (date is String) {
+/// Formats a [DateOnly], [DateTime], or ISO `yyyy-MM-dd` [String] as "20 September 2026".
+String formatDate(Object date) {
+  if (date is DateOnly) return LedgerDateFormatter.formatDateOnly(date);
+  if (date is DateTime) return LedgerDateFormatter.formatDate(date);
+  if (date is String) {
     return LedgerDateFormatter.formatDateOnly(DateOnly.parse(date));
   }
   throw ArgumentError('Expected DateTime, DateOnly, or String, got: $date');
 }
 
-/// Convenience top-level function for [LedgerDateFormatter.formatDateOnly].
-String formatDateOnly(DateOnly date) => LedgerDateFormatter.formatDateOnly(date);
+String formatDateOnly(DateOnly date) =>
+    LedgerDateFormatter.formatDateOnly(date);
 
-/// Convenience top-level function for [LedgerDateFormatter.formatMonthYear].
-String formatMonthYear(DateTime date) => LedgerDateFormatter.formatMonthYear(date);
+/// Formats a [DateOnly], [DateTime], or ISO [String] as "September 2026".
+String formatMonthYear(Object date) {
+  if (date is DateOnly) return LedgerDateFormatter.formatMonthYearOnly(date);
+  if (date is DateTime) return LedgerDateFormatter.formatMonthYear(date);
+  if (date is String) {
+    return LedgerDateFormatter.formatMonthYearOnly(DateOnly.parse(date));
+  }
+  throw ArgumentError('Expected DateTime, DateOnly, or String, got: $date');
+}
 
-/// Convenience top-level function for [LedgerDateFormatter.formatMonthYearOnly].
-String formatMonthYearOnly(DateOnly date) => LedgerDateFormatter.formatMonthYearOnly(date);
+String formatMonthYearOnly(DateOnly date) =>
+    LedgerDateFormatter.formatMonthYearOnly(date);

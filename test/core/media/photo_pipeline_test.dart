@@ -4,6 +4,7 @@ import 'package:image/image.dart' as img;
 import 'package:money_lending/core/domain/caps.dart';
 import 'package:money_lending/core/domain/exceptions.dart';
 import 'package:money_lending/core/media/photo_pipeline.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 
 void main() {
   group('§1.1 & §3 processPhoto pure Dart media pipeline', () {
@@ -33,9 +34,9 @@ void main() {
       expect(
         () => processPhoto(bogusBytes),
         throwsA(isA<ImageValidationException>().having(
-          (e) => e.message,
-          'message',
-          PhotoCaps.errorUnsupportedFormat,
+          (e) => e.detail,
+          'detail',
+          AppText.errorUnsupportedPhotoFormat,
         )),
       );
     });
@@ -63,9 +64,9 @@ void main() {
       expect(
         () => processPhoto(header),
         throwsA(isA<ImageValidationException>().having(
-          (e) => e.message,
-          'message',
-          PhotoCaps.errorPixelCapExceeded,
+          (e) => e.detail,
+          'detail',
+          AppText.errorPhotoTooLarge,
         )),
       );
     });
@@ -77,8 +78,8 @@ void main() {
       expect(
         () => processPhoto(oversizeBytes),
         throwsA(isA<ImageValidationException>().having(
-          (e) => e.message,
-          'message',
+          (e) => e.detail,
+          'detail',
           contains('25 MB limit'),
         )),
       );

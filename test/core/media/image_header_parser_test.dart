@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_lending/core/domain/caps.dart';
 import 'package:money_lending/core/domain/exceptions.dart';
 import 'package:money_lending/core/media/image_header_parser.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 
 void main() {
   group('ImageHeaderParser header extraction', () {
@@ -82,9 +82,9 @@ void main() {
         () => ImageHeaderParser.parseHeader(bytes),
         throwsA(
           isA<ImageValidationException>().having(
-            (e) => e.message,
-            'message',
-            PhotoCaps.errorUnsupportedFormat,
+            (e) => e.detail,
+            'detail',
+            AppText.errorUnsupportedPhotoFormat,
           ),
         ),
       );
@@ -109,9 +109,9 @@ void main() {
         ),
         throwsA(
           isA<ImageValidationException>().having(
-            (e) => e.message,
-            'message',
-            PhotoCaps.errorPixelCapExceeded,
+            (e) => e.detail,
+            'detail',
+            AppText.errorPhotoTooLarge,
           ),
         ),
       );
@@ -132,8 +132,8 @@ void main() {
         ),
         throwsA(
           isA<ImageValidationException>().having(
-            (e) => e.message,
-            'message',
+            (e) => e.detail,
+            'detail',
             contains('25 MB'),
           ),
         ),

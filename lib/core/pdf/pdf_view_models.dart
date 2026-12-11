@@ -1,6 +1,8 @@
 import '../domain/app_settings.dart';
 import '../domain/date_only.dart';
 import '../domain/enums.dart';
+import '../domain/exceptions.dart';
+import '../domain/ledger_item.dart';
 import '../domain/ledger_record.dart';
 import '../domain/party.dart';
 import '../domain/record_type.dart';
@@ -341,7 +343,7 @@ PartyStatementViewModel buildBorrowerStatementViewModel(
           borrowerId: borrower.id,
           displayId: borrower.displayId,
           name: borrower.name,
-          phone: borrower.phone,
+          phone: borrower.phone ?? '',
           activeRecordCount: 0,
           totalPrincipalLent: Money.zero,
           totalInterestAccrued: Money.zero,
@@ -407,7 +409,7 @@ PartyStatementViewModel buildLenderStatementViewModel(
           lenderId: lender.id,
           displayId: lender.displayId,
           name: lender.name,
-          phone: lender.phone,
+          phone: lender.phone ?? '',
           activeRecordCount: 0,
           totalPrincipalBorrowed: Money.zero,
           totalInterestPayable: Money.zero,
@@ -613,5 +615,206 @@ AllLendersReportViewModel buildAllLendersReportViewModel(
     grandTotalRow: grandTotalRow,
     partyCount: rows.length,
     totalActiveRecords: dash.activeLenderCount,
+  );
+}
+
+class PdfReceiptItemRowViewModel {
+  const PdfReceiptItemRowViewModel({
+    required this.index,
+    required this.description,
+    required this.category,
+    required this.weight,
+    required this.purity,
+  });
+
+  final int index;
+  final String description;
+  final String category;
+  final String weight;
+  final String purity;
+}
+
+/// Pure, fully formatted ViewModel for the D70 Settlement and Collateral Return Receipt.
+/// Reads `calculateRecordFinancials(record, today)` directly (recomputing nothing).
+class SettlementReceiptViewModel {
+  const SettlementReceiptViewModel({
+    required this.documentTitle,
+    required this.businessHeader,
+    required this.partyInfo,
+    required this.transactionId,
+    required this.startDateLabel,
+    required this.startDate,
+    required this.settledOnLabel,
+    required this.settledOnDate,
+    required this.amountLabel,
+    required this.amountValue,
+    required this.interestLabel,
+    required this.interestValue,
+    required this.receivedLabel,
+    required this.receivedValue,
+    this.writtenOffLabel,
+    this.writtenOffValue,
+    required this.items,
+    required this.declaration,
+    required this.partySignatureLabel,
+    required this.partyPrintedName,
+    required this.businessSignatureLabel,
+    required this.businessPrintedName,
+  });
+
+  final String documentTitle;
+  final PdfBusinessHeaderViewModel businessHeader;
+  final PdfPartyInfoBlockViewModel partyInfo;
+  final String transactionId;
+  final String startDateLabel;
+  final String startDate;
+  final String settledOnLabel;
+  final String settledOnDate;
+  final String amountLabel;
+  final String amountValue;
+  final String interestLabel;
+  final String interestValue;
+  final String receivedLabel;
+  final String receivedValue;
+  final String? writtenOffLabel;
+  final String? writtenOffValue;
+  final List<PdfReceiptItemRowViewModel> items;
+  final String declaration;
+  final String partySignatureLabel;
+  final String partyPrintedName;
+  final String businessSignatureLabel;
+  final String businessPrintedName;
+}
+
+/// Builds a pure, fully formatted ViewModel for one SETTLED record's receipt (D70).
+/// Throws [RecordStatusException] if [record] is not SETTLED.
+SettlementReceiptViewModel buildSettlementReceiptViewModel({
+  required LedgerRecord record,
+  required AppSettings businessInfo,
+  required DateOnly today,
+  Borrower? borrower,
+  Lender? lender,
+  List<LedgerItem>? items,
+}) {
+  if (record.status != RecordStatus.settled) {
+    throw RecordStatusException(
+      recordId: record.id,
+      expectedStatus: RecordStatus.settled.name,
+      actualStatus: record.status.name,
+    );
+  }
+
+  final isBorrower = record.type == RecordType.borrower;
+  final labels = RecordLabels.forType(record.type);
+  final fin = calculateRecordFinancials(record, today);
+  final receiptItems = items ?? record.items;
+
+  final String partyName;
+  final String partyDisplayId;
+  final PdfPartyInfoBlockViewModel partyInfo;
+
+  if (isBorrower) {
+    partyName = borrower?.name ?? AppText.emptyValueDash;
+    partyDisplayId = borrower?.displayId ?? AppText.emptyValueDash;
+    partyInfo = PdfPartyInfoBlockViewModel(
+      title: AppText.pdfBorrowerInfoTitle,
+      lines: [
+        PdfLabelValueLine(AppText.pdfNameLabel, partyName),
+        PdfLabelValueLine(
+          AppText.pdfPhoneLabel,
+          AppText.displayOptionalValue(borrower?.phone),
+        ),
+        PdfLabelValueLine(
+          AppText.pdfAddressLabel,
+          AppText.displayOptionalValue(borrower?.address),
+        ),
+        PdfLabelValueLine(AppText.pdfBorrowerIdLabel, partyDisplayId),
+      ],
+    );
+  } else {
+    partyName = lender?.name ?? AppText.emptyValueDash;
+    partyDisplayId = lender?.displayId ?? AppText.emptyValueDash;
+    final typeText = lender?.lenderType == LenderType.institution
+        ? AppText.lenderTypeInstitution
+        : AppText.lenderTypeIndividual;
+    final contactLine = lender?.lenderType == LenderType.institution
+        ? PdfLabelValueLine(
+            AppText.pdfInstitutionDetailsLabel,
+            AppText.displayOptionalValue(lender?.institutionDetails),
+          )
+        : PdfLabelValueLine(
+            AppText.pdfPhoneLabel,
+            AppText.displayOptionalValue(lender?.phone),
+          );
+    partyInfo = PdfPartyInfoBlockViewModel(
+      title: AppText.pdfLenderInfoTitle,
+      lines: [
+        PdfLabelValueLine(AppText.pdfNameLabel, partyName),
+        PdfLabelValueLine(AppText.pdfLenderTypeLabel, typeText),
+        contactLine,
+        PdfLabelValueLine(AppText.pdfLenderIdLabel, partyDisplayId),
+      ],
+    );
+  }
+
+  final itemRows = <PdfReceiptItemRowViewModel>[];
+  for (var i = 0; i < receiptItems.length; i++) {
+    final item = receiptItems[i];
+    final extraDesc = item.description?.trim();
+    final desc = (extraDesc != null && extraDesc.isNotEmpty)
+        ? '${item.name} — $extraDesc'
+        : item.name;
+    itemRows.add(
+      PdfReceiptItemRowViewModel(
+        index: i + 1,
+        description: desc,
+        category: item.itemCategory,
+        weight: '${formatWeight(item.weightMg)} g',
+        purity: '${formatRate(item.purityBp)}%',
+      ),
+    );
+  }
+
+  final businessName = businessInfo.name.trim().isEmpty
+      ? AppText.appName
+      : businessInfo.name.trim();
+
+  final hasWriteOff = fin.totalDue > Money.zero;
+
+  return SettlementReceiptViewModel(
+    documentTitle: isBorrower
+        ? AppText.pdfBorrowerReceiptTitle
+        : AppText.pdfLenderReceiptTitle,
+    businessHeader: _buildBusinessHeader(businessInfo, today),
+    partyInfo: partyInfo,
+    transactionId: record.transactionId,
+    startDateLabel: labels.dateLabel,
+    startDate: formatDate(record.startDate),
+    settledOnLabel: AppText.pdfSettledOnLabel,
+    settledOnDate: record.settledDate != null
+        ? formatDate(record.settledDate!)
+        : AppText.emptyValueDash,
+    amountLabel: labels.amountLabel,
+    amountValue: formatCurrency(record.principalAmount),
+    interestLabel: labels.interestLabel,
+    interestValue: formatCurrency(fin.totalInterest),
+    receivedLabel: labels.receivedLabel,
+    receivedValue: formatCurrency(fin.totalPaid),
+    writtenOffLabel: hasWriteOff ? AppText.badgeWrittenOffAtSettlement : null,
+    writtenOffValue: hasWriteOff ? formatCurrency(fin.totalDue) : null,
+    items: itemRows,
+    declaration: AppText.formatSettlementReceiptDeclaration(
+      recordType: record.type,
+      partyName: partyName,
+      partyDisplayId: partyDisplayId,
+      transactionId: record.transactionId,
+      businessName: businessName,
+      hasItems: itemRows.isNotEmpty,
+    ),
+    partySignatureLabel:
+        isBorrower ? AppText.pdfSignatureBorrower : AppText.pdfSignatureLender,
+    partyPrintedName: partyName,
+    businessSignatureLabel: AppText.formatPdfAuthorisedSignature(businessName),
+    businessPrintedName: businessName,
   );
 }

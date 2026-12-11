@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 
@@ -12,7 +12,6 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
-        darkTheme: AppTheme.darkTheme,
         home: Scaffold(
           body: Builder(
             builder: (context) {
@@ -50,7 +49,6 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
-        darkTheme: AppTheme.darkTheme,
         home: Scaffold(
           body: Builder(
             builder: (context) {

@@ -2,11 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_lending/app/pdf_providers.dart';
 import 'package:money_lending/core/clock/clock.dart';
 import 'package:money_lending/core/data/database/database.dart' show AppDatabase;
 import 'package:money_lending/core/data/providers/repository_providers.dart';
@@ -15,10 +14,11 @@ import 'package:money_lending/core/domain/enums.dart';
 import 'package:money_lending/core/domain/record_draft.dart';
 import 'package:money_lending/core/domain/record_type.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
+import 'package:money_lending/core/pdf/pdf_export_service.dart';
+import 'package:money_lending/core/pdf/pdf_text_rasterizer.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
-import 'package:money_lending/core/ui/pdf_text_rasterizer.dart';
 import 'package:money_lending/features/borrowers/ui/borrower_detail_screen.dart';
 import 'package:money_lending/features/lenders/ui/lender_detail_screen.dart';
 import 'package:money_lending/features/reports/ui/reports_screen.dart';
@@ -128,7 +128,6 @@ void main() {
         container: container,
         child: MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           home: child,
         ),
       ),

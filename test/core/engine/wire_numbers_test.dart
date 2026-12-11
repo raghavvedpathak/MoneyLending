@@ -9,16 +9,16 @@ void main() {
       const money = Money(15432);
       expect(money.toExportNum(), 154.32);
 
-      final imported = Money.fromImportedDouble(154.32, strict: true);
+      final imported = moneyFromImportedDouble(154.32, strict: true);
       expect(imported.paise, 15432);
     });
 
     test('Strict mode rejects extra decimal places but accepts trailing zeros', () {
-      final m1 = Money.fromImportedDouble(154.30, strict: true);
+      final m1 = moneyFromImportedDouble(154.30, strict: true);
       expect(m1.paise, 15430);
 
       expect(
-        () => Money.fromImportedDouble(154.321, strict: true, transactionId: 'TX-1', field: 'principal'),
+        () => moneyFromImportedDouble(154.321, strict: true, transactionId: 'TX-1', field: 'principal'),
         throwsA(
           isA<ImportPrecisionException>()
               .having((e) => e.transactionId, 'transactionId', 'TX-1')
@@ -29,7 +29,7 @@ void main() {
 
     test('Legacy mode (strict: false) rounds half away from zero and triggers onRounded', () {
       int roundedCount = 0;
-      final m = Money.fromImportedDouble(
+      final m = moneyFromImportedDouble(
         154.326,
         strict: false,
         onRounded: () => roundedCount++,
@@ -38,7 +38,7 @@ void main() {
       expect(roundedCount, 1);
 
       int floatNoiseCount = 0;
-      final noise = Money.fromImportedDouble(
+      final noise = moneyFromImportedDouble(
         0.30000000000000004,
         strict: false,
         onRounded: () => floatNoiseCount++,
@@ -48,16 +48,16 @@ void main() {
     });
 
     test('Scientific notation / exponent format conversion', () {
-      final m1 = Money.fromImportedDouble(-4e-3, strict: false);
+      final m1 = moneyFromImportedDouble(-4e-3, strict: false);
       expect(m1.paise, 0);
 
-      final m2 = Money.fromImportedDouble(1.5e3, strict: true);
+      final m2 = moneyFromImportedDouble(1.5e3, strict: true);
       expect(m2.paise, 150000);
     });
 
     test('Vector test: rounding before negative check (D52)', () {
       int previewCount1 = 0;
-      final legacyPrincipal1 = Money.fromImportedDouble(
+      final legacyPrincipal1 = moneyFromImportedDouble(
         -0.004,
         strict: false,
         onRounded: () => previewCount1++,
@@ -66,7 +66,7 @@ void main() {
       expect(previewCount1, 1);
 
       int previewCount2 = 0;
-      final convertedVal2 = Money.fromImportedDouble(
+      final convertedVal2 = moneyFromImportedDouble(
         -0.006,
         strict: false,
         onRounded: () => previewCount2++,
@@ -75,7 +75,7 @@ void main() {
       expect(previewCount2, 1);
       expect(convertedVal2.isNegative, isTrue);
 
-      final legacyPayment = Money.fromImportedDouble(-0.006, strict: false);
+      final legacyPayment = moneyFromImportedDouble(-0.006, strict: false);
       expect(legacyPayment.paise, -1);
     });
   });
@@ -137,7 +137,7 @@ void main() {
       for (final v in values) {
         final m = Money(v);
         final exported = m.toExportNum();
-        final imported = Money.fromImportedDouble(exported, strict: true);
+        final imported = moneyFromImportedDouble(exported, strict: true);
         expect(imported.paise, v, reason: 'Failed for Money $v paise');
       }
     });

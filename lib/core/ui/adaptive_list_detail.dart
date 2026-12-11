@@ -1,30 +1,31 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 
 import 'app_ui.dart';
 
-/// Shared two-pane adaptive list + detail container (R64-5, D47, §Step 5).
+/// Shared two-pane adaptive list + detail container (D47, Step 5).
 ///
-/// - In Expanded / Large (`>= 840 dp`): shows [listBuilder] in a fixed 380 dp
-///   left pane and [detailBuilder] (or [emptyDetailMessage] when [selectedId]
-///   is null) in the expanded right pane.
-/// - In Compact / Medium (`< 840 dp`): renders [listBuilder] full width, and
-///   invokes [onShrinkWithSelection] when transitioning down from two-pane while
-///   a [selectedId] is active so the router pushes the full-screen detail over the list.
+/// - Expanded / Large (`>= 840 dp`): fixed 380 dp left pane + detail right pane
+///   (or [emptyDetailMessage]). Pressing `Esc` clears selection when [onClearSelection] is wired.
+/// - Compact / Medium (`< 840 dp`): full-width list; invokes [onShrinkWithSelection]
+///   when shrinking below 840 dp while a selection is active.
 class AdaptiveListDetail extends StatefulWidget {
-  final String? selectedId;
-  final WidgetBuilder listBuilder;
-  final Widget Function(BuildContext context, String id) detailBuilder;
-  final ValueChanged<String>? onShrinkWithSelection;
-  final String emptyDetailMessage;
-
   const AdaptiveListDetail({
     super.key,
     required this.selectedId,
     required this.listBuilder,
     required this.detailBuilder,
     this.onShrinkWithSelection,
+    this.onClearSelection,
     this.emptyDetailMessage = AppText.selectARecord,
   });
+
+  final String? selectedId;
+  final WidgetBuilder listBuilder;
+  final Widget Function(BuildContext context, String id) detailBuilder;
+  final ValueChanged<String>? onShrinkWithSelection;
+  final VoidCallback? onClearSelection;
+  final String emptyDetailMessage;
 
   @override
   State<AdaptiveListDetail> createState() => _AdaptiveListDetailState();
@@ -35,10 +36,11 @@ class _AdaptiveListDetailState extends State<AdaptiveListDetail> {
 
   void _checkShrinkTransition(bool isTwoPane) {
     final selectedId = widget.selectedId;
-    if (!isTwoPane && selectedId != null && widget.onShrinkWithSelection != null) {
-      final transitionKey = selectedId;
-      if (_lastShrinkHandledKey == transitionKey) return;
-      _lastShrinkHandledKey = transitionKey;
+    if (!isTwoPane &&
+        selectedId != null &&
+        widget.onShrinkWithSelection != null) {
+      if (_lastShrinkHandledKey == selectedId) return;
+      _lastShrinkHandledKey = selectedId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         widget.onShrinkWithSelection?.call(selectedId);
@@ -60,7 +62,8 @@ class _AdaptiveListDetailState extends State<AdaptiveListDetail> {
 
     final theme = Theme.of(context);
     final selectedId = widget.selectedId;
-    return Row(
+
+    final twoPane = Row(
       children: [
         SizedBox(
           width: LayoutBreakpoints.listPaneWidth,
@@ -84,6 +87,19 @@ class _AdaptiveListDetailState extends State<AdaptiveListDetail> {
               : widget.detailBuilder(context, selectedId),
         ),
       ],
+    );
+
+    return CallbackShortcuts(
+      bindings: selectedId != null && widget.onClearSelection != null
+          ? {
+              const SingleActivator(LogicalKeyboardKey.escape):
+                  widget.onClearSelection!,
+            }
+          : const <ShortcutActivator, VoidCallback>{},
+      child: Focus(
+        autofocus: true,
+        child: twoPane,
+      ),
     );
   }
 }

@@ -9,7 +9,6 @@ import '../../domain/caps.dart';
 import '../../domain/date_only.dart';
 import '../../domain/enums.dart';
 import '../../domain/exceptions.dart';
-import '../../domain/id_scheme.dart';
 import '../../domain/ledger_item.dart';
 import '../../domain/ledger_record.dart';
 import '../../domain/party.dart';
@@ -254,7 +253,6 @@ abstract final class BackupSerializer {
             name: l.name,
             phone: l.phone,
             institutionDetails: l.institutionDetails,
-            notes: l.notes,
             createdAt: l.createdAt,
             updatedAt: l.updatedAt,
           ),
@@ -523,7 +521,7 @@ abstract final class BackupSerializer {
             <String, Object?>{
               'name': (m['itemDescription'] as String?) ??
                   (m['itemCategory'] as String?) ??
-                  'Item',
+                  'Collateral item',
               'itemCategory': (m['itemCategory'] as String?) ?? 'Gold',
               'description': m['itemDescription'],
               'weight': m['itemWeight'] ?? 0,
@@ -640,7 +638,8 @@ abstract final class BackupSerializer {
         synthesizedBorrowers.putIfAbsent(custId, () {
           return <String, Object?>{
             'id': custId,
-            'displayId': IdScheme.isValidId(custId, IdKind.borrower) ? custId : '',
+            'displayId':
+                isValidDisplayId(custId, IdKind.borrower) ? custId : '',
             'name': (custName != null && custName.isNotEmpty) ? custName : custId,
             'phone': '',
             'address': '',
@@ -653,7 +652,7 @@ abstract final class BackupSerializer {
           (rec['itemName'] != null || rec['weight'] != null)) {
         rec['items'] = [
           <String, Object?>{
-            'name': (rec['itemName'] as String?) ?? 'Item',
+            'name': (rec['itemName'] as String?) ?? 'Collateral item',
             'itemCategory': (rec['itemCategory'] as String?) ?? 'Unknown',
             'weight': rec['weight'] ?? 0,
             'purity': rec['purity'] ?? 0,
@@ -780,29 +779,26 @@ abstract final class BackupSerializer {
     final allLenders = List<BackupLender>.from(wrapper.lenders ?? const []);
     final allRecords = List<BackupRecord>.from(wrapper.records);
 
-    // 1. Seed per-prefix max sequence from valid existing IDs & retiredIds
-    // (malformed/blank IDs are ignored here and regenerated cleanly below, v1-37 G.5)
+    // 1. Seed per-prefix max sequence from valid existing IDs & retiredIds;
+    // reject any malformed non-blank display ID (§1.2, Step 10 Gate).
     final maxSeqByPrefix = <String, int>{};
 
     void recordExisting(String id, IdKind kind) {
       if (id.isEmpty) return;
-      if (IdScheme.isValidId(id, kind)) {
-        _trackIdSequence(id, maxSeqByPrefix);
+      if (!isValidDisplayId(id, kind)) {
+        throw BackupValidationException(
+          'Invalid ${kind.value} display ID: $id',
+          field: '${kind.value}Id',
+        );
       }
+      _trackIdSequence(id, maxSeqByPrefix);
     }
 
-    bool needsId(String id, IdKind kind) {
-      final t = id.trim();
-      return t.isEmpty || !IdScheme.isValidId(t, kind);
-    }
+    bool needsId(String id) => id.trim().isEmpty;
 
     for (final ret in wrapper.retiredIds) {
       final kind = IdKind.fromValue(ret.kind);
-      if (ret.displayId.isNotEmpty) {
-        if (IdScheme.isValidId(ret.displayId, kind)) {
-          _trackIdSequence(ret.displayId, maxSeqByPrefix);
-        }
-      }
+      recordExisting(ret.displayId.trim(), kind);
     }
     for (final b in allBorrowers) {
       recordExisting(b.displayId.trim(), IdKind.borrower);
@@ -820,14 +816,14 @@ abstract final class BackupSerializer {
     String nextForPrefix(String prefix) {
       final next = (maxSeqByPrefix[prefix] ?? 0) + 1;
       maxSeqByPrefix[prefix] = next;
-      return '$prefix${IdScheme.formatSequence(next)}';
+      return formatDisplayId(prefix, next);
     }
 
     // 2. Borrowers with blank/malformed displayId (ordered by createdAt, then original index)
     final borrowerDisplayRemap = <String, String>{};
     final missingBorrowerIdx = [
       for (int i = 0; i < allBorrowers.length; i++)
-        if (needsId(allBorrowers[i].displayId, IdKind.borrower)) i,
+        if (needsId(allBorrowers[i].displayId)) i,
     ]..sort((a, b) {
         final cmp = _timestampForSort(allBorrowers[a].createdAt)
             .compareTo(_timestampForSort(allBorrowers[b].createdAt));
@@ -837,7 +833,7 @@ abstract final class BackupSerializer {
       final b = allBorrowers[idx];
       final oldDisp = b.displayId.trim();
       final dt = _dateTimeForPrefix(b.createdAt);
-      final assigned = nextForPrefix(IdScheme.borrowerPrefix(dt));
+      final assigned = nextForPrefix(borrowerIdPrefix(dt));
       if (oldDisp.isNotEmpty) {
         borrowerDisplayRemap[oldDisp] = assigned;
       }
@@ -848,7 +844,7 @@ abstract final class BackupSerializer {
     final lenderDisplayRemap = <String, String>{};
     final missingLenderIdx = [
       for (int i = 0; i < allLenders.length; i++)
-        if (needsId(allLenders[i].displayId, IdKind.lender)) i,
+        if (needsId(allLenders[i].displayId)) i,
     ]..sort((a, b) {
         final cmp = _timestampForSort(allLenders[a].createdAt)
             .compareTo(_timestampForSort(allLenders[b].createdAt));
@@ -858,7 +854,7 @@ abstract final class BackupSerializer {
       final l = allLenders[idx];
       final oldDisp = l.displayId.trim();
       final dt = _dateTimeForPrefix(l.createdAt);
-      final assigned = nextForPrefix(IdScheme.lenderPrefix(dt));
+      final assigned = nextForPrefix(lenderIdPrefix(dt));
       if (oldDisp.isNotEmpty) {
         lenderDisplayRemap[oldDisp] = assigned;
       }
@@ -884,7 +880,7 @@ abstract final class BackupSerializer {
     // 4. Records with blank/malformed transactionId (ordered by startDate, then original index)
     final missingRecIdx = [
       for (int i = 0; i < allRecords.length; i++)
-        if (needsId(allRecords[i].transactionId, IdKind.transaction)) i,
+        if (needsId(allRecords[i].transactionId)) i,
     ]..sort((a, b) {
         final da = _dateTimeForPrefix(allRecords[a].startDate);
         final db = _dateTimeForPrefix(allRecords[b].startDate);
@@ -895,7 +891,7 @@ abstract final class BackupSerializer {
       final r = allRecords[idx];
       final dt = _dateTimeForPrefix(r.startDate);
       allRecords[idx] = r.copyWith(
-        transactionId: nextForPrefix(IdScheme.transactionPrefix(dt)),
+        transactionId: nextForPrefix(transactionIdPrefix(dt)),
       );
     }
 
@@ -905,7 +901,7 @@ abstract final class BackupSerializer {
     for (int rIdx = 0; rIdx < allRecords.length; rIdx++) {
       final pays = allRecords[rIdx].payments;
       for (int pIdx = 0; pIdx < pays.length; pIdx++) {
-        if (needsId(pays[pIdx].paymentId, IdKind.payment)) {
+        if (needsId(pays[pIdx].paymentId)) {
           missingPayments.add((
             recIdx: rIdx,
             payIdx: pIdx,
@@ -924,7 +920,7 @@ abstract final class BackupSerializer {
       final rec = allRecords[mp.recIdx];
       final updatedPays = List<BackupPayment>.from(rec.payments);
       updatedPays[mp.payIdx] = updatedPays[mp.payIdx].copyWith(
-        paymentId: nextForPrefix(IdScheme.paymentPrefix(mp.date)),
+        paymentId: nextForPrefix(paymentIdPrefix(mp.date)),
       );
       allRecords[mp.recIdx] = rec.copyWith(payments: updatedPays);
     }
@@ -1121,29 +1117,45 @@ abstract final class BackupSerializer {
       }
     }
 
-    // Item rates
+    // Item rates (Step 2, D68, Gate 10)
     List<ItemRate>? itemRates;
     if (w.itemRates != null) {
       itemRates = [];
+      final seenRateKeys = <(String, DateOnly)>{};
       for (final rateDto in w.itemRates!) {
+        final trimmedCategory = rateDto.itemCategory.trim();
+        if (trimmedCategory.isEmpty) {
+          throw const BackupValidationException(
+            'Item rate category cannot be blank',
+            field: 'itemRates.itemCategory',
+          );
+        }
         final rateMoney = BackupDecode.decodeRupees(
           rateDto.ratePerUnit,
           strict: strict,
           field: 'itemRates.ratePerUnit',
           onRounded: countRounded,
         );
-        if (rateMoney.isNegative) {
+        if (rateMoney.isNegative ||
+            rateMoney.paise > LedgerCaps.maxItemRatePerGramPaise) {
           throw const BackupValidationException(
-            'Item rate cannot be negative',
+            'Item rate out of range',
             field: 'itemRates.ratePerUnit',
+          );
+        }
+        final effDate = _parseDateOnly(rateDto.effectiveDate);
+        if (!seenRateKeys.add((trimmedCategory.toLowerCase(), effDate))) {
+          throw BackupValidationException(
+            'Duplicate item rate for $trimmedCategory on ${effDate.toIsoDateString()}',
+            field: 'itemRates',
           );
         }
         itemRates.add(
           ItemRate(
             id: rateDto.id!,
-            itemCategory: rateDto.itemCategory.trim(),
+            itemCategory: trimmedCategory,
             ratePerUnit: rateMoney,
-            effectiveDate: _parseDateOnly(rateDto.effectiveDate),
+            effectiveDate: effDate,
             updatedAt: _parseEpochOrNull(rateDto.updatedAt) ?? nowEpoch,
           ),
         );
@@ -1181,7 +1193,7 @@ abstract final class BackupSerializer {
           id: bDto.id!,
           displayId: bDto.displayId,
           name: bDto.name,
-          phone: bDto.phone,
+          phone: _normalizeOptionalPhone(bDto.phone),
           address: bDto.address.trim().isEmpty ? null : bDto.address,
           photoFile: photoRel,
           createdAt: created,
@@ -1215,9 +1227,8 @@ abstract final class BackupSerializer {
           displayId: lDto.displayId,
           lenderType: BackupDecode.decodeLenderType(lDto.lenderType),
           name: lDto.name,
-          phone: lDto.phone,
+          phone: _normalizeOptionalPhone(lDto.phone),
           institutionDetails: lDto.institutionDetails,
-          notes: lDto.notes,
           createdAt: created,
           updatedAt: updated,
         ),
@@ -1326,6 +1337,22 @@ abstract final class BackupSerializer {
       final endDate = (rDto.endDate != null && rDto.endDate!.trim().isNotEmpty)
           ? _parseDateOnly(rDto.endDate!)
           : null;
+      if (endDate != null) {
+        if (endDate < startDate) {
+          throw BackupValidationException(
+            'End date cannot be before start date',
+            transactionId: txId,
+            field: 'endDate',
+          );
+        }
+        if (getMonthsBetween(startDate, endDate) > LedgerCaps.maxLoanMonths) {
+          throw BackupValidationException(
+            'Span cannot exceed 600 months',
+            transactionId: txId,
+            field: 'endDate',
+          );
+        }
+      }
       final status = BackupDecode.decodeRecordStatus(rDto.status);
       final settledDate =
           (rDto.settledDate != null && rDto.settledDate!.trim().isNotEmpty)
@@ -1340,6 +1367,13 @@ abstract final class BackupSerializer {
               field: 'calculatedInterest',
               onRounded: countRounded,
             );
+      if (calcInt != null && calcInt.isNegative) {
+        throw BackupValidationException(
+          'Calculated interest cannot be negative',
+          transactionId: txId,
+          field: 'calculatedInterest',
+        );
+      }
 
       final items = <LedgerItem>[];
       for (final itemDto in rDto.items) {
@@ -1394,6 +1428,13 @@ abstract final class BackupSerializer {
           field: 'itemValue',
           onRounded: countRounded,
         );
+        if (itemVal.isNegative) {
+          throw BackupValidationException(
+            'Item value cannot be negative',
+            transactionId: txId,
+            field: 'itemValue',
+          );
+        }
         final lendBp = BackupDecode.decodePercentage(
           itemDto.lendPercentage,
           strict: strict,
@@ -1415,6 +1456,13 @@ abstract final class BackupSerializer {
           field: 'lendableAmount',
           onRounded: countRounded,
         );
+        if (lendable.isNegative) {
+          throw BackupValidationException(
+            'Lendable amount cannot be negative',
+            transactionId: txId,
+            field: 'lendableAmount',
+          );
+        }
 
         final imgs = <ItemImage>[];
         for (final imgDto in itemDto.images) {
@@ -1458,6 +1506,7 @@ abstract final class BackupSerializer {
       // Parse payments
       final storedPayments = <Payment>[];
       bool anySplitMismatch = false;
+      bool anyBadSign = false;
       for (final pDto in rDto.payments) {
         if (!seenPaymentIds.add(pDto.id!)) {
           throw BackupValidationException(
@@ -1480,6 +1529,13 @@ abstract final class BackupSerializer {
           field: 'payments.amount',
           onRounded: countRounded,
         );
+        if (amount.paise.abs() > LedgerCaps.maxPaymentPaise) {
+          throw BackupValidationException(
+            'Payment amount exceeds cap',
+            transactionId: txId,
+            field: 'payments.amount',
+          );
+        }
         final intPaid = BackupDecode.decodeRupees(
           pDto.interestPaid,
           strict: strict,
@@ -1494,6 +1550,19 @@ abstract final class BackupSerializer {
           field: 'payments.principalPaid',
           onRounded: countRounded,
         );
+        final bool badSign = amount.isNegative
+            ? (intPaid != Money.zero || prinPaid != amount)
+            : (intPaid.isNegative || prinPaid.isNegative);
+        if (badSign) {
+          if (status.isSettled) {
+            throw BackupValidationException(
+              'Invalid payment split sign on settled record',
+              transactionId: txId,
+              field: 'payments.interestPaid',
+            );
+          }
+          anyBadSign = true;
+        }
         if (intPaid.paise + prinPaid.paise != amount.paise) {
           anySplitMismatch = true;
         }
@@ -1503,12 +1572,34 @@ abstract final class BackupSerializer {
             recordId: rDto.id!,
             amount: amount,
             date: _parseDateOnly(pDto.date),
-            notes: pDto.notes,
+            notes: _normalizeOptionalPhone(pDto.notes),
             interestPaid: intPaid,
             principalPaid: prinPaid,
             paymentId: pDto.paymentId,
           ),
         );
+      }
+
+      // Running net-paid check (D52 / D58 / J.11 Gate 14) on EVERY record & format
+      if (storedPayments.isNotEmpty) {
+        final replayOrder = List<Payment>.from(storedPayments)
+          ..sort((a, b) {
+            final dateCmp = a.date.compareTo(b.date);
+            if (dateCmp != 0) return dateCmp;
+            return parseNumericSequenceFromId(a.paymentId)
+                .compareTo(parseNumericSequenceFromId(b.paymentId));
+          });
+        var runningNet = Money.zero;
+        for (final p in replayOrder) {
+          runningNet += p.amount;
+          if (runningNet.isNegative) {
+            throw BackupValidationException(
+              'Running net amount paid is negative on ${p.date.toIsoDateString()}',
+              transactionId: txId,
+              field: p.date.toIsoDateString(),
+            );
+          }
+        }
       }
 
       final created = _parseEpochOrNull(rDto.createdAt) ?? nowEpoch;
@@ -1536,27 +1627,16 @@ abstract final class BackupSerializer {
       final reallocated = storedPayments.isEmpty
           ? const <Payment>[]
           : reallocatePayments(baseRec);
-      bool splitsDiffer = anySplitMismatch ||
-          storedPayments.length != reallocated.length;
-      if (!splitsDiffer) {
-        for (int i = 0; i < storedPayments.length; i++) {
-          if (storedPayments[i].interestPaid.paise !=
-                  reallocated[i].interestPaid.paise ||
-              storedPayments[i].principalPaid.paise !=
-                  reallocated[i].principalPaid.paise) {
-            splitsDiffer = true;
-            break;
-          }
-        }
-      }
 
       if (status.isSettled) {
-        if (splitsDiffer && strict) {
+        if (anySplitMismatch && strict) {
           settledSplitMismatchCount++;
         }
         records.add(baseRec);
       } else {
-        final bool shouldResplit = splitsDiffer;
+        // D41: < 1.5 always re-splits ACTIVE records; >= 1.5 re-splits only if sum or sign failed.
+        final shouldResplit = storedPayments.isNotEmpty &&
+            (!strict || anySplitMismatch || anyBadSign);
         if (shouldResplit) {
           final beforeFin = calculateRecordFinancials(baseRec, effectiveToday);
           final beforeDue = legacyRuleTotalDue(beforeFin, baseRec.principalAmount);
@@ -1643,6 +1723,12 @@ abstract final class BackupSerializer {
     );
   }
 
+  static String? _normalizeOptionalPhone(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
   static int? _parseEpochOrNull(Object? raw) {
     if (raw == null) return null;
     if (raw is int) return raw;
@@ -1685,6 +1771,6 @@ abstract final class BackupSerializer {
     if (epoch != null) {
       return DateTime.fromMillisecondsSinceEpoch(epoch, isUtc: true).toLocal();
     }
-    return Clock.now();
+    return Clock.nowUtc().toLocal();
   }
 }

@@ -50,8 +50,8 @@ Future<void> _seedSimpleData(
           id: borrowerId,
           displayId: borrowerDisplayId,
           name: 'Seed Borrower',
-          phone: '9999999999',
-          address: '',
+          phone: const Value('9999999999'),
+          address: const Value(''),
           photoFile: Value(photoRelPath),
           createdAt: now,
           updatedAt: now,
@@ -177,9 +177,9 @@ void main() {
           ),
           throwsA(
             isA<BackupVersionUnsupportedException>().having(
-              (e) => e.message,
-              'message',
-              'This backup was created by a newer version of MoneyLending. Please update the app before importing.',
+              (e) => e.version,
+              'version',
+              '1.7',
             ),
           ),
         );
@@ -211,8 +211,8 @@ void main() {
                 id: 'b-cap',
                 displayId: 'CUST26-27-01',
                 name: 'Cap Borrower',
-                phone: '9000000001',
-                address: '',
+                phone: const Value('9000000001'),
+                address: const Value(''),
                 photoFile: const Value('borrowers/CUST26-27-01_abcd1234.jpg'),
                 createdAt: now,
                 updatedAt: now,
@@ -484,6 +484,7 @@ void main() {
           throwsA(isA<BackupValidationException>()),
         );
 
+        // Malformed non-blank display IDs must be rejected (§1.2, Step 10 Gate)
         final rawMalformed = jsonEncode(<String, Object?>{
           'backupVersion': '1.4',
           'customers': [
@@ -493,8 +494,27 @@ void main() {
               'phone': '90000',
               'createdAt': '2099-04-01T10:00:00Z',
             },
+          ],
+          'records': <Object?>[],
+        });
+        expect(
+          () => BackupSerializer.prepareImport(rawMalformed),
+          throwsA(isA<BackupValidationException>()),
+        );
+
+        // Blank display IDs are assigned deterministically in ascending timestamp order
+        final rawBlankIds = jsonEncode(<String, Object?>{
+          'backupVersion': '1.4',
+          'customers': [
             {
-              'customerId': 'LEND-0001',
+              'id': 'b-future',
+              'customerId': '',
+              'name': 'Future FY',
+              'phone': '90000',
+              'createdAt': '2099-04-01T10:00:00Z',
+            },
+            {
+              'customerId': 'CUST-0002',
               'name': 'March Edge',
               'phone': '90001',
               'createdAt': '2027-03-31T10:00:00Z',
@@ -504,7 +524,7 @@ void main() {
             {
               'transactionId': 'TXN-000001',
               'type': 'GIVEN',
-              'customerId': 'cust26-27-01',
+              'customerId': 'b-future',
               'date': '2027-03-31',
               'amount': 1000,
               'interestRate': 2,
@@ -512,7 +532,7 @@ void main() {
               'createdAt': '2027-03-31T10:00:00Z',
               'payments': [
                 {
-                  'paymentId': 'PAY132601',
+                  'paymentId': '',
                   'date': '2027-04-01',
                   'amount': 100,
                 }
@@ -521,7 +541,7 @@ void main() {
             {
               'transactionId': 'TXN-000002',
               'type': 'TAKEN',
-              'customerId': 'LEND-0001',
+              'customerId': 'CUST-0002',
               'date': '2027-04-01',
               'amount': 500,
               'interestRate': 1,
@@ -531,7 +551,7 @@ void main() {
           ],
         });
         final prep = BackupSerializer.prepareImport(
-          rawMalformed,
+          rawBlankIds,
           today: DateOnly(2099, 4, 15),
         );
         expect(prep.borrowers.single.displayId, startsWith('CUST99-00-'));
@@ -541,10 +561,10 @@ void main() {
     );
 
     test(
-      'Exact D60 vector: ₹10,000 @ 3%/mo Jan 1 -> Mar 1 ₹700 stored 700/0 -> delta -₹100.00; Settled split mismatch preserved',
+      'Exact D60 / D41 vector: <1.5 active re-splits (₹10,000 -> -₹100.00 delta); >=1.5 settled sum mismatch preserved',
       () {
-        final jsonD60 = jsonEncode(<String, Object?>{
-          'backupVersion': '1.5',
+        final jsonLegacyD60 = jsonEncode(<String, Object?>{
+          'backupVersion': '1.4',
           'borrowers': [
             {'id': 'b1', 'displayId': 'CUST26-27-01', 'name': 'Ravi', 'phone': '9'},
           ],
@@ -573,6 +593,28 @@ void main() {
                 }
               ],
             },
+          ],
+        });
+
+        final validatedLegacy = BackupSerializer.prepareImport(
+          jsonLegacyD60,
+          today: DateOnly(2026, 3, 1),
+        );
+        expect(validatedLegacy.resplitActiveRecordCount, equals(1));
+        expect(validatedLegacy.beforeTotalDue.paise, equals(1000000));
+        expect(validatedLegacy.afterTotalDue.paise, equals(990000));
+        expect(validatedLegacy.deltaTotalDue.paise, equals(-10000));
+        final activeRec = validatedLegacy.records.single;
+        expect(activeRec.payments.single.interestPaid.paise, equals(60000));
+        expect(activeRec.payments.single.principalPaid.paise, equals(10000));
+
+        final jsonStrictD41 = jsonEncode(<String, Object?>{
+          'backupVersion': '1.5',
+          'borrowers': [
+            {'id': 'b1', 'displayId': 'CUST26-27-01', 'name': 'Ravi', 'phone': '9'},
+          ],
+          'lenders': <Object?>[],
+          'records': [
             {
               'id': 'rec-settled',
               'transactionId': 'TRAN012602',
@@ -593,7 +635,7 @@ void main() {
                   'amount': 10600,
                   'date': '2026-03-01',
                   'interestPaid': 700,
-                  'principalPaid': 9900,
+                  'principalPaid': 9800,
                   'paymentId': 'PAY032602',
                 }
               ],
@@ -601,21 +643,12 @@ void main() {
           ],
         });
 
-        final validated = BackupSerializer.prepareImport(
-          jsonD60,
+        final validatedStrict = BackupSerializer.prepareImport(
+          jsonStrictD41,
           today: DateOnly(2026, 3, 1),
         );
-        expect(validated.resplitActiveRecordCount, equals(1));
-        expect(validated.beforeTotalDue.paise, equals(1000000));
-        expect(validated.afterTotalDue.paise, equals(990000));
-        expect(validated.deltaTotalDue.paise, equals(-10000));
-        final activeRec =
-            validated.records.firstWhere((r) => r.id == 'rec-active');
-        expect(activeRec.payments.single.interestPaid.paise, equals(60000));
-        expect(activeRec.payments.single.principalPaid.paise, equals(10000));
-        expect(validated.settledSplitMismatchCount, equals(1));
-        final settledRec =
-            validated.records.firstWhere((r) => r.id == 'rec-settled');
+        expect(validatedStrict.settledSplitMismatchCount, equals(1));
+        final settledRec = validatedStrict.records.single;
         expect(settledRec.payments.single.interestPaid.paise, equals(70000));
       },
     );

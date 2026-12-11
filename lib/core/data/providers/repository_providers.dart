@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -25,42 +23,34 @@ import '../repositories/drift_lender_repository.dart';
 import '../repositories/drift_record_repository.dart';
 import '../repositories/drift_settings_repository.dart';
 
-/// Resolves the app-private root directory for `images/` (§1.4, D30).
-///
-/// Android: app documents directory; Windows: app support directory.
+/// App-private root directory for `images/` (D30, D69).
+/// Always inside `getApplicationSupportDirectory()` on BOTH Android and Windows.
 final imagesRootPathProvider = Provider<String>((ref) {
   throw UnimplementedError(
-    'imagesRootPathProvider must be overridden at app startup or via resolveAppImagesDirectory()',
+    'imagesRootPathProvider must be overridden at app startup via resolveAppImagesDirectory()',
   );
 });
 
-/// Helper used at app bootstrap to compute the app-private `images/` directory path.
+/// Computes the app-private `images/` directory path inside `getApplicationSupportDirectory()` (D69).
 Future<String> resolveAppImagesDirectory() async {
-  final Directory baseDir;
-  if (Platform.isWindows) {
-    baseDir = await getApplicationSupportDirectory();
-  } else {
-    baseDir = await getApplicationDocumentsDirectory();
-  }
+  final baseDir = await getApplicationSupportDirectory();
   return p.join(baseDir.path, 'images');
 }
 
-/// KeepAlive database provider (§4).
+/// KeepAlive database provider (Step 4).
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
-  ref.onDispose(() {
-    db.close();
-  });
+  ref.onDispose(db.close);
   return db;
 });
 
-/// Shared in-process insert lock (keepAlive so lock identity persists across watches).
+/// Shared in-process insert lock (keepAlive).
 final insertLockProvider = Provider<Lock>((ref) => Lock());
 
-/// Shared in-process rate upsert lock (keepAlive so lock identity persists across watches).
+/// Shared in-process rate upsert lock (keepAlive).
 final rateUpsertLockProvider = Provider<Lock>((ref) => Lock());
 
-/// KeepAlive PhotoStore provider (D30, §4).
+/// KeepAlive PhotoStore provider (D30, Step 4).
 final photoStoreProvider = Provider<PhotoStore>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final imagesRoot = ref.watch(imagesRootPathProvider);
@@ -70,13 +60,13 @@ final photoStoreProvider = Provider<PhotoStore>((ref) {
   );
 });
 
-/// KeepAlive AuditRepository provider (§4).
+/// KeepAlive AuditRepository provider (Step 4).
 final auditRepositoryProvider = Provider<AuditRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return DriftAuditRepository(db);
 });
 
-/// KeepAlive BorrowerRepository provider (§4).
+/// KeepAlive BorrowerRepository provider (Step 4).
 final borrowerRepositoryProvider = Provider<BorrowerRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final photoStore = ref.watch(photoStoreProvider);
@@ -84,14 +74,14 @@ final borrowerRepositoryProvider = Provider<BorrowerRepository>((ref) {
   return DriftBorrowerRepository(db, photoStore: photoStore, insertLock: lock);
 });
 
-/// KeepAlive LenderRepository provider (§4).
+/// KeepAlive LenderRepository provider (Step 4).
 final lenderRepositoryProvider = Provider<LenderRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final lock = ref.watch(insertLockProvider);
   return DriftLenderRepository(db, insertLock: lock);
 });
 
-/// KeepAlive RecordRepository provider (§4).
+/// KeepAlive RecordRepository provider (Step 4).
 final recordRepositoryProvider = Provider<RecordRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final photoStore = ref.watch(photoStoreProvider);
@@ -99,7 +89,7 @@ final recordRepositoryProvider = Provider<RecordRepository>((ref) {
   return DriftRecordRepository(db, photoStore: photoStore, insertLock: lock);
 });
 
-/// KeepAlive SettingsRepository provider (§4).
+/// KeepAlive SettingsRepository provider (Step 4).
 final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final photoStore = ref.watch(photoStoreProvider);
@@ -115,14 +105,14 @@ final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
   );
 });
 
-/// KeepAlive ItemRateRepository provider (§4).
+/// KeepAlive ItemRateRepository provider (Step 4).
 final itemRateRepositoryProvider = Provider<ItemRateRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final lock = ref.watch(rateUpsertLockProvider);
   return DriftItemRateRepository(db, rateUpsertLock: lock);
 });
 
-/// KeepAlive BackupRestoreService provider (§Step 10).
+/// KeepAlive BackupRestoreService provider (Step 10).
 final backupRestoreServiceProvider = Provider<BackupRestoreService>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final fileExchange = ref.watch(fileExchangeServiceProvider);
@@ -134,8 +124,7 @@ final backupRestoreServiceProvider = Provider<BackupRestoreService>((ref) {
   );
 });
 
-/// KeepAlive BackupCoordinator singleton managing backup/restore concurrency and
-/// automatic backups (§Step 10, R63-7).
+/// KeepAlive BackupCoordinator singleton (Step 10, D42, D65, D66).
 final backupCoordinatorProvider = Provider<BackupCoordinator>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final settingsRepo = ref.watch(settingsRepositoryProvider);
@@ -152,7 +141,7 @@ final backupCoordinatorProvider = Provider<BackupCoordinator>((ref) {
 });
 
 // ============================================================================
-// CONVENIENCE STREAM PROVIDERS (KeepAlive by default in Riverpod)
+// STREAM PROVIDERS (KeepAlive by default in Riverpod)
 // ============================================================================
 
 final allActiveRecordsProvider = StreamProvider<List<LedgerRecord>>((ref) {

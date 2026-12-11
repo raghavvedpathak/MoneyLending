@@ -1,50 +1,28 @@
-import 'terminology.dart';
-
-/// §1.6 RecordType: Distinguishes ledger records between money lent vs money borrowed.
+/// Distinguishes Borrower records (money lent) from Lender records (money borrowed) (§1.6, D17).
+///
+/// User-visible wording lives exclusively in `RecordLabels` (`app_text.dart` / `app_ui.dart`).
+/// Legacy wire names (`GIVEN` / `TAKEN`) exist ONLY in `BackupDecode` (Step 10).
 enum RecordType {
   borrower('borrower'),
   lender('lender');
 
-  final String value;
   const RecordType(this.value);
+
+  final String value;
 
   bool get isBorrower => this == RecordType.borrower;
   bool get isLender => this == RecordType.lender;
 
-  String get actionVerb => isBorrower
-      ? LedgerTerminology.borrowerActionVerb
-      : LedgerTerminology.lenderActionVerb;
-
-  String get dateLabel => isBorrower
-      ? LedgerTerminology.borrowerDateLabel
-      : LedgerTerminology.lenderDateLabel;
-
-  String get totalDueTodayLabel => isBorrower
-      ? LedgerTerminology.borrowerTotalDueToday
-      : LedgerTerminology.lenderTotalDueToday;
-
-  String get dashboardTotalLabel => isBorrower
-      ? LedgerTerminology.borrowerDashboardTotal
-      : LedgerTerminology.lenderDashboardTotal;
-
-  String get entityName => isBorrower
-      ? LedgerTerminology.borrowerEntity
-      : LedgerTerminology.lenderEntity;
-
-  String get tableName => isBorrower
-      ? LedgerTerminology.borrowerTable
-      : LedgerTerminology.lenderTable;
-
-  static RecordType fromWireString(String str) {
-    final normalized = str.trim().toUpperCase();
-    if (normalized == 'BORROWER' || normalized == LedgerTerminology.legacyRecordGiven) {
-      return RecordType.borrower;
-    }
-    if (normalized == 'LENDER' || normalized == LedgerTerminology.legacyRecordTaken) {
-      return RecordType.lender;
-    }
-    throw ArgumentError('Unknown RecordType string: "$str"');
-  }
-
   String toWireString() => value;
+
+  static RecordType fromWireString(String raw) {
+    switch (raw.trim().toLowerCase()) {
+      case 'borrower':
+        return RecordType.borrower;
+      case 'lender':
+        return RecordType.lender;
+      default:
+        throw ArgumentError('Unknown RecordType string: "$raw"');
+    }
+  }
 }

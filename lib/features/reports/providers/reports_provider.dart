@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/app_settings.dart';
 import '../../../core/domain/dashboard_stats.dart';
 import '../../../core/domain/date_only.dart';
 import '../../../core/domain/enums.dart';
@@ -14,19 +16,9 @@ import '../../../core/domain/risk.dart';
 import '../../../core/engine/ledger_engine.dart';
 import '../../../core/ui/ui_state.dart';
 
-/// Enriched row rendered on the Overdue sub-tab (§Step 8, R66-10).
-///
-/// Merges all distinct [OverdueReason] badges for one record onto a single row
-/// and resolves party name + displayId according to [LedgerRecord.type].
+/// Enriched row rendered on the Overdue sub-tab (Step 8, D51).
+@immutable
 class OverdueReportRow {
-  final LedgerRecord record;
-  final List<OverdueReason> reasons;
-  final int daysWithoutActivity;
-  final String partyId;
-  final String partyName;
-  final String partyDisplayId;
-  final Money totalDue;
-
   const OverdueReportRow({
     required this.record,
     required this.reasons,
@@ -37,34 +29,50 @@ class OverdueReportRow {
     required this.totalDue,
   });
 
+  final LedgerRecord record;
+  final List<OverdueReason> reasons;
+  final int daysWithoutActivity;
+  final String partyId;
+  final String partyName;
+  final String partyDisplayId;
+  final Money totalDue;
+
   OverdueReason get primaryReason => reasons.first;
 }
 
-/// Enriched row rendered on the Lenders sub-tab (§Step 8, R66-13).
+/// Enriched row rendered on the Lenders sub-tab (Step 8).
+@immutable
 class LenderReportRow {
-  final LenderReport report;
-  final LenderType lenderType;
-
   const LenderReportRow({
     required this.report,
     required this.lenderType,
   });
+
+  final LenderReport report;
+  final LenderType lenderType;
 }
 
-/// Immutable snapshot driving all 5 Reports sub-tabs (§Step 8).
-class ReportsViewData {
-  final DateOnly today;
-  final DashboardStats overview;
-  final List<MonthlyEarning> monthlyEarnings;
-  final List<OverdueReportRow> overdueRows;
-  final List<String> missingRateCategories;
-  final List<BorrowerReport> borrowerReports;
-  final List<LenderReportRow> lenderRows;
-  final Set<String> overdueRecordIds;
-  final List<LedgerRecord> activeRecords;
-  final List<Borrower> borrowers;
-  final List<Lender> lenders;
+/// Pre-computed summary totals for the Borrowers or Lenders sub-tab card (D56).
+@immutable
+class PartyReportTotals {
+  const PartyReportTotals({
+    this.activeRecords = 0,
+    this.principal = Money.zero,
+    this.interest = Money.zero,
+    this.paid = Money.zero,
+    this.due = Money.zero,
+  });
 
+  final int activeRecords;
+  final Money principal;
+  final Money interest;
+  final Money paid;
+  final Money due;
+}
+
+/// Immutable snapshot driving all 5 Reports sub-tabs (Step 8, Step 9).
+@immutable
+class ReportsViewData {
   const ReportsViewData({
     required this.today,
     required this.overview,
@@ -73,6 +81,9 @@ class ReportsViewData {
     required this.missingRateCategories,
     required this.borrowerReports,
     required this.lenderRows,
+    this.borrowersTotals = const PartyReportTotals(),
+    this.lendersTotals = const PartyReportTotals(),
+    this.businessInfo = const AppSettings.defaults(),
     this.overdueRecordIds = const <String>{},
     this.activeRecords = const <LedgerRecord>[],
     this.borrowers = const <Borrower>[],
@@ -86,6 +97,7 @@ class ReportsViewData {
     required List<Borrower> borrowers,
     required List<Lender> lenders,
     required List<ItemRate> rates,
+    AppSettings businessInfo = const AppSettings.defaults(),
   }) {
     final borrowersById = <String, Borrower>{
       for (final b in borrowers) b.id: b,
@@ -100,31 +112,18 @@ class ReportsViewData {
     // 2. Monthly — cash-basis across EVERY status (watchAllRecords)
     final monthlyEarnings = getMonthlyInterest(allRecords);
 
-    // 3. Overdue — getOverdue + computeCollateralOverdue + mergeOverdueRecords
+    // 3. Overdue — engine mergeOverdueRecords already merges all reasons & days
     final activityOverdue = getOverdue(activeRecords, today);
-    final collateralOverdue = computeCollateralOverdue(activeRecords, rates, today);
-    final mergedOverdue = mergeOverdueRecords(activityOverdue, collateralOverdue);
+    final collateralOverdue =
+        computeCollateralOverdue(activeRecords, rates, today);
+    final mergedOverdue =
+        mergeOverdueRecords(activityOverdue, collateralOverdue);
 
-    final reasonsByRecordId = <String, Set<OverdueReason>>{};
-    final daysByRecordId = <String, int>{};
-    for (final o in activityOverdue) {
-      reasonsByRecordId.putIfAbsent(o.record.id, () => <OverdueReason>{}).add(o.reason);
-      daysByRecordId[o.record.id] = o.daysWithoutActivity;
-    }
-    for (final o in collateralOverdue) {
-      reasonsByRecordId.putIfAbsent(o.record.id, () => <OverdueReason>{}).add(o.reason);
-    }
-
-    int reasonRank(OverdueReason reason) {
-      switch (reason) {
-        case OverdueReason.collateralBreachedNow:
-          return 0;
-        case OverdueReason.collateralProjected2Months:
-          return 1;
-        case OverdueReason.noActivity:
-          return 2;
-      }
-    }
+    int reasonRank(OverdueReason reason) => switch (reason) {
+          OverdueReason.collateralBreachedNow => 0,
+          OverdueReason.collateralProjected2Months => 1,
+          OverdueReason.noActivity => 2,
+        };
 
     final overdueIds = <String>{};
     final overdueRows = <OverdueReportRow>[];
@@ -132,16 +131,12 @@ class ReportsViewData {
       final rec = m.record;
       overdueIds.add(rec.id);
 
-      final rawReasons =
-          reasonsByRecordId[rec.id] ?? <OverdueReason>{m.reason};
-      final sortedReasons = rawReasons.toList()
-        ..sort((a, b) => reasonRank(a).compareTo(reasonRank(b)));
-
       final String partyId;
       final String partyName;
       final String partyDisplayId;
       if (rec.type == RecordType.borrower) {
-        final b = rec.borrowerId != null ? borrowersById[rec.borrowerId!] : null;
+        final b =
+            rec.borrowerId != null ? borrowersById[rec.borrowerId!] : null;
         partyId = rec.borrowerId ?? '';
         partyName = b?.name ?? '';
         partyDisplayId = b?.displayId ?? '';
@@ -155,8 +150,8 @@ class ReportsViewData {
       overdueRows.add(
         OverdueReportRow(
           record: rec,
-          reasons: sortedReasons,
-          daysWithoutActivity: daysByRecordId[rec.id] ?? m.daysWithoutActivity,
+          reasons: m.reasons,
+          daysWithoutActivity: m.daysWithoutActivity,
           partyId: partyId,
           partyName: partyName,
           partyDisplayId: partyDisplayId,
@@ -169,7 +164,7 @@ class ReportsViewData {
       final cmpReason =
           reasonRank(a.primaryReason).compareTo(reasonRank(b.primaryReason));
       if (cmpReason != 0) return cmpReason;
-      final cmpDue = b.totalDue.paise.compareTo(a.totalDue.paise);
+      final cmpDue = b.totalDue.compareTo(a.totalDue);
       if (cmpDue != 0) return cmpDue;
       return a.record.startDate.compareTo(b.record.startDate);
     });
@@ -178,19 +173,31 @@ class ReportsViewData {
         categoriesMissingRates(activeRecords, rates).toList()
           ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
-    // 4. Borrowers — enrich 5 §3.5 fields from borrowersById
+    // 4. Borrowers — enrich 5 §3.5 fields & pre-compute summary totals
     final rawBorrowerReports = getBorrowerReports(
       activeRecords,
       today,
       overdueRecordIds: overdueIds,
     );
-    final borrowerReports = <BorrowerReport>[
-      for (final r in rawBorrowerReports)
+    var bRecords = 0;
+    var bPrincipal = Money.zero;
+    var bInterest = Money.zero;
+    var bPaid = Money.zero;
+    var bDue = Money.zero;
+    final borrowerReports = <BorrowerReport>[];
+    for (final r in rawBorrowerReports) {
+      bRecords += r.activeRecordCount;
+      bPrincipal += r.totalPrincipalLent;
+      bInterest += r.totalInterestAccrued;
+      bPaid += r.totalPaid;
+      bDue += r.totalDue;
+      final b = borrowersById[r.borrowerId];
+      borrowerReports.add(
         BorrowerReport(
           borrowerId: r.borrowerId,
-          displayId: borrowersById[r.borrowerId]?.displayId ?? r.displayId,
-          name: borrowersById[r.borrowerId]?.name ?? r.name,
-          phone: borrowersById[r.borrowerId]?.phone ?? r.phone,
+          displayId: b?.displayId ?? r.displayId,
+          name: b?.name ?? r.name,
+          phone: b?.phone ?? r.phone,
           activeRecordCount: r.activeRecordCount,
           totalPrincipalLent: r.totalPrincipalLent,
           totalInterestAccrued: r.totalInterestAccrued,
@@ -198,28 +205,42 @@ class ReportsViewData {
           totalDue: r.totalDue,
           isOverdue: r.isOverdue,
         ),
-    ]..sort((a, b) {
-        final cmpDue = b.totalDue.paise.compareTo(a.totalDue.paise);
-        if (cmpDue != 0) return cmpDue;
-        final cmpName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        if (cmpName != 0) return cmpName;
-        return a.displayId.compareTo(b.displayId);
-      });
+      );
+    }
+    borrowerReports.sort((a, b) {
+      final cmpDue = b.totalDue.compareTo(a.totalDue);
+      if (cmpDue != 0) return cmpDue;
+      final cmpName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      if (cmpName != 0) return cmpName;
+      return a.displayId.compareTo(b.displayId);
+    });
 
-    // 5. Lenders — enrich 5 §3.5 fields + LenderType (R66-13)
+    // 5. Lenders — enrich 5 §3.5 fields + LenderType & pre-compute summary totals
     final rawLenderReports = getLenderReports(
       activeRecords,
       today,
       overdueRecordIds: overdueIds,
     );
-    final lenderRows = <LenderReportRow>[
-      for (final r in rawLenderReports)
+    var lRecords = 0;
+    var lPrincipal = Money.zero;
+    var lInterest = Money.zero;
+    var lPaid = Money.zero;
+    var lDue = Money.zero;
+    final lenderRows = <LenderReportRow>[];
+    for (final r in rawLenderReports) {
+      lRecords += r.activeRecordCount;
+      lPrincipal += r.totalPrincipalBorrowed;
+      lInterest += r.totalInterestPayable;
+      lPaid += r.totalPaid;
+      lDue += r.totalDueToLender;
+      final l = lendersById[r.lenderId];
+      lenderRows.add(
         LenderReportRow(
           report: LenderReport(
             lenderId: r.lenderId,
-            displayId: lendersById[r.lenderId]?.displayId ?? r.displayId,
-            name: lendersById[r.lenderId]?.name ?? r.name,
-            phone: lendersById[r.lenderId]?.phone ?? r.phone,
+            displayId: l?.displayId ?? r.displayId,
+            name: l?.name ?? r.name,
+            phone: l?.phone ?? r.phone,
             activeRecordCount: r.activeRecordCount,
             totalPrincipalBorrowed: r.totalPrincipalBorrowed,
             totalInterestPayable: r.totalInterestPayable,
@@ -227,19 +248,20 @@ class ReportsViewData {
             totalDueToLender: r.totalDueToLender,
             isOverdue: r.isOverdue,
           ),
-          lenderType:
-              lendersById[r.lenderId]?.lenderType ?? LenderType.individual,
+          lenderType: l?.lenderType ?? LenderType.individual,
         ),
-    ]..sort((a, b) {
-        final cmpDue = b.report.totalDueToLender.paise
-            .compareTo(a.report.totalDueToLender.paise);
-        if (cmpDue != 0) return cmpDue;
-        final cmpName = a.report.name
-            .toLowerCase()
-            .compareTo(b.report.name.toLowerCase());
-        if (cmpName != 0) return cmpName;
-        return a.report.displayId.compareTo(b.report.displayId);
-      });
+      );
+    }
+    lenderRows.sort((a, b) {
+      final cmpDue =
+          b.report.totalDueToLender.compareTo(a.report.totalDueToLender);
+      if (cmpDue != 0) return cmpDue;
+      final cmpName = a.report.name
+          .toLowerCase()
+          .compareTo(b.report.name.toLowerCase());
+      if (cmpName != 0) return cmpName;
+      return a.report.displayId.compareTo(b.report.displayId);
+    });
 
     return ReportsViewData(
       today: today,
@@ -249,15 +271,45 @@ class ReportsViewData {
       missingRateCategories: missingRateCategories,
       borrowerReports: borrowerReports,
       lenderRows: lenderRows,
+      borrowersTotals: PartyReportTotals(
+        activeRecords: bRecords,
+        principal: bPrincipal,
+        interest: bInterest,
+        paid: bPaid,
+        due: bDue,
+      ),
+      lendersTotals: PartyReportTotals(
+        activeRecords: lRecords,
+        principal: lPrincipal,
+        interest: lInterest,
+        paid: lPaid,
+        due: lDue,
+      ),
+      businessInfo: businessInfo,
       overdueRecordIds: overdueIds,
       activeRecords: activeRecords,
       borrowers: borrowers,
       lenders: lenders,
     );
   }
+
+  final DateOnly today;
+  final DashboardStats overview;
+  final List<MonthlyEarning> monthlyEarnings;
+  final List<OverdueReportRow> overdueRows;
+  final List<String> missingRateCategories;
+  final List<BorrowerReport> borrowerReports;
+  final List<LenderReportRow> lenderRows;
+  final PartyReportTotals borrowersTotals;
+  final PartyReportTotals lendersTotals;
+  final AppSettings businessInfo;
+  final Set<String> overdueRecordIds;
+  final List<LedgerRecord> activeRecords;
+  final List<Borrower> borrowers;
+  final List<Lender> lenders;
 }
 
-/// Manages active sub-tab index ONLY (`0..4`; no selectedBorrower/selectedLender) (§Step 8).
+/// Manages active sub-tab index ONLY (`0..4`; no selectedBorrower/selectedLender) (Step 8).
 class ReportsNotifier extends Notifier<int> {
   static const int tabOverview = 0;
   static const int tabMonthly = 1;
@@ -290,6 +342,7 @@ final reportsDataProvider = Provider<UiState<ReportsViewData>>((ref) {
   final borrowersAsync = ref.watch(borrowersProvider);
   final lendersAsync = ref.watch(lendersProvider);
   final ratesAsync = ref.watch(currentRatesProvider);
+  final settingsAsync = ref.watch(appSettingsProvider);
 
   for (final asyncVal in [
     activeAsync,
@@ -325,6 +378,8 @@ final reportsDataProvider = Provider<UiState<ReportsViewData>>((ref) {
       borrowers: borrowers,
       lenders: lenders,
       rates: rates,
+      businessInfo:
+          settingsAsync.asData?.value ?? const AppSettings.defaults(),
     ),
   );
 });

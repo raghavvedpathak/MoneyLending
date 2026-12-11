@@ -55,7 +55,7 @@
             "name": "phone",
             "getter_name": "phone",
             "moor_type": "string",
-            "nullable": false,
+            "nullable": true,
             "customConstraints": null,
             "default_dart": null,
             "default_client_dart": null,
@@ -67,7 +67,7 @@
             "moor_type": "string",
             "nullable": false,
             "customConstraints": null,
-            "default_dart": null,
+            "default_dart": "const CustomExpression('\\'\\'')",
             "default_client_dart": null,
             "dsl_features": []
           },
@@ -172,7 +172,7 @@
             "name": "phone",
             "getter_name": "phone",
             "moor_type": "string",
-            "nullable": false,
+            "nullable": true,
             "customConstraints": null,
             "default_dart": null,
             "default_client_dart": null,
@@ -181,16 +181,6 @@
           {
             "name": "institution_details",
             "getter_name": "institutionDetails",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "notes",
-            "getter_name": "notes",
             "moor_type": "string",
             "nullable": true,
             "customConstraints": null,
@@ -918,9 +908,9 @@
             "name": "phone",
             "getter_name": "phone",
             "moor_type": "string",
-            "nullable": false,
+            "nullable": true,
             "customConstraints": null,
-            "default_dart": "const CustomExpression('\\'\\'')",
+            "default_dart": null,
             "default_client_dart": null,
             "dsl_features": []
           },
@@ -940,7 +930,7 @@
             "moor_type": "int",
             "nullable": false,
             "customConstraints": null,
-            "default_dart": "const CustomExpression('200')",
+            "default_dart": "const CustomExpression('0')",
             "default_client_dart": null,
             "dsl_features": []
           },
@@ -1009,6 +999,16 @@
             "dsl_features": []
           },
           {
+            "name": "last_data_backup_file",
+            "getter_name": "lastDataBackupFile",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "backup_folder",
             "getter_name": "backupFolder",
             "moor_type": "string",
@@ -1052,7 +1052,7 @@
             "dialectAwareDefaultConstraints": {
               "sqlite": "CHECK (\"notification_detail\" IN (0, 1))"
             },
-            "default_dart": "const CustomExpression('1')",
+            "default_dart": "const CustomExpression('0')",
             "default_client_dart": null,
             "dsl_features": []
           }
@@ -1504,7 +1504,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"borrowers\" (\"id\" TEXT NOT NULL, \"display_id\" TEXT NOT NULL UNIQUE, \"name\" TEXT NOT NULL, \"phone\" TEXT NOT NULL, \"address\" TEXT NOT NULL, \"photo_file\" TEXT NULL, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL, PRIMARY KEY (\"id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"borrowers\" (\"id\" TEXT NOT NULL, \"display_id\" TEXT NOT NULL UNIQUE, \"name\" TEXT NOT NULL, \"phone\" TEXT NULL, \"address\" TEXT NOT NULL DEFAULT '', \"photo_file\" TEXT NULL, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL, PRIMARY KEY (\"id\"));"
         }
       ]
     },
@@ -1513,7 +1513,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"lenders\" (\"id\" TEXT NOT NULL, \"display_id\" TEXT NOT NULL UNIQUE, \"lender_type\" TEXT NOT NULL, \"name\" TEXT NOT NULL, \"phone\" TEXT NOT NULL, \"institution_details\" TEXT NULL, \"notes\" TEXT NULL, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL, PRIMARY KEY (\"id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"lenders\" (\"id\" TEXT NOT NULL, \"display_id\" TEXT NOT NULL UNIQUE, \"lender_type\" TEXT NOT NULL, \"name\" TEXT NOT NULL, \"phone\" TEXT NULL, \"institution_details\" TEXT NULL, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL, PRIMARY KEY (\"id\"));"
         }
       ]
     },
@@ -1558,7 +1558,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"settings\" (\"id\" INTEGER NOT NULL DEFAULT 1, \"name\" TEXT NOT NULL DEFAULT '', \"phone\" TEXT NOT NULL DEFAULT '', \"address\" TEXT NOT NULL DEFAULT '', \"default_interest_rate\" INTEGER NOT NULL DEFAULT 200, \"last_backup_at\" INTEGER NULL, \"data_revision\" INTEGER NOT NULL DEFAULT 0, \"backed_up_revision\" INTEGER NOT NULL DEFAULT 0, \"last_backup_error\" TEXT NULL, \"auto_backup_enabled\" INTEGER NOT NULL DEFAULT 1 CHECK (\"auto_backup_enabled\" IN (0, 1)), \"restore_token\" TEXT NULL, \"backup_folder\" TEXT NULL, \"app_lock_enabled\" INTEGER NOT NULL DEFAULT 0 CHECK (\"app_lock_enabled\" IN (0, 1)), \"lock_timeout_minutes\" INTEGER NOT NULL DEFAULT 5, \"notification_detail\" INTEGER NOT NULL DEFAULT 1 CHECK (\"notification_detail\" IN (0, 1)), PRIMARY KEY (\"id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"settings\" (\"id\" INTEGER NOT NULL DEFAULT 1, \"name\" TEXT NOT NULL DEFAULT '', \"phone\" TEXT NULL, \"address\" TEXT NOT NULL DEFAULT '', \"default_interest_rate\" INTEGER NOT NULL DEFAULT 0, \"last_backup_at\" INTEGER NULL, \"data_revision\" INTEGER NOT NULL DEFAULT 0, \"backed_up_revision\" INTEGER NOT NULL DEFAULT 0, \"last_backup_error\" TEXT NULL, \"auto_backup_enabled\" INTEGER NOT NULL DEFAULT 1 CHECK (\"auto_backup_enabled\" IN (0, 1)), \"restore_token\" TEXT NULL, \"last_data_backup_file\" TEXT NULL, \"backup_folder\" TEXT NULL, \"app_lock_enabled\" INTEGER NOT NULL DEFAULT 0 CHECK (\"app_lock_enabled\" IN (0, 1)), \"lock_timeout_minutes\" INTEGER NOT NULL DEFAULT 5, \"notification_detail\" INTEGER NOT NULL DEFAULT 0 CHECK (\"notification_detail\" IN (0, 1)), PRIMARY KEY (\"id\"));"
         }
       ]
     },

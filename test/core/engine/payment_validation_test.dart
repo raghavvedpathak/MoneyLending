@@ -241,7 +241,7 @@ void main() {
         enteredAmount: const Money(10600), // ₹106.00
         isRefund: true,
         date: const DateOnly(2026, 3, 1),
-        today: today,
+        today: const DateOnly(2026, 3, 1),
       );
       expect(checkRefundOk.check, equals(PaymentCheck.ok));
 
@@ -250,11 +250,57 @@ void main() {
         enteredAmount: const Money(10601), // ₹106.01
         isRefund: true,
         date: const DateOnly(2026, 3, 1),
-        today: today,
+        today: const DateOnly(2026, 3, 1),
       );
       expect(checkRefundTooLarge.check, equals(PaymentCheck.refundTooLarge));
       expect(checkRefundTooLarge.onDate, equals(const DateOnly(2026, 3, 1)));
       expect(checkRefundTooLarge.over, equals(const Money(10600)));
+
+      // Backdated refund dated 1 March 2026 when today is 1 Feb 2027 (no longer overpaid today)
+      // must be rejected as refundTooLarge with live over == 0.
+      final backdatedWhenNotOverpaidToday = checkPaymentInsert(
+        record: record,
+        enteredAmount: const Money(10600),
+        isRefund: true,
+        date: const DateOnly(2026, 3, 1),
+        today: today,
+      );
+      expect(backdatedWhenNotOverpaidToday.check, equals(PaymentCheck.refundTooLarge));
+      expect(backdatedWhenNotOverpaidToday.over, equals(Money.zero));
+
+      // Refund dated after payments on a non-overpaid record (running net >= 0, overpaid == 0)
+      // still returns refundTooLarge (never ok).
+      final nonOverpaidRecord = LedgerRecord(
+        id: 'rec-no-overpay',
+        transactionId: 'TRAN092605',
+        type: RecordType.borrower,
+        startDate: const DateOnly(2026, 1, 1),
+        principalAmount: const Money(100000),
+        interestRate: 0,
+        status: RecordStatus.active,
+        createdAt: 0,
+        updatedAt: 0,
+        payments: const [
+          Payment(
+            id: 'p-part',
+            recordId: 'rec-no-overpay',
+            amount: Money(50000),
+            date: DateOnly(2026, 3, 10),
+            interestPaid: Money.zero,
+            principalPaid: Money(50000),
+            paymentId: 'PAY032609',
+          ),
+        ],
+      );
+      final refundOnZeroOverpay = checkPaymentInsert(
+        record: nonOverpaidRecord,
+        enteredAmount: const Money(20000),
+        isRefund: true,
+        date: const DateOnly(2026, 3, 20),
+        today: const DateOnly(2026, 4, 1),
+      );
+      expect(refundOnZeroOverpay.check, equals(PaymentCheck.refundTooLarge));
+      expect(refundOnZeroOverpay.over, equals(Money.zero));
 
       // (d) An earlier-dated payment that pushes a later one past principal returns overpays with the later date
       final recordTwoPayments = LedgerRecord(

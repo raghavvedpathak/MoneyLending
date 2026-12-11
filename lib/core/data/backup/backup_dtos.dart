@@ -13,9 +13,9 @@ part 'backup_dtos.g.dart';
 abstract class BackupSettings with _$BackupSettings {
   const factory BackupSettings({
     @Default('') String name,
-    @Default('') String phone,
+    String? phone,
     @Default('') String address,
-    @Default(2) num defaultInterestRate,
+    @Default(0) num defaultInterestRate,
   }) = _BackupSettings;
 
   factory BackupSettings.fromJson(Map<String, Object?> json) =>
@@ -42,7 +42,7 @@ abstract class BackupBorrower with _$BackupBorrower {
     String? id,
     @Default('') String displayId,
     required String name,
-    @Default('') String phone,
+    String? phone,
     @Default('') String address,
     String? photoFile,
     Object? createdAt,
@@ -60,9 +60,8 @@ abstract class BackupLender with _$BackupLender {
     @Default('') String displayId,
     @Default('individual') String lenderType,
     required String name,
-    @Default('') String phone,
+    String? phone,
     String? institutionDetails,
-    String? notes,
     Object? createdAt,
     Object? updatedAt,
   }) = _BackupLender;

@@ -1,26 +1,24 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/data/providers/repository_providers.dart';
-import '../../../core/domain/app_settings.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/reports_provider.dart';
 import 'reports_tables.dart';
 
-/// Reports Screen hosting 5 sub-tabs: Overview, Monthly, Overdue, Borrowers, Lenders (§Step 8).
+/// Reports Screen hosting 5 sub-tabs: Overview, Monthly, Overdue, Borrowers, Lenders (Step 8).
 ///
 /// - NO FloatingActionButton anywhere.
 /// - Preserves sub-tab selection via [reportsNotifierProvider] (`int activeSubTab` only).
 /// - Preserves per-tab scroll offsets across detail route pushes.
 class ReportsScreen extends ConsumerStatefulWidget {
-  final bool openOnOverdue;
-  final VoidCallback? onBack;
-
   const ReportsScreen({
     super.key,
     this.openOnOverdue = false,
     this.onBack,
   });
+
+  final bool openOnOverdue;
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
@@ -71,9 +69,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   }
 
   Future<void> _exportAllBorrowersPdf(ReportsViewData data) async {
-    final settings =
-        ref.read(appSettingsProvider).asData?.value ??
-        const AppSettings.defaults();
     await runGuardedPdfExport(
       context: context,
       ref: ref,
@@ -81,7 +76,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       setExporting: (busy) {
         if (mounted) setState(() => _isExportingPdf = busy);
       },
-      businessInfo: settings,
+      businessInfo: data.businessInfo,
       today: data.today,
       exportTask: (service, businessInfo, today) {
         return service.exportAllBorrowersReport(
@@ -96,9 +91,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   }
 
   Future<void> _exportAllLendersPdf(ReportsViewData data) async {
-    final settings =
-        ref.read(appSettingsProvider).asData?.value ??
-        const AppSettings.defaults();
     await runGuardedPdfExport(
       context: context,
       ref: ref,
@@ -106,7 +98,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       setExporting: (busy) {
         if (mounted) setState(() => _isExportingPdf = busy);
       },
-      businessInfo: settings,
+      businessInfo: data.businessInfo,
       today: data.today,
       exportTask: (service, businessInfo, today) {
         return service.exportAllLendersReport(
@@ -235,6 +227,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   ),
                 ReportsNotifier.tabBorrowers => ReportsBorrowersTab(
                     reports: data.borrowerReports,
+                    totals: data.borrowersTotals,
                     scrollController: _scrollControllers[3],
                     onExportAllPdf: _isExportingPdf
                         ? null
@@ -242,6 +235,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   ),
                 ReportsNotifier.tabLenders => ReportsLendersTab(
                     rows: data.lenderRows,
+                    totals: data.lendersTotals,
                     scrollController: _scrollControllers[4],
                     onExportAllPdf: _isExportingPdf
                         ? null

@@ -5,23 +5,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/clock/clock.dart';
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/caps.dart';
+import '../../../core/domain/dashboard_stats.dart';
 import '../../../core/domain/date_only.dart';
+import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/risk.dart';
-import '../../../core/domain/dashboard_stats.dart';
 import '../../../core/engine/ledger_engine.dart';
+import '../../../core/engine/ledger_engine.dart' as engine
+    show oldestStaleRateDate, overdueBannerCount;
 import '../../../core/ui/app_text.dart';
 import '../../../core/ui/ui_state.dart';
 
 /// Custom StreamTransformer that emits the initial event immediately (zero delay
 /// on first Dashboard paint) and debounces subsequent re-emissions by [duration]
-/// (300 ms rate-stream debounce, §Step 5).
+/// (300 ms rate-stream debounce, Step 5).
 Stream<T> debounceAfterFirst<T>(Stream<T> source, Duration duration) {
   late StreamController<T> controller;
   StreamSubscription<T>? sub;
   Timer? timer;
-  bool hasEmittedFirst = false;
+  var hasEmittedFirst = false;
 
   controller = StreamController<T>(
     onListen: () {
@@ -63,6 +67,12 @@ Stream<T> debounceAfterFirst<T>(Stream<T> source, Duration duration) {
   return controller.stream;
 }
 
+/// Live (un-debounced) current rates stream scoped to the Dashboard feature,
+/// keeping `dashboard_screen.dart` free of `core/data/` imports (Rule 12).
+final dashboardLiveRatesProvider = Provider<List<ItemRate>?>((ref) {
+  return ref.watch(currentRatesProvider).asData?.value;
+});
+
 /// Debounced current market rates stream provider (300 ms debounce on re-emits).
 final debouncedDashboardRatesProvider = StreamProvider<List<ItemRate>>((ref) {
   final rateRepo = ref.watch(itemRateRepositoryProvider);
@@ -72,19 +82,8 @@ final debouncedDashboardRatesProvider = StreamProvider<List<ItemRate>>((ref) {
   );
 });
 
-/// Derived immutable snapshot rendered by DashboardScreen (§Step 5).
+/// Derived immutable snapshot rendered by DashboardScreen (Step 5, D56).
 class DashboardViewData {
-  final DateOnly today;
-  final DashboardStats stats;
-  final List<RecordRisk> risks;
-  final List<RecordRisk> atRiskCards;
-  final int atRiskCount;
-  final Money totalAtRiskExposure;
-  final Map<String, Borrower> borrowersById;
-  final List<ItemRate> debouncedRates;
-  final DateOnly? oldestStaleRateDate;
-  final int overdueBannerCount;
-
   const DashboardViewData({
     required this.today,
     required this.stats,
@@ -106,60 +105,42 @@ class DashboardViewData {
   }) {
     final stats = getDashboard(activeRecords, today);
     final risks = computeRecordRisks(activeRecords, rates, today);
-
-    final atRiskCards = <RecordRisk>[];
-    int exposurePaise = 0;
-    for (final risk in risks) {
-      if (risk.atRisk) {
-        atRiskCards.add(risk);
-        exposurePaise = safeAdd(exposurePaise, risk.totalDue.paise);
-      }
-    }
-
+    final riskSummary = computeRiskSummary(risks);
+    final atRiskCards = [
+      for (final risk in risks)
+        if (risk.atRisk) risk,
+    ];
     final borrowersById = <String, Borrower>{
       for (final b in borrowers) b.id: b,
     };
-
-    // Stale-rate check (R66-6): any rate older than today OR <= 0 (imported backup)
-    DateOnly? oldestStale;
-    if (rates.isNotEmpty) {
-      bool anyStale = false;
-      DateOnly minDate = rates.first.effectiveDate;
-      for (final r in rates) {
-        if (r.effectiveDate < minDate) {
-          minDate = r.effectiveDate;
-        }
-        if (r.effectiveDate < today || r.ratePerUnit <= Money.zero) {
-          anyStale = true;
-        }
-      }
-      if (anyStale) {
-        oldestStale = minDate;
-      }
-    }
-
-    // Merged overdue count (D59) derived from the already-watched snapshot
-    final activityOverdue = getOverdue(activeRecords, today);
-    final collateralOverdue = computeCollateralOverdue(activeRecords, rates, today);
-    final overdueCount =
-        mergeOverdueRecords(activityOverdue, collateralOverdue).length;
 
     return DashboardViewData(
       today: today,
       stats: stats,
       risks: risks,
       atRiskCards: atRiskCards,
-      atRiskCount: atRiskCards.length,
-      totalAtRiskExposure: Money(exposurePaise),
+      atRiskCount: riskSummary.atRiskCount,
+      totalAtRiskExposure: riskSummary.totalExposure,
       borrowersById: borrowersById,
       debouncedRates: rates,
-      oldestStaleRateDate: oldestStale,
-      overdueBannerCount: overdueCount,
+      oldestStaleRateDate: engine.oldestStaleRateDate(rates, today),
+      overdueBannerCount: engine.overdueBannerCount(activeRecords, rates, today),
     );
   }
+
+  final DateOnly today;
+  final DashboardStats stats;
+  final List<RecordRisk> risks;
+  final List<RecordRisk> atRiskCards;
+  final int atRiskCount;
+  final Money totalAtRiskExposure;
+  final Map<String, Borrower> borrowersById;
+  final List<ItemRate> debouncedRates;
+  final DateOnly? oldestStaleRateDate;
+  final int overdueBannerCount;
 }
 
-/// Manages Dashboard state via [UiState] and handles Rate Management validations (§Step 5).
+/// Manages Dashboard state via [UiState] and handles Rate Management validations (Step 5, D50, D68).
 class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
   @override
   UiState<DashboardViewData> build() {
@@ -196,32 +177,47 @@ class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
     );
   }
 
-  /// Updates today's rate for an existing category (`D35`: rate > 0).
-  /// Returns validation error message or null on success.
+  String? _validateRate(Money? rate) {
+    if (rate == null || rate <= Money.zero) {
+      return AppText.errorRateMustBePositive;
+    }
+    if (rate > LedgerCaps.maxItemRatePerGram) {
+      return AppText.errorItemRateExceedsCap;
+    }
+    return null;
+  }
+
+  /// Updates today's rate for an existing category (D35, D68).
+  /// Returns an inline validation error message, or `null` on success.
   Future<String?> updateCategoryRate({
     required String category,
     required Money? rate,
   }) async {
-    if (rate == null || rate <= Money.zero) {
-      return AppText.errorRateMustBePositive;
-    }
+    final rateError = _validateRate(rate);
+    if (rateError != null) return rateError;
+
     final rateRepo = ref.read(itemRateRepositoryProvider);
     final today = ref.read(todayProvider);
-    await rateRepo.upsertRate(
-      ItemRate(
-        id: '',
-        itemCategory: category.trim(),
-        ratePerUnit: rate,
-        effectiveDate: today,
-        updatedAt: Clock.nowUtcEpoch(),
-      ),
-    );
-    return null;
+    try {
+      await rateRepo.upsertRate(
+        ItemRate(
+          id: '',
+          itemCategory: category.trim(),
+          ratePerUnit: rate!,
+          effectiveDate: today,
+          updatedAt: Clock.nowUtcEpoch(),
+        ),
+      );
+      return null;
+    } on InvalidRateException {
+      return rate! > LedgerCaps.maxItemRatePerGram
+          ? AppText.errorItemRateExceedsCap
+          : AppText.errorRateMustBePositive;
+    }
   }
 
-  /// Adds a new category with today's rate (R66-8, D50).
-  /// Validates blank name, case-insensitive duplicate, and rate > 0 in the notifier
-  /// before calling repository. Returns validation error message or null on success.
+  /// Adds a new category with today's rate (D50, D68).
+  /// Runs all four checks in the notifier before writing to the repository.
   Future<String?> addCategory({
     required String name,
     required Money? rate,
@@ -238,22 +234,27 @@ class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
     if (duplicate) {
       return AppText.errorCategoryAlreadyExists;
     }
-    if (rate == null || rate <= Money.zero) {
-      return AppText.errorRateMustBePositive;
-    }
+    final rateError = _validateRate(rate);
+    if (rateError != null) return rateError;
 
     final rateRepo = ref.read(itemRateRepositoryProvider);
     final today = ref.read(todayProvider);
-    await rateRepo.upsertRate(
-      ItemRate(
-        id: '',
-        itemCategory: trimmed,
-        ratePerUnit: rate,
-        effectiveDate: today,
-        updatedAt: Clock.nowUtcEpoch(),
-      ),
-    );
-    return null;
+    try {
+      await rateRepo.upsertRate(
+        ItemRate(
+          id: '',
+          itemCategory: trimmed,
+          ratePerUnit: rate!,
+          effectiveDate: today,
+          updatedAt: Clock.nowUtcEpoch(),
+        ),
+      );
+      return null;
+    } on InvalidRateException {
+      return rate! > LedgerCaps.maxItemRatePerGram
+          ? AppText.errorItemRateExceedsCap
+          : AppText.errorRateMustBePositive;
+    }
   }
 }
 

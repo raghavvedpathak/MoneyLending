@@ -44,9 +44,9 @@ class $BorrowersTable extends Borrowers
   late final GeneratedColumn<String> phone = GeneratedColumn<String>(
     'phone',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _addressMeta = const VerificationMeta(
     'address',
@@ -57,7 +57,8 @@ class $BorrowersTable extends Borrowers
     aliasedName,
     false,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
   );
   static const VerificationMeta _photoFileMeta = const VerificationMeta(
     'photoFile',
@@ -141,16 +142,12 @@ class $BorrowersTable extends Borrowers
         _phoneMeta,
         phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta),
       );
-    } else if (isInserting) {
-      context.missing(_phoneMeta);
     }
     if (data.containsKey('address')) {
       context.handle(
         _addressMeta,
         address.isAcceptableOrUnknown(data['address']!, _addressMeta),
       );
-    } else if (isInserting) {
-      context.missing(_addressMeta);
     }
     if (data.containsKey('photo_file')) {
       context.handle(
@@ -198,7 +195,7 @@ class $BorrowersTable extends Borrowers
       phone: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}phone'],
-      )!,
+      ),
       address: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}address'],
@@ -228,7 +225,7 @@ class Borrower extends DataClass implements Insertable<Borrower> {
   final String id;
   final String displayId;
   final String name;
-  final String phone;
+  final String? phone;
   final String address;
   final String? photoFile;
   final int createdAt;
@@ -237,7 +234,7 @@ class Borrower extends DataClass implements Insertable<Borrower> {
     required this.id,
     required this.displayId,
     required this.name,
-    required this.phone,
+    this.phone,
     required this.address,
     this.photoFile,
     required this.createdAt,
@@ -249,7 +246,9 @@ class Borrower extends DataClass implements Insertable<Borrower> {
     map['id'] = Variable<String>(id);
     map['display_id'] = Variable<String>(displayId);
     map['name'] = Variable<String>(name);
-    map['phone'] = Variable<String>(phone);
+    if (!nullToAbsent || phone != null) {
+      map['phone'] = Variable<String>(phone);
+    }
     map['address'] = Variable<String>(address);
     if (!nullToAbsent || photoFile != null) {
       map['photo_file'] = Variable<String>(photoFile);
@@ -264,7 +263,9 @@ class Borrower extends DataClass implements Insertable<Borrower> {
       id: Value(id),
       displayId: Value(displayId),
       name: Value(name),
-      phone: Value(phone),
+      phone: phone == null && nullToAbsent
+          ? const Value.absent()
+          : Value(phone),
       address: Value(address),
       photoFile: photoFile == null && nullToAbsent
           ? const Value.absent()
@@ -283,7 +284,7 @@ class Borrower extends DataClass implements Insertable<Borrower> {
       id: serializer.fromJson<String>(json['id']),
       displayId: serializer.fromJson<String>(json['displayId']),
       name: serializer.fromJson<String>(json['name']),
-      phone: serializer.fromJson<String>(json['phone']),
+      phone: serializer.fromJson<String?>(json['phone']),
       address: serializer.fromJson<String>(json['address']),
       photoFile: serializer.fromJson<String?>(json['photoFile']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
@@ -297,7 +298,7 @@ class Borrower extends DataClass implements Insertable<Borrower> {
       'id': serializer.toJson<String>(id),
       'displayId': serializer.toJson<String>(displayId),
       'name': serializer.toJson<String>(name),
-      'phone': serializer.toJson<String>(phone),
+      'phone': serializer.toJson<String?>(phone),
       'address': serializer.toJson<String>(address),
       'photoFile': serializer.toJson<String?>(photoFile),
       'createdAt': serializer.toJson<int>(createdAt),
@@ -309,7 +310,7 @@ class Borrower extends DataClass implements Insertable<Borrower> {
     String? id,
     String? displayId,
     String? name,
-    String? phone,
+    Value<String?> phone = const Value.absent(),
     String? address,
     Value<String?> photoFile = const Value.absent(),
     int? createdAt,
@@ -318,7 +319,7 @@ class Borrower extends DataClass implements Insertable<Borrower> {
     id: id ?? this.id,
     displayId: displayId ?? this.displayId,
     name: name ?? this.name,
-    phone: phone ?? this.phone,
+    phone: phone.present ? phone.value : this.phone,
     address: address ?? this.address,
     photoFile: photoFile.present ? photoFile.value : this.photoFile,
     createdAt: createdAt ?? this.createdAt,
@@ -381,7 +382,7 @@ class BorrowersCompanion extends UpdateCompanion<Borrower> {
   final Value<String> id;
   final Value<String> displayId;
   final Value<String> name;
-  final Value<String> phone;
+  final Value<String?> phone;
   final Value<String> address;
   final Value<String?> photoFile;
   final Value<int> createdAt;
@@ -402,8 +403,8 @@ class BorrowersCompanion extends UpdateCompanion<Borrower> {
     required String id,
     required String displayId,
     required String name,
-    required String phone,
-    required String address,
+    this.phone = const Value.absent(),
+    this.address = const Value.absent(),
     this.photoFile = const Value.absent(),
     required int createdAt,
     required int updatedAt,
@@ -411,8 +412,6 @@ class BorrowersCompanion extends UpdateCompanion<Borrower> {
   }) : id = Value(id),
        displayId = Value(displayId),
        name = Value(name),
-       phone = Value(phone),
-       address = Value(address),
        createdAt = Value(createdAt),
        updatedAt = Value(updatedAt);
   static Insertable<Borrower> custom({
@@ -443,7 +442,7 @@ class BorrowersCompanion extends UpdateCompanion<Borrower> {
     Value<String>? id,
     Value<String>? displayId,
     Value<String>? name,
-    Value<String>? phone,
+    Value<String?>? phone,
     Value<String>? address,
     Value<String?>? photoFile,
     Value<int>? createdAt,
@@ -562,9 +561,9 @@ class $LendersTable extends Lenders with TableInfo<$LendersTable, Lender> {
   late final GeneratedColumn<String> phone = GeneratedColumn<String>(
     'phone',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _institutionDetailsMeta =
       const VerificationMeta('institutionDetails');
@@ -577,15 +576,6 @@ class $LendersTable extends Lenders with TableInfo<$LendersTable, Lender> {
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
-  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
-  @override
-  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
-    'notes',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -616,7 +606,6 @@ class $LendersTable extends Lenders with TableInfo<$LendersTable, Lender> {
     name,
     phone,
     institutionDetails,
-    notes,
     createdAt,
     updatedAt,
   ];
@@ -658,8 +647,6 @@ class $LendersTable extends Lenders with TableInfo<$LendersTable, Lender> {
         _phoneMeta,
         phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta),
       );
-    } else if (isInserting) {
-      context.missing(_phoneMeta);
     }
     if (data.containsKey('institution_details')) {
       context.handle(
@@ -668,12 +655,6 @@ class $LendersTable extends Lenders with TableInfo<$LendersTable, Lender> {
           data['institution_details']!,
           _institutionDetailsMeta,
         ),
-      );
-    }
-    if (data.containsKey('notes')) {
-      context.handle(
-        _notesMeta,
-        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
       );
     }
     if (data.containsKey('created_at')) {
@@ -722,14 +703,10 @@ class $LendersTable extends Lenders with TableInfo<$LendersTable, Lender> {
       phone: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}phone'],
-      )!,
+      ),
       institutionDetails: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}institution_details'],
-      ),
-      notes: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}notes'],
       ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
@@ -756,9 +733,8 @@ class Lender extends DataClass implements Insertable<Lender> {
   final String displayId;
   final LenderType lenderType;
   final String name;
-  final String phone;
+  final String? phone;
   final String? institutionDetails;
-  final String? notes;
   final int createdAt;
   final int updatedAt;
   const Lender({
@@ -766,9 +742,8 @@ class Lender extends DataClass implements Insertable<Lender> {
     required this.displayId,
     required this.lenderType,
     required this.name,
-    required this.phone,
+    this.phone,
     this.institutionDetails,
-    this.notes,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -783,12 +758,11 @@ class Lender extends DataClass implements Insertable<Lender> {
       );
     }
     map['name'] = Variable<String>(name);
-    map['phone'] = Variable<String>(phone);
+    if (!nullToAbsent || phone != null) {
+      map['phone'] = Variable<String>(phone);
+    }
     if (!nullToAbsent || institutionDetails != null) {
       map['institution_details'] = Variable<String>(institutionDetails);
-    }
-    if (!nullToAbsent || notes != null) {
-      map['notes'] = Variable<String>(notes);
     }
     map['created_at'] = Variable<int>(createdAt);
     map['updated_at'] = Variable<int>(updatedAt);
@@ -801,13 +775,12 @@ class Lender extends DataClass implements Insertable<Lender> {
       displayId: Value(displayId),
       lenderType: Value(lenderType),
       name: Value(name),
-      phone: Value(phone),
+      phone: phone == null && nullToAbsent
+          ? const Value.absent()
+          : Value(phone),
       institutionDetails: institutionDetails == null && nullToAbsent
           ? const Value.absent()
           : Value(institutionDetails),
-      notes: notes == null && nullToAbsent
-          ? const Value.absent()
-          : Value(notes),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -825,11 +798,10 @@ class Lender extends DataClass implements Insertable<Lender> {
         serializer.fromJson<String>(json['lenderType']),
       ),
       name: serializer.fromJson<String>(json['name']),
-      phone: serializer.fromJson<String>(json['phone']),
+      phone: serializer.fromJson<String?>(json['phone']),
       institutionDetails: serializer.fromJson<String?>(
         json['institutionDetails'],
       ),
-      notes: serializer.fromJson<String?>(json['notes']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
     );
@@ -844,9 +816,8 @@ class Lender extends DataClass implements Insertable<Lender> {
         $LendersTable.$converterlenderType.toJson(lenderType),
       ),
       'name': serializer.toJson<String>(name),
-      'phone': serializer.toJson<String>(phone),
+      'phone': serializer.toJson<String?>(phone),
       'institutionDetails': serializer.toJson<String?>(institutionDetails),
-      'notes': serializer.toJson<String?>(notes),
       'createdAt': serializer.toJson<int>(createdAt),
       'updatedAt': serializer.toJson<int>(updatedAt),
     };
@@ -857,9 +828,8 @@ class Lender extends DataClass implements Insertable<Lender> {
     String? displayId,
     LenderType? lenderType,
     String? name,
-    String? phone,
+    Value<String?> phone = const Value.absent(),
     Value<String?> institutionDetails = const Value.absent(),
-    Value<String?> notes = const Value.absent(),
     int? createdAt,
     int? updatedAt,
   }) => Lender(
@@ -867,11 +837,10 @@ class Lender extends DataClass implements Insertable<Lender> {
     displayId: displayId ?? this.displayId,
     lenderType: lenderType ?? this.lenderType,
     name: name ?? this.name,
-    phone: phone ?? this.phone,
+    phone: phone.present ? phone.value : this.phone,
     institutionDetails: institutionDetails.present
         ? institutionDetails.value
         : this.institutionDetails,
-    notes: notes.present ? notes.value : this.notes,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -887,7 +856,6 @@ class Lender extends DataClass implements Insertable<Lender> {
       institutionDetails: data.institutionDetails.present
           ? data.institutionDetails.value
           : this.institutionDetails,
-      notes: data.notes.present ? data.notes.value : this.notes,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -902,7 +870,6 @@ class Lender extends DataClass implements Insertable<Lender> {
           ..write('name: $name, ')
           ..write('phone: $phone, ')
           ..write('institutionDetails: $institutionDetails, ')
-          ..write('notes: $notes, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -917,7 +884,6 @@ class Lender extends DataClass implements Insertable<Lender> {
     name,
     phone,
     institutionDetails,
-    notes,
     createdAt,
     updatedAt,
   );
@@ -931,7 +897,6 @@ class Lender extends DataClass implements Insertable<Lender> {
           other.name == this.name &&
           other.phone == this.phone &&
           other.institutionDetails == this.institutionDetails &&
-          other.notes == this.notes &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -941,9 +906,8 @@ class LendersCompanion extends UpdateCompanion<Lender> {
   final Value<String> displayId;
   final Value<LenderType> lenderType;
   final Value<String> name;
-  final Value<String> phone;
+  final Value<String?> phone;
   final Value<String?> institutionDetails;
-  final Value<String?> notes;
   final Value<int> createdAt;
   final Value<int> updatedAt;
   final Value<int> rowid;
@@ -954,7 +918,6 @@ class LendersCompanion extends UpdateCompanion<Lender> {
     this.name = const Value.absent(),
     this.phone = const Value.absent(),
     this.institutionDetails = const Value.absent(),
-    this.notes = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -964,9 +927,8 @@ class LendersCompanion extends UpdateCompanion<Lender> {
     required String displayId,
     required LenderType lenderType,
     required String name,
-    required String phone,
+    this.phone = const Value.absent(),
     this.institutionDetails = const Value.absent(),
-    this.notes = const Value.absent(),
     required int createdAt,
     required int updatedAt,
     this.rowid = const Value.absent(),
@@ -974,7 +936,6 @@ class LendersCompanion extends UpdateCompanion<Lender> {
        displayId = Value(displayId),
        lenderType = Value(lenderType),
        name = Value(name),
-       phone = Value(phone),
        createdAt = Value(createdAt),
        updatedAt = Value(updatedAt);
   static Insertable<Lender> custom({
@@ -984,7 +945,6 @@ class LendersCompanion extends UpdateCompanion<Lender> {
     Expression<String>? name,
     Expression<String>? phone,
     Expression<String>? institutionDetails,
-    Expression<String>? notes,
     Expression<int>? createdAt,
     Expression<int>? updatedAt,
     Expression<int>? rowid,
@@ -996,7 +956,6 @@ class LendersCompanion extends UpdateCompanion<Lender> {
       if (name != null) 'name': name,
       if (phone != null) 'phone': phone,
       if (institutionDetails != null) 'institution_details': institutionDetails,
-      if (notes != null) 'notes': notes,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -1008,9 +967,8 @@ class LendersCompanion extends UpdateCompanion<Lender> {
     Value<String>? displayId,
     Value<LenderType>? lenderType,
     Value<String>? name,
-    Value<String>? phone,
+    Value<String?>? phone,
     Value<String?>? institutionDetails,
-    Value<String?>? notes,
     Value<int>? createdAt,
     Value<int>? updatedAt,
     Value<int>? rowid,
@@ -1022,7 +980,6 @@ class LendersCompanion extends UpdateCompanion<Lender> {
       name: name ?? this.name,
       phone: phone ?? this.phone,
       institutionDetails: institutionDetails ?? this.institutionDetails,
-      notes: notes ?? this.notes,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -1052,9 +1009,6 @@ class LendersCompanion extends UpdateCompanion<Lender> {
     if (institutionDetails.present) {
       map['institution_details'] = Variable<String>(institutionDetails.value);
     }
-    if (notes.present) {
-      map['notes'] = Variable<String>(notes.value);
-    }
     if (createdAt.present) {
       map['created_at'] = Variable<int>(createdAt.value);
     }
@@ -1076,7 +1030,6 @@ class LendersCompanion extends UpdateCompanion<Lender> {
           ..write('name: $name, ')
           ..write('phone: $phone, ')
           ..write('institutionDetails: $institutionDetails, ')
-          ..write('notes: $notes, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -3624,10 +3577,9 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
   late final GeneratedColumn<String> phone = GeneratedColumn<String>(
     'phone',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultValue: const Constant(''),
   );
   static const VerificationMeta _addressMeta = const VerificationMeta(
     'address',
@@ -3650,7 +3602,7 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    defaultValue: const Constant(200),
+    defaultValue: const Constant(0),
   );
   static const VerificationMeta _lastBackupAtMeta = const VerificationMeta(
     'lastBackupAt',
@@ -3724,6 +3676,17 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _lastDataBackupFileMeta =
+      const VerificationMeta('lastDataBackupFile');
+  @override
+  late final GeneratedColumn<String> lastDataBackupFile =
+      GeneratedColumn<String>(
+        'last_data_backup_file',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _backupFolderMeta = const VerificationMeta(
     'backupFolder',
   );
@@ -3773,7 +3736,7 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("notification_detail" IN (0, 1))',
     ),
-    defaultValue: const Constant(true),
+    defaultValue: const Constant(false),
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -3788,6 +3751,7 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     lastBackupError,
     autoBackupEnabled,
     restoreToken,
+    lastDataBackupFile,
     backupFolder,
     appLockEnabled,
     lockTimeoutMinutes,
@@ -3889,6 +3853,15 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         ),
       );
     }
+    if (data.containsKey('last_data_backup_file')) {
+      context.handle(
+        _lastDataBackupFileMeta,
+        lastDataBackupFile.isAcceptableOrUnknown(
+          data['last_data_backup_file']!,
+          _lastDataBackupFileMeta,
+        ),
+      );
+    }
     if (data.containsKey('backup_folder')) {
       context.handle(
         _backupFolderMeta,
@@ -3945,7 +3918,7 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
       phone: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}phone'],
-      )!,
+      ),
       address: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}address'],
@@ -3978,6 +3951,10 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         DriftSqlType.string,
         data['${effectivePrefix}restore_token'],
       ),
+      lastDataBackupFile: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_data_backup_file'],
+      ),
       backupFolder: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}backup_folder'],
@@ -4006,7 +3983,7 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
 class Setting extends DataClass implements Insertable<Setting> {
   final int id;
   final String name;
-  final String phone;
+  final String? phone;
   final String address;
   final int defaultInterestRate;
   final int? lastBackupAt;
@@ -4015,6 +3992,7 @@ class Setting extends DataClass implements Insertable<Setting> {
   final String? lastBackupError;
   final bool autoBackupEnabled;
   final String? restoreToken;
+  final String? lastDataBackupFile;
   final String? backupFolder;
   final bool appLockEnabled;
   final int lockTimeoutMinutes;
@@ -4022,7 +4000,7 @@ class Setting extends DataClass implements Insertable<Setting> {
   const Setting({
     required this.id,
     required this.name,
-    required this.phone,
+    this.phone,
     required this.address,
     required this.defaultInterestRate,
     this.lastBackupAt,
@@ -4031,6 +4009,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     this.lastBackupError,
     required this.autoBackupEnabled,
     this.restoreToken,
+    this.lastDataBackupFile,
     this.backupFolder,
     required this.appLockEnabled,
     required this.lockTimeoutMinutes,
@@ -4041,7 +4020,9 @@ class Setting extends DataClass implements Insertable<Setting> {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['name'] = Variable<String>(name);
-    map['phone'] = Variable<String>(phone);
+    if (!nullToAbsent || phone != null) {
+      map['phone'] = Variable<String>(phone);
+    }
     map['address'] = Variable<String>(address);
     map['default_interest_rate'] = Variable<int>(defaultInterestRate);
     if (!nullToAbsent || lastBackupAt != null) {
@@ -4056,6 +4037,9 @@ class Setting extends DataClass implements Insertable<Setting> {
     if (!nullToAbsent || restoreToken != null) {
       map['restore_token'] = Variable<String>(restoreToken);
     }
+    if (!nullToAbsent || lastDataBackupFile != null) {
+      map['last_data_backup_file'] = Variable<String>(lastDataBackupFile);
+    }
     if (!nullToAbsent || backupFolder != null) {
       map['backup_folder'] = Variable<String>(backupFolder);
     }
@@ -4069,7 +4053,9 @@ class Setting extends DataClass implements Insertable<Setting> {
     return SettingsCompanion(
       id: Value(id),
       name: Value(name),
-      phone: Value(phone),
+      phone: phone == null && nullToAbsent
+          ? const Value.absent()
+          : Value(phone),
       address: Value(address),
       defaultInterestRate: Value(defaultInterestRate),
       lastBackupAt: lastBackupAt == null && nullToAbsent
@@ -4084,6 +4070,9 @@ class Setting extends DataClass implements Insertable<Setting> {
       restoreToken: restoreToken == null && nullToAbsent
           ? const Value.absent()
           : Value(restoreToken),
+      lastDataBackupFile: lastDataBackupFile == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastDataBackupFile),
       backupFolder: backupFolder == null && nullToAbsent
           ? const Value.absent()
           : Value(backupFolder),
@@ -4101,7 +4090,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     return Setting(
       id: serializer.fromJson<int>(json['id']),
       name: serializer.fromJson<String>(json['name']),
-      phone: serializer.fromJson<String>(json['phone']),
+      phone: serializer.fromJson<String?>(json['phone']),
       address: serializer.fromJson<String>(json['address']),
       defaultInterestRate: serializer.fromJson<int>(
         json['defaultInterestRate'],
@@ -4112,6 +4101,9 @@ class Setting extends DataClass implements Insertable<Setting> {
       lastBackupError: serializer.fromJson<String?>(json['lastBackupError']),
       autoBackupEnabled: serializer.fromJson<bool>(json['autoBackupEnabled']),
       restoreToken: serializer.fromJson<String?>(json['restoreToken']),
+      lastDataBackupFile: serializer.fromJson<String?>(
+        json['lastDataBackupFile'],
+      ),
       backupFolder: serializer.fromJson<String?>(json['backupFolder']),
       appLockEnabled: serializer.fromJson<bool>(json['appLockEnabled']),
       lockTimeoutMinutes: serializer.fromJson<int>(json['lockTimeoutMinutes']),
@@ -4124,7 +4116,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'name': serializer.toJson<String>(name),
-      'phone': serializer.toJson<String>(phone),
+      'phone': serializer.toJson<String?>(phone),
       'address': serializer.toJson<String>(address),
       'defaultInterestRate': serializer.toJson<int>(defaultInterestRate),
       'lastBackupAt': serializer.toJson<int?>(lastBackupAt),
@@ -4133,6 +4125,7 @@ class Setting extends DataClass implements Insertable<Setting> {
       'lastBackupError': serializer.toJson<String?>(lastBackupError),
       'autoBackupEnabled': serializer.toJson<bool>(autoBackupEnabled),
       'restoreToken': serializer.toJson<String?>(restoreToken),
+      'lastDataBackupFile': serializer.toJson<String?>(lastDataBackupFile),
       'backupFolder': serializer.toJson<String?>(backupFolder),
       'appLockEnabled': serializer.toJson<bool>(appLockEnabled),
       'lockTimeoutMinutes': serializer.toJson<int>(lockTimeoutMinutes),
@@ -4143,7 +4136,7 @@ class Setting extends DataClass implements Insertable<Setting> {
   Setting copyWith({
     int? id,
     String? name,
-    String? phone,
+    Value<String?> phone = const Value.absent(),
     String? address,
     int? defaultInterestRate,
     Value<int?> lastBackupAt = const Value.absent(),
@@ -4152,6 +4145,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     Value<String?> lastBackupError = const Value.absent(),
     bool? autoBackupEnabled,
     Value<String?> restoreToken = const Value.absent(),
+    Value<String?> lastDataBackupFile = const Value.absent(),
     Value<String?> backupFolder = const Value.absent(),
     bool? appLockEnabled,
     int? lockTimeoutMinutes,
@@ -4159,7 +4153,7 @@ class Setting extends DataClass implements Insertable<Setting> {
   }) => Setting(
     id: id ?? this.id,
     name: name ?? this.name,
-    phone: phone ?? this.phone,
+    phone: phone.present ? phone.value : this.phone,
     address: address ?? this.address,
     defaultInterestRate: defaultInterestRate ?? this.defaultInterestRate,
     lastBackupAt: lastBackupAt.present ? lastBackupAt.value : this.lastBackupAt,
@@ -4170,6 +4164,9 @@ class Setting extends DataClass implements Insertable<Setting> {
         : this.lastBackupError,
     autoBackupEnabled: autoBackupEnabled ?? this.autoBackupEnabled,
     restoreToken: restoreToken.present ? restoreToken.value : this.restoreToken,
+    lastDataBackupFile: lastDataBackupFile.present
+        ? lastDataBackupFile.value
+        : this.lastDataBackupFile,
     backupFolder: backupFolder.present ? backupFolder.value : this.backupFolder,
     appLockEnabled: appLockEnabled ?? this.appLockEnabled,
     lockTimeoutMinutes: lockTimeoutMinutes ?? this.lockTimeoutMinutes,
@@ -4202,6 +4199,9 @@ class Setting extends DataClass implements Insertable<Setting> {
       restoreToken: data.restoreToken.present
           ? data.restoreToken.value
           : this.restoreToken,
+      lastDataBackupFile: data.lastDataBackupFile.present
+          ? data.lastDataBackupFile.value
+          : this.lastDataBackupFile,
       backupFolder: data.backupFolder.present
           ? data.backupFolder.value
           : this.backupFolder,
@@ -4231,6 +4231,7 @@ class Setting extends DataClass implements Insertable<Setting> {
           ..write('lastBackupError: $lastBackupError, ')
           ..write('autoBackupEnabled: $autoBackupEnabled, ')
           ..write('restoreToken: $restoreToken, ')
+          ..write('lastDataBackupFile: $lastDataBackupFile, ')
           ..write('backupFolder: $backupFolder, ')
           ..write('appLockEnabled: $appLockEnabled, ')
           ..write('lockTimeoutMinutes: $lockTimeoutMinutes, ')
@@ -4252,6 +4253,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     lastBackupError,
     autoBackupEnabled,
     restoreToken,
+    lastDataBackupFile,
     backupFolder,
     appLockEnabled,
     lockTimeoutMinutes,
@@ -4272,6 +4274,7 @@ class Setting extends DataClass implements Insertable<Setting> {
           other.lastBackupError == this.lastBackupError &&
           other.autoBackupEnabled == this.autoBackupEnabled &&
           other.restoreToken == this.restoreToken &&
+          other.lastDataBackupFile == this.lastDataBackupFile &&
           other.backupFolder == this.backupFolder &&
           other.appLockEnabled == this.appLockEnabled &&
           other.lockTimeoutMinutes == this.lockTimeoutMinutes &&
@@ -4281,7 +4284,7 @@ class Setting extends DataClass implements Insertable<Setting> {
 class SettingsCompanion extends UpdateCompanion<Setting> {
   final Value<int> id;
   final Value<String> name;
-  final Value<String> phone;
+  final Value<String?> phone;
   final Value<String> address;
   final Value<int> defaultInterestRate;
   final Value<int?> lastBackupAt;
@@ -4290,6 +4293,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
   final Value<String?> lastBackupError;
   final Value<bool> autoBackupEnabled;
   final Value<String?> restoreToken;
+  final Value<String?> lastDataBackupFile;
   final Value<String?> backupFolder;
   final Value<bool> appLockEnabled;
   final Value<int> lockTimeoutMinutes;
@@ -4306,6 +4310,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     this.lastBackupError = const Value.absent(),
     this.autoBackupEnabled = const Value.absent(),
     this.restoreToken = const Value.absent(),
+    this.lastDataBackupFile = const Value.absent(),
     this.backupFolder = const Value.absent(),
     this.appLockEnabled = const Value.absent(),
     this.lockTimeoutMinutes = const Value.absent(),
@@ -4323,6 +4328,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     this.lastBackupError = const Value.absent(),
     this.autoBackupEnabled = const Value.absent(),
     this.restoreToken = const Value.absent(),
+    this.lastDataBackupFile = const Value.absent(),
     this.backupFolder = const Value.absent(),
     this.appLockEnabled = const Value.absent(),
     this.lockTimeoutMinutes = const Value.absent(),
@@ -4340,6 +4346,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Expression<String>? lastBackupError,
     Expression<bool>? autoBackupEnabled,
     Expression<String>? restoreToken,
+    Expression<String>? lastDataBackupFile,
     Expression<String>? backupFolder,
     Expression<bool>? appLockEnabled,
     Expression<int>? lockTimeoutMinutes,
@@ -4358,6 +4365,8 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
       if (lastBackupError != null) 'last_backup_error': lastBackupError,
       if (autoBackupEnabled != null) 'auto_backup_enabled': autoBackupEnabled,
       if (restoreToken != null) 'restore_token': restoreToken,
+      if (lastDataBackupFile != null)
+        'last_data_backup_file': lastDataBackupFile,
       if (backupFolder != null) 'backup_folder': backupFolder,
       if (appLockEnabled != null) 'app_lock_enabled': appLockEnabled,
       if (lockTimeoutMinutes != null)
@@ -4369,7 +4378,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
   SettingsCompanion copyWith({
     Value<int>? id,
     Value<String>? name,
-    Value<String>? phone,
+    Value<String?>? phone,
     Value<String>? address,
     Value<int>? defaultInterestRate,
     Value<int?>? lastBackupAt,
@@ -4378,6 +4387,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Value<String?>? lastBackupError,
     Value<bool>? autoBackupEnabled,
     Value<String?>? restoreToken,
+    Value<String?>? lastDataBackupFile,
     Value<String?>? backupFolder,
     Value<bool>? appLockEnabled,
     Value<int>? lockTimeoutMinutes,
@@ -4395,6 +4405,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
       lastBackupError: lastBackupError ?? this.lastBackupError,
       autoBackupEnabled: autoBackupEnabled ?? this.autoBackupEnabled,
       restoreToken: restoreToken ?? this.restoreToken,
+      lastDataBackupFile: lastDataBackupFile ?? this.lastDataBackupFile,
       backupFolder: backupFolder ?? this.backupFolder,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
       lockTimeoutMinutes: lockTimeoutMinutes ?? this.lockTimeoutMinutes,
@@ -4438,6 +4449,9 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     if (restoreToken.present) {
       map['restore_token'] = Variable<String>(restoreToken.value);
     }
+    if (lastDataBackupFile.present) {
+      map['last_data_backup_file'] = Variable<String>(lastDataBackupFile.value);
+    }
     if (backupFolder.present) {
       map['backup_folder'] = Variable<String>(backupFolder.value);
     }
@@ -4467,6 +4481,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
           ..write('lastBackupError: $lastBackupError, ')
           ..write('autoBackupEnabled: $autoBackupEnabled, ')
           ..write('restoreToken: $restoreToken, ')
+          ..write('lastDataBackupFile: $lastDataBackupFile, ')
           ..write('backupFolder: $backupFolder, ')
           ..write('appLockEnabled: $appLockEnabled, ')
           ..write('lockTimeoutMinutes: $lockTimeoutMinutes, ')
@@ -5780,8 +5795,8 @@ typedef $$BorrowersTableCreateCompanionBuilder =
       required String id,
       required String displayId,
       required String name,
-      required String phone,
-      required String address,
+      Value<String?> phone,
+      Value<String> address,
       Value<String?> photoFile,
       required int createdAt,
       required int updatedAt,
@@ -5792,7 +5807,7 @@ typedef $$BorrowersTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String> displayId,
       Value<String> name,
-      Value<String> phone,
+      Value<String?> phone,
       Value<String> address,
       Value<String?> photoFile,
       Value<int> createdAt,
@@ -6039,7 +6054,7 @@ class $$BorrowersTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> displayId = const Value.absent(),
                 Value<String> name = const Value.absent(),
-                Value<String> phone = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
                 Value<String> address = const Value.absent(),
                 Value<String?> photoFile = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
@@ -6061,8 +6076,8 @@ class $$BorrowersTableTableManager
                 required String id,
                 required String displayId,
                 required String name,
-                required String phone,
-                required String address,
+                Value<String?> phone = const Value.absent(),
+                Value<String> address = const Value.absent(),
                 Value<String?> photoFile = const Value.absent(),
                 required int createdAt,
                 required int updatedAt,
@@ -6137,9 +6152,8 @@ typedef $$LendersTableCreateCompanionBuilder =
       required String displayId,
       required LenderType lenderType,
       required String name,
-      required String phone,
+      Value<String?> phone,
       Value<String?> institutionDetails,
-      Value<String?> notes,
       required int createdAt,
       required int updatedAt,
       Value<int> rowid,
@@ -6150,9 +6164,8 @@ typedef $$LendersTableUpdateCompanionBuilder =
       Value<String> displayId,
       Value<LenderType> lenderType,
       Value<String> name,
-      Value<String> phone,
+      Value<String?> phone,
       Value<String?> institutionDetails,
-      Value<String?> notes,
       Value<int> createdAt,
       Value<int> updatedAt,
       Value<int> rowid,
@@ -6219,11 +6232,6 @@ class $$LendersTableFilterComposer
 
   ColumnFilters<String> get institutionDetails => $composableBuilder(
     column: $table.institutionDetails,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get notes => $composableBuilder(
-    column: $table.notes,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6302,11 +6310,6 @@ class $$LendersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get notes => $composableBuilder(
-    column: $table.notes,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<int> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -6349,9 +6352,6 @@ class $$LendersTableAnnotationComposer
     column: $table.institutionDetails,
     builder: (column) => column,
   );
-
-  GeneratedColumn<String> get notes =>
-      $composableBuilder(column: $table.notes, builder: (column) => column);
 
   GeneratedColumn<int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -6417,9 +6417,8 @@ class $$LendersTableTableManager
                 Value<String> displayId = const Value.absent(),
                 Value<LenderType> lenderType = const Value.absent(),
                 Value<String> name = const Value.absent(),
-                Value<String> phone = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
                 Value<String?> institutionDetails = const Value.absent(),
-                Value<String?> notes = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -6430,7 +6429,6 @@ class $$LendersTableTableManager
                 name: name,
                 phone: phone,
                 institutionDetails: institutionDetails,
-                notes: notes,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -6441,9 +6439,8 @@ class $$LendersTableTableManager
                 required String displayId,
                 required LenderType lenderType,
                 required String name,
-                required String phone,
+                Value<String?> phone = const Value.absent(),
                 Value<String?> institutionDetails = const Value.absent(),
-                Value<String?> notes = const Value.absent(),
                 required int createdAt,
                 required int updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -6454,7 +6451,6 @@ class $$LendersTableTableManager
                 name: name,
                 phone: phone,
                 institutionDetails: institutionDetails,
-                notes: notes,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -8771,7 +8767,7 @@ typedef $$SettingsTableCreateCompanionBuilder =
     SettingsCompanion Function({
       Value<int> id,
       Value<String> name,
-      Value<String> phone,
+      Value<String?> phone,
       Value<String> address,
       Value<int> defaultInterestRate,
       Value<int?> lastBackupAt,
@@ -8780,6 +8776,7 @@ typedef $$SettingsTableCreateCompanionBuilder =
       Value<String?> lastBackupError,
       Value<bool> autoBackupEnabled,
       Value<String?> restoreToken,
+      Value<String?> lastDataBackupFile,
       Value<String?> backupFolder,
       Value<bool> appLockEnabled,
       Value<int> lockTimeoutMinutes,
@@ -8789,7 +8786,7 @@ typedef $$SettingsTableUpdateCompanionBuilder =
     SettingsCompanion Function({
       Value<int> id,
       Value<String> name,
-      Value<String> phone,
+      Value<String?> phone,
       Value<String> address,
       Value<int> defaultInterestRate,
       Value<int?> lastBackupAt,
@@ -8798,6 +8795,7 @@ typedef $$SettingsTableUpdateCompanionBuilder =
       Value<String?> lastBackupError,
       Value<bool> autoBackupEnabled,
       Value<String?> restoreToken,
+      Value<String?> lastDataBackupFile,
       Value<String?> backupFolder,
       Value<bool> appLockEnabled,
       Value<int> lockTimeoutMinutes,
@@ -8865,6 +8863,11 @@ class $$SettingsTableFilterComposer
 
   ColumnFilters<String> get restoreToken => $composableBuilder(
     column: $table.restoreToken,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastDataBackupFile => $composableBuilder(
+    column: $table.lastDataBackupFile,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8953,6 +8956,11 @@ class $$SettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get lastDataBackupFile => $composableBuilder(
+    column: $table.lastDataBackupFile,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get backupFolder => $composableBuilder(
     column: $table.backupFolder,
     builder: (column) => ColumnOrderings(column),
@@ -9030,6 +9038,11 @@ class $$SettingsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get lastDataBackupFile => $composableBuilder(
+    column: $table.lastDataBackupFile,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get backupFolder => $composableBuilder(
     column: $table.backupFolder,
     builder: (column) => column,
@@ -9081,7 +9094,7 @@ class $$SettingsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> name = const Value.absent(),
-                Value<String> phone = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
                 Value<String> address = const Value.absent(),
                 Value<int> defaultInterestRate = const Value.absent(),
                 Value<int?> lastBackupAt = const Value.absent(),
@@ -9090,6 +9103,7 @@ class $$SettingsTableTableManager
                 Value<String?> lastBackupError = const Value.absent(),
                 Value<bool> autoBackupEnabled = const Value.absent(),
                 Value<String?> restoreToken = const Value.absent(),
+                Value<String?> lastDataBackupFile = const Value.absent(),
                 Value<String?> backupFolder = const Value.absent(),
                 Value<bool> appLockEnabled = const Value.absent(),
                 Value<int> lockTimeoutMinutes = const Value.absent(),
@@ -9106,6 +9120,7 @@ class $$SettingsTableTableManager
                 lastBackupError: lastBackupError,
                 autoBackupEnabled: autoBackupEnabled,
                 restoreToken: restoreToken,
+                lastDataBackupFile: lastDataBackupFile,
                 backupFolder: backupFolder,
                 appLockEnabled: appLockEnabled,
                 lockTimeoutMinutes: lockTimeoutMinutes,
@@ -9115,7 +9130,7 @@ class $$SettingsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> name = const Value.absent(),
-                Value<String> phone = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
                 Value<String> address = const Value.absent(),
                 Value<int> defaultInterestRate = const Value.absent(),
                 Value<int?> lastBackupAt = const Value.absent(),
@@ -9124,6 +9139,7 @@ class $$SettingsTableTableManager
                 Value<String?> lastBackupError = const Value.absent(),
                 Value<bool> autoBackupEnabled = const Value.absent(),
                 Value<String?> restoreToken = const Value.absent(),
+                Value<String?> lastDataBackupFile = const Value.absent(),
                 Value<String?> backupFolder = const Value.absent(),
                 Value<bool> appLockEnabled = const Value.absent(),
                 Value<int> lockTimeoutMinutes = const Value.absent(),
@@ -9140,6 +9156,7 @@ class $$SettingsTableTableManager
                 lastBackupError: lastBackupError,
                 autoBackupEnabled: autoBackupEnabled,
                 restoreToken: restoreToken,
+                lastDataBackupFile: lastDataBackupFile,
                 backupFolder: backupFolder,
                 appLockEnabled: appLockEnabled,
                 lockTimeoutMinutes: lockTimeoutMinutes,

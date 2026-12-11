@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/app/app_launchers.dart';
@@ -178,7 +178,6 @@ void main() {
             container: container,
             child: MaterialApp.router(
               theme: AppTheme.lightTheme,
-              darkTheme: AppTheme.darkTheme,
               routerConfig: router,
             ),
           ),
@@ -309,7 +308,6 @@ void main() {
             container: container,
             child: MaterialApp.router(
               theme: AppTheme.lightTheme,
-              darkTheme: AppTheme.darkTheme,
               routerConfig: router,
             ),
           ),

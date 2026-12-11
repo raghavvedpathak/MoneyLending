@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../core/domain/party_option.dart';
 import '../core/navigation/entry_callbacks.dart';
@@ -33,7 +33,7 @@ void ensureAppLaunchersRegistered() {
       displayId: created.displayId,
       name: created.name,
       partyType: PartyType.borrower,
-      subtitle: created.phone,
+      subtitle: created.phone ?? '',
       activeRecordCount: 0,
     );
   };
@@ -47,7 +47,7 @@ void ensureAppLaunchersRegistered() {
       name: created.name,
       partyType: PartyType.lender,
       lenderType: created.lenderType,
-      subtitle: created.phone,
+      subtitle: created.phone ?? '',
       activeRecordCount: 0,
     );
   };

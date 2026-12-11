@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../clock/clock.dart';
@@ -25,7 +25,7 @@ class BackupReminderBanner extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    final shouldShow = shouldShowBackupReminder(
+    final shouldShow = shouldShowBackupReminderBanner(
       settings,
       nowUtcEpochMs: Clock.nowUtcEpoch(),
     );

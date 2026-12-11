@@ -15,27 +15,27 @@ void main() {
       expect(formatCurrency(const Money(0)), '₹0.00'); // never "-₹0.00"
     });
 
-    test('Money.fromImportedDouble legacy vectors (strict: false, formats 1.1 to 1.4)', () {
-      expect(Money.fromImportedDouble(154.325), const Money(15433));
-      expect(Money.fromImportedDouble(154.320875), const Money(15432));
-      expect(Money.fromImportedDouble(0.1 + 0.2), const Money(30));
-      expect(Money.fromImportedDouble(-0.004), const Money(0));
+    test('moneyFromImportedDouble legacy vectors (strict: false, formats 1.1 to 1.4)', () {
+      expect(moneyFromImportedDouble(154.325), const Money(15433));
+      expect(moneyFromImportedDouble(154.320875), const Money(15432));
+      expect(moneyFromImportedDouble(0.1 + 0.2), const Money(30));
+      expect(moneyFromImportedDouble(-0.004), const Money(0));
     });
 
     test('Strict path vectors (strict: true, formats 1.5 and later)', () {
-      expect(Money.fromImportedDouble(154.32, strict: true), const Money(15432));
-      expect(Money.fromImportedDouble(154.3, strict: true), const Money(15430));
+      expect(moneyFromImportedDouble(154.32, strict: true), const Money(15432));
+      expect(moneyFromImportedDouble(154.3, strict: true), const Money(15430));
 
       expect(
-        () => Money.fromImportedDouble(154.325, strict: true),
+        () => moneyFromImportedDouble(154.325, strict: true),
         throwsA(isA<ImportPrecisionException>()),
       );
       expect(
-        () => Money.fromImportedDouble(0.1 + 0.2, strict: true),
+        () => moneyFromImportedDouble(0.1 + 0.2, strict: true),
         throwsA(isA<ImportPrecisionException>()),
       );
       expect(
-        () => Money.fromImportedDouble(-0.004, strict: true),
+        () => moneyFromImportedDouble(-0.004, strict: true),
         throwsA(isA<ImportPrecisionException>()),
       );
 

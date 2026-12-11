@@ -1,48 +1,44 @@
 import 'dart:io';
+
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:uuid/uuid.dart';
 
 import '../../domain/date_only.dart';
 import '../../domain/enums.dart';
 import '../../domain/exceptions.dart';
+import '../../domain/money.dart';
 import '../../domain/record_type.dart';
 import '../../domain/retired_id.dart';
-import '../../engine/ledger_engine.dart';
 import 'converters.dart';
+import 'schema_versions.dart';
 import 'tables.dart';
 
 part 'database.g.dart';
 
-/// Top-level callback setting required SQLite PRAGMAs on EVERY connection.
-///
-/// RULE: PRAGMA foreign_keys = ON, journal_mode = WAL, busy_timeout = 5000
-/// must be set in the connection setup callback of EVERY connection
-/// (UI isolate, background isolate, tests). foreign_keys cannot change inside
-/// a transaction, so it is never set later.
-void setupSqlitePragmas(dynamic rawDb) {
-  rawDb.execute('PRAGMA foreign_keys = ON;');
-  rawDb.execute('PRAGMA journal_mode = WAL;');
-  rawDb.execute('PRAGMA busy_timeout = 5000;');
+/// Top-level callback setting required SQLite PRAGMAs on EVERY connection
+/// (UI isolate, background isolate, tests) — Step 2 & FIX-SQLITE3-1.
+void setupSqlitePragmas(sqlite3.Database rawDb) {
+  rawDb
+    ..execute('PRAGMA foreign_keys = ON;')
+    ..execute('PRAGMA journal_mode = WAL;')
+    ..execute('PRAGMA busy_timeout = 5000;');
 }
 
-/// Public shared connection opener used by the UI isolate and Android background alarm isolate (§4).
+/// Public shared connection opener used by the UI isolate and Android background
+/// alarm isolate (Step 4, D69).
 ///
-/// Applies all Step 2 SQLite PRAGMAs (`foreign_keys`, `journal_mode = WAL`, `busy_timeout = 5000`).
-/// Uses app support directory on Windows and app documents directory on Android (§1.4).
+/// Always stores the live database inside `getApplicationSupportDirectory()`
+/// on both Android and Windows (D69) — never in the user's Documents folder.
 LazyDatabase openAppConnection({
   bool inBackgroundIsolate = false,
   String dbName = 'moneylending.sqlite',
 }) {
   return LazyDatabase(() async {
-    final Directory dbFolder;
-    if (Platform.isWindows) {
-      dbFolder = await getApplicationSupportDirectory();
-    } else {
-      dbFolder = await getApplicationDocumentsDirectory();
-    }
+    final dbFolder = await getApplicationSupportDirectory();
     final file = File(p.join(dbFolder.path, dbName));
     if (inBackgroundIsolate) {
       return NativeDatabase(
@@ -65,11 +61,6 @@ NativeDatabase openFileConnection(File file) {
   );
 }
 
-/// Legacy alias delegating to [openAppConnection].
-LazyDatabase openConnection({String dbName = 'moneylending.sqlite'}) {
-  return openAppConnection(dbName: dbName);
-}
-
 /// Creates an in-memory [NativeDatabase] connection for testing.
 NativeDatabase openInMemoryConnection() {
   return NativeDatabase.memory(
@@ -78,9 +69,9 @@ NativeDatabase openInMemoryConnection() {
 }
 
 /// Returns true when [error] is a transient SQLite unique-index violation or
-/// `SQLITE_BUSY` / `SQLITE_BUSY_SNAPSHOT` contention eligible for retry (§4).
+/// `SQLITE_BUSY` / `SQLITE_BUSY_SNAPSHOT` contention eligible for retry (Step 4).
 bool isRetryableSqliteConflict(Object error) {
-  if (error is SqliteException) {
+  if (error is sqlite3.SqliteException) {
     final primary = error.resultCode;
     final extended = error.extendedResultCode;
     // SQLITE_BUSY (5), SQLITE_BUSY_RECOVERY (261), SQLITE_BUSY_SNAPSHOT (517)
@@ -102,23 +93,23 @@ bool isRetryableSqliteConflict(Object error) {
       msg.contains('UNIQUE CONSTRAINT FAILED');
 }
 
-/// Executes [action] translating raw SQLite CHECK and FOREIGN KEY violations
+/// Executes [action], translating raw SQLite CHECK and FOREIGN KEY violations
 /// into typed domain exceptions (§4.2 Item 9).
 Future<T> guardSqliteConstraints<T>(Future<T> Function() action) async {
   try {
     return await action();
-  } catch (e) {
-    if (e is SqliteException) {
-      final upper = e.message.toUpperCase();
-      if (e.extendedResultCode == 787 ||
-          upper.contains('FOREIGN KEY CONSTRAINT FAILED')) {
-        throw ForeignKeyViolationException(e.message);
-      }
-      if (e.extendedResultCode == 275 ||
-          upper.contains('CHECK CONSTRAINT FAILED')) {
-        throw CheckConstraintViolationException(e.message);
-      }
+  } on sqlite3.SqliteException catch (e) {
+    final upper = e.message.toUpperCase();
+    if (e.extendedResultCode == 787 ||
+        upper.contains('FOREIGN KEY CONSTRAINT FAILED')) {
+      throw ForeignKeyViolationException(e.message);
     }
+    if (e.extendedResultCode == 275 ||
+        upper.contains('CHECK CONSTRAINT FAILED')) {
+      throw CheckConstraintViolationException(e.message);
+    }
+    rethrow;
+  } on Object catch (e) {
     final str = e.toString().toUpperCase();
     if (str.contains('FOREIGN KEY CONSTRAINT FAILED')) {
       throw ForeignKeyViolationException(e.toString());
@@ -154,40 +145,34 @@ class AppDatabase extends _$AppDatabase {
 
   static const _uuid = Uuid();
 
-  /// Generates a new UUID v4 string for internal table IDs (R63-1, D44).
+  /// Generates a new UUID v4 string for internal table IDs (D44).
   static String newId() => _uuid.v4();
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
           await m.createAll();
-          // Seed initial single settings row (id = 1)
           await into(settings).insert(
             const SettingsCompanion(
               id: Value(1),
               name: Value(''),
-              phone: Value(''),
+              phone: Value(null),
               address: Value(''),
-              defaultInterestRate: Value(200),
+              defaultInterestRate: Value(0),
               dataRevision: Value(0),
               backedUpRevision: Value(0),
               autoBackupEnabled: Value(true),
               appLockEnabled: Value(false),
               lockTimeoutMinutes: Value(5),
-              notificationDetail: Value(true),
+              notificationDetail: Value(false),
             ),
           );
         },
-        onUpgrade: (m, from, to) async {
-          // Schema migrations will be handled here per released schemaVersion
-        },
+        onUpgrade: stepByStep(),
       );
 
-  /// Central data revision transaction helper (R65-1, D48).
-  ///
-  /// Atomically executes [action] and raises [settings.dataRevision] by 1
-  /// inside the transaction. If the transaction fails or rolls back,
-  /// dataRevision is also rolled back.
+  /// Central data revision transaction helper (D48).
+  /// Atomically executes [action] and raises `settings.data_revision` by 1.
   Future<T> transactionWithDataRevision<T>(Future<T> Function() action) {
     return transaction(() async {
       final result = await action();
@@ -199,18 +184,17 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  /// Executes [action] inside an atomic transaction that raises [settings.dataRevision],
-  /// retrying up to [maxRetries] times (default 3) on unique-index violations or
-  /// `SQLITE_BUSY_SNAPSHOT` (§4).
+  /// Executes [action] inside an atomic transaction that raises `settings.data_revision`,
+  /// retrying up to [maxRetries] times (default 3) on unique-index or busy conflicts (Step 4).
   Future<T> transactionWithDataRevisionRetry<T>(
     Future<T> Function() action, {
     int maxRetries = 3,
   }) async {
-    int attempt = 0;
+    var attempt = 0;
     while (true) {
       try {
         return await transactionWithDataRevision(action);
-      } catch (e) {
+      } on Object catch (e) {
         if (attempt >= maxRetries || !isRetryableSqliteConflict(e)) {
           rethrow;
         }
@@ -220,8 +204,7 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
-  /// Collects all currently referenced photo relative paths from `borrowers.photo_file`
-  /// and `item_images.file` for orphan sweeping (§4, R614-10).
+  /// Collects all currently referenced photo relative paths for orphan sweeping (Step 4).
   Future<Set<String>> getReferencedPhotoPaths() async {
     final borrowerRows =
         await (select(borrowers)..where((b) => b.photoFile.isNotNull())).get();

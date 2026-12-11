@@ -1,15 +1,15 @@
+import 'dart:isolate';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/domain/record_type.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/ui/app_text.dart';
 
-/// Top-level function executed inside compute() isolate (D61).
-/// Verifies pure Dart compatibility without any Flutter bindings or UI context.
+/// Top-level function executed inside compute() and headless Isolate.run() (D61).
 String _isolateTextRunner(String ignored) {
   final buffer = StringBuffer();
 
-  // Exercise static text in AppText
   buffer.writeln(AppText.appName);
   buffer.writeln(AppText.tabDashboard);
   buffer.writeln(AppText.tabLedger);
@@ -30,53 +30,33 @@ String _isolateTextRunner(String ignored) {
   buffer.writeln(AppText.errorInvalidDate);
   buffer.writeln(AppText.errorFutureDate);
 
-  // Exercise canonical messageTable
   for (final message in AppText.messageTable) {
     buffer.writeln(message);
   }
 
-  // Exercise RecordLabels for both record types
-  final borrower = RecordLabels.forType(RecordType.borrower);
-  final borrowerLabels = [
-    borrower.typeLabel,
-    borrower.dateLabel,
-    borrower.totalDueLabel,
-    borrower.amountLabel,
-    borrower.receivedLabel,
-    borrower.interestLabel,
-    borrower.refundBannerLabel,
-    borrower.refundToggleLabel,
-    borrower.settleRefundLabel,
-    RecordLabels.formattedMoney(const Money(15432)),
-  ];
-  for (final l in borrowerLabels) {
-    buffer.writeln(l);
+  for (final type in [RecordType.borrower, RecordType.lender]) {
+    final labels = RecordLabels.forType(type);
+    buffer
+      ..writeln(labels.typeLabel)
+      ..writeln(labels.dateLabel)
+      ..writeln(labels.totalDueLabel)
+      ..writeln(labels.amountLabel)
+      ..writeln(labels.receivedLabel)
+      ..writeln(labels.interestLabel)
+      ..writeln(labels.refundBannerLabel)
+      ..writeln(labels.refundToggleLabel)
+      ..writeln(labels.settleRefundLabel);
   }
 
-  final lender = RecordLabels.forType(RecordType.lender);
-  final lenderLabels = [
-    lender.typeLabel,
-    lender.dateLabel,
-    lender.totalDueLabel,
-    lender.amountLabel,
-    lender.receivedLabel,
-    lender.interestLabel,
-    lender.refundBannerLabel,
-    lender.refundToggleLabel,
-    lender.settleRefundLabel,
-    RecordLabels.formattedMoney(const Money(24500000)),
-  ];
-  for (final l in lenderLabels) {
-    buffer.writeln(l);
-  }
+  buffer
+    ..writeln(RecordLabels.formattedMoney(const Money(15432)))
+    ..writeln(RecordLabels.formattedMoney(const Money(24500000)));
 
   return buffer.toString();
 }
 
 void main() {
-  test('Isolate proof (D61): AppText and RecordLabels run in pure isolate without Flutter binding crashes', () async {
-    final result = await compute(_isolateTextRunner, 'init');
-
+  void assertValidOutput(String result) {
     expect(result, isNotEmpty);
     expect(result, contains(AppText.appName));
     expect(result, contains(AppText.errorPhotoTooLarge));
@@ -84,5 +64,15 @@ void main() {
     expect(result, contains('borrowed'));
     expect(result, contains('₹154.32'));
     expect(result, contains('₹2,45,000.00'));
+  }
+
+  test('Isolate proof (D61): AppText and RecordLabels run inside compute()', () async {
+    final result = await compute(_isolateTextRunner, 'compute');
+    assertValidOutput(result);
+  });
+
+  test('Isolate proof (D61): AppText and RecordLabels run inside headless Isolate.run()', () async {
+    final result = await Isolate.run(() => _isolateTextRunner('headless'));
+    assertValidOutput(result);
   });
 }

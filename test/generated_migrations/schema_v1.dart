@@ -36,18 +36,19 @@ class Borrowers extends Table with TableInfo {
   late final GeneratedColumn<String> phone = GeneratedColumn<String>(
     'phone',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    $customConstraints: 'NOT NULL',
+    requiredDuringInsert: false,
+    $customConstraints: 'NULL',
   );
   late final GeneratedColumn<String> address = GeneratedColumn<String>(
     'address',
     aliasedName,
     false,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    $customConstraints: 'NOT NULL',
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT \'\'',
+    defaultValue: const CustomExpression('\'\''),
   );
   late final GeneratedColumn<String> photoFile = GeneratedColumn<String>(
     'photo_file',
@@ -147,10 +148,10 @@ class Lenders extends Table with TableInfo {
   late final GeneratedColumn<String> phone = GeneratedColumn<String>(
     'phone',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    $customConstraints: 'NOT NULL',
+    requiredDuringInsert: false,
+    $customConstraints: 'NULL',
   );
   late final GeneratedColumn<String> institutionDetails =
       GeneratedColumn<String>(
@@ -161,14 +162,6 @@ class Lenders extends Table with TableInfo {
         requiredDuringInsert: false,
         $customConstraints: 'NULL',
       );
-  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
-    'notes',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-    $customConstraints: 'NULL',
-  );
   late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
     'created_at',
     aliasedName,
@@ -193,7 +186,6 @@ class Lenders extends Table with TableInfo {
     name,
     phone,
     institutionDetails,
-    notes,
     createdAt,
     updatedAt,
   ];
@@ -733,11 +725,10 @@ class Settings extends Table with TableInfo {
   late final GeneratedColumn<String> phone = GeneratedColumn<String>(
     'phone',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    $customConstraints: 'NOT NULL DEFAULT \'\'',
-    defaultValue: const CustomExpression('\'\''),
+    $customConstraints: 'NULL',
   );
   late final GeneratedColumn<String> address = GeneratedColumn<String>(
     'address',
@@ -754,8 +745,8 @@ class Settings extends Table with TableInfo {
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    $customConstraints: 'NOT NULL DEFAULT 200',
-    defaultValue: const CustomExpression('200'),
+    $customConstraints: 'NOT NULL DEFAULT 0',
+    defaultValue: const CustomExpression('0'),
   );
   late final GeneratedColumn<int> lastBackupAt = GeneratedColumn<int>(
     'last_backup_at',
@@ -809,6 +800,15 @@ class Settings extends Table with TableInfo {
     requiredDuringInsert: false,
     $customConstraints: 'NULL',
   );
+  late final GeneratedColumn<String> lastDataBackupFile =
+      GeneratedColumn<String>(
+        'last_data_backup_file',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        $customConstraints: 'NULL',
+      );
   late final GeneratedColumn<String> backupFolder = GeneratedColumn<String>(
     'backup_folder',
     aliasedName,
@@ -842,8 +842,8 @@ class Settings extends Table with TableInfo {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
     $customConstraints:
-        'NOT NULL DEFAULT 1 CHECK (notification_detail IN (0, 1))',
-    defaultValue: const CustomExpression('1'),
+        'NOT NULL DEFAULT 0 CHECK (notification_detail IN (0, 1))',
+    defaultValue: const CustomExpression('0'),
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -858,6 +858,7 @@ class Settings extends Table with TableInfo {
     lastBackupError,
     autoBackupEnabled,
     restoreToken,
+    lastDataBackupFile,
     backupFolder,
     appLockEnabled,
     lockTimeoutMinutes,

@@ -15,11 +15,9 @@ enum RecordStatus {
 /// Categorization of a lender (stored as lowercase via textEnum).
 enum LenderType {
   individual,
-  institution,
-  person; // legacy alias for individual
+  institution;
 
-  bool get isPerson => this == LenderType.person || this == LenderType.individual;
-  bool get isIndividual => this == LenderType.individual || this == LenderType.person;
+  bool get isIndividual => this == LenderType.individual;
   bool get isInstitution => this == LenderType.institution;
 }
 

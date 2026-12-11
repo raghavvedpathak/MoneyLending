@@ -1,4 +1,4 @@
-import '../engine/ledger_engine.dart';
+import 'money.dart';
 
 /// §3 Domain model for financial calculations (8 fields).
 class Financials {

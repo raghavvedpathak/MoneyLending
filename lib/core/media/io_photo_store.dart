@@ -59,7 +59,10 @@ class IoPhotoStore implements PhotoStore {
       norm = norm.substring('images/'.length);
     }
     if (norm.isEmpty || norm.contains('..') || p.isAbsolute(storedPath)) {
-      throw ImageValidationException('Invalid photo relative path: $storedPath');
+      throw ImageValidationException(
+        'invalid_photo_path',
+        'Invalid photo relative path: $storedPath',
+      );
     }
     return norm;
   }
@@ -105,6 +108,7 @@ class IoPhotoStore implements PhotoStore {
     final sourceFullFile = File(resolveFullPath(normSource));
     if (!await sourceFullFile.exists()) {
       throw ImageValidationException(
+        'source_not_found',
         'Source photo not found: $sourceRelativePath',
       );
     }
@@ -124,8 +128,8 @@ class IoPhotoStore implements PhotoStore {
     } else {
       // Regenerate thumbnail from full JPEG if thumb was missing
       final fullBytes = await sourceFullFile.readAsBytes();
-      final reprocessed = await compute(processPhoto, fullBytes);
-      await destThumbFile.writeAsBytes(reprocessed.thumbJpeg, flush: true);
+      final thumbBytes = await compute(generateThumbnailJpeg, fullBytes);
+      await destThumbFile.writeAsBytes(thumbBytes, flush: true);
     }
 
     return SavedPhoto(newRelativePath);

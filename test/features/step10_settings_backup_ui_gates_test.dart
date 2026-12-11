@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/clock/clock.dart';
@@ -109,7 +109,6 @@ void main() {
         container: container,
         child: MaterialApp(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           builder: (ctx, child) =>
               AppLockGate(child: child ?? const SizedBox.shrink()),
           home: home ?? const SettingsScreen(),
@@ -270,8 +269,8 @@ void main() {
                   id: 'b-x',
                   displayId: 'CUST26-27-01',
                   name: 'X',
-                  phone: '1',
-                  address: '',
+                  phone: const Value('1'),
+                  address: const Value(''),
                   createdAt: Clock.nowUtcEpoch(),
                   updatedAt: Clock.nowUtcEpoch(),
                 ),
@@ -280,14 +279,14 @@ void main() {
         final edited =
             await container.read(settingsRepositoryProvider).getSettingsOnce();
         expect(
-          shouldShowBackupReminder(
+          shouldShowBackupReminderBanner(
             edited,
             nowUtcEpochMs: sAfterBkp.lastBackupAt! + 2 * 24 * 3600 * 1000,
           ),
           isFalse,
         );
         expect(
-          shouldShowBackupReminder(
+          shouldShowBackupReminderBanner(
             edited,
             nowUtcEpochMs: sAfterBkp.lastBackupAt! + 4 * 24 * 3600 * 1000,
           ),
@@ -322,8 +321,8 @@ void main() {
                 id: 'b-1',
                 displayId: 'CUST26-27-01',
                 name: 'Gone',
-                phone: '1',
-                address: '',
+                phone: const Value('1'),
+                address: const Value(''),
                 createdAt: Clock.nowUtcEpoch(),
                 updatedAt: Clock.nowUtcEpoch(),
               ),
@@ -417,8 +416,8 @@ void main() {
                 id: 'b-loc',
                 displayId: 'CUST26-27-01',
                 name: 'Local Only',
-                phone: '1',
-                address: '',
+                phone: const Value('1'),
+                address: const Value(''),
                 createdAt: Clock.nowUtcEpoch(),
                 updatedAt: Clock.nowUtcEpoch(),
               ),
@@ -450,7 +449,7 @@ void main() {
         );
 
         fakeExchange.nextPickedJsonContent = jsonEncode(<String, Object?>{
-          'backupVersion': '1.5',
+          'backupVersion': '1.4',
           'customers': [
             {'customerId': 'CUST26-27-99', 'name': 'Ravi', 'phone': '9'},
           ],

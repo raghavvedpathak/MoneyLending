@@ -1,20 +1,15 @@
-import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/caps.dart';
-import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/photo_store.dart';
 import '../../../core/domain/record_draft.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/entry_callbacks.dart';
-import '../../../core/platform/platform_providers.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/add_edit_record_provider.dart';
 import '../providers/item_entry_notifier.dart';
-import 'full_screen_photo_viewer.dart';
 
 /// Collateral Item Entry Sub-Form implementing FIX-ITEM-FORM-1 & Step 6.2 photos.
 ///
@@ -107,35 +102,20 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
   }
 
   Future<void> _pickOrCapturePhoto({required bool fromCamera}) async {
-    final notifier = ref.read(addEditRecordNotifierProvider(widget.args).notifier);
-    final currentCount =
-        ref.read(addEditRecordNotifierProvider(widget.args)).subForm.photos.length;
-    if (currentCount >= PhotoCaps.maxPhotosPerCollateralItem) {
-      notifier.reportPhotoLimitReached();
-      return;
-    }
-
-    final picker = ref.read(photoPickerServiceProvider);
-    final photoStore = ref.read(photoStoreProvider);
-    notifier.setSubFormPhotoError(null);
-
-    try {
-      final Uint8List? rawBytes =
-          fromCamera ? await picker.takePhoto() : await picker.pickPhoto();
-      if (rawBytes == null || !mounted) return;
-
-      final saved = await photoStore.save(
-        rawBytes,
-        folder: PhotoFolder.ornaments,
-        ownerDisplayId: 'ITEM',
-      );
-      if (!mounted) return;
-      notifier.addSubFormTempPhoto(saved);
-    } on DomainValidationException catch (e) {
-      notifier.setSubFormPhotoError(e.message);
-    } catch (e) {
-      notifier.setSubFormPhotoError(e.toString());
-    }
+    final recordState = ref.read(addEditRecordNotifierProvider(widget.args));
+    final ctxData = ref.read(recordEntryContextProvider);
+    final partyId = recordState.selectedPartyId;
+    final selectedDisplayId = partyId == null
+        ? null
+        : (recordState.type.isBorrower
+            ? ctxData.borrowersById[partyId]?.displayId
+            : ctxData.lendersById[partyId]?.displayId);
+    await ref
+        .read(addEditRecordNotifierProvider(widget.args).notifier)
+        .acquireSubFormPhoto(
+          fromCamera: fromCamera,
+          ownerDisplayId: selectedDisplayId ?? recordState.lockedPartyDisplayId,
+        );
   }
 
   Future<void> _confirmAndRemovePhoto(
@@ -174,9 +154,10 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
     final recordState = ref.watch(addEditRecordNotifierProvider(widget.args));
     final notifier =
         ref.read(addEditRecordNotifierProvider(widget.args).notifier);
+    final ratesAsync = ref.watch(recordEntryRatesProvider);
     final sub = recordState.subForm;
-    final photoStore = ref.watch(photoStoreProvider);
-    final photoPicker = ref.watch(photoPickerServiceProvider);
+    final photoStore = ref.watch(recordEntryPhotoStoreProvider);
+    final canTakePhoto = ref.watch(recordEntryCanTakePhotoProvider);
     final theme = Theme.of(context);
     final colors = context.appColors;
 
@@ -354,6 +335,12 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                       order: const NumericFocusOrder(2),
                       child: ItemCategoryPicker(
                         key: const Key('item_category_picker'),
+                        rates: ratesAsync.asData?.value ?? const [],
+                        isLoading:
+                            ratesAsync.isLoading && !ratesAsync.hasValue,
+                        loadError: ratesAsync.hasError
+                            ? ratesAsync.error.toString()
+                            : null,
                         focusNode: _categoryFocus,
                         selectedCategory: sub.category,
                         errorText: sub.categoryError,
@@ -494,10 +481,14 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                           photoStore: photoStore,
                           onTap: () => FullScreenPhotoViewer.show(
                             context,
+                            photoStore: photoStore,
                             relativePaths: [
                               for (final p in sub.photos) p.relativePath,
                             ],
                             initialIndex: i,
+                            lockedProvider: photoViewerLockedProvider,
+                            onEnforceSecure:
+                                ref.read(enforcePhotoViewerSecureProvider),
                           ),
                           onRemove: () => _confirmAndRemovePhoto(
                             i,
@@ -514,7 +505,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                   spacing: AppTokens.space8,
                   runSpacing: AppTokens.space8,
                   children: [
-                    if (photoPicker.canTakePhoto)
+                    if (canTakePhoto)
                       AppButton.outline(
                         key: const Key('item_photo_take_btn'),
                         size: AppButtonSize.sm,

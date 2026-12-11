@@ -1,102 +1,117 @@
-/// Domain exceptions for money lending app (§3).
+/// Domain exceptions for MoneyLending (Step 3, D58, D62, D68).
+///
+/// Exceptions carry structured data (IDs, counts, dates, amounts) for UI/AppText
+/// rendering — never user-facing copy duplicated from `AppText.messageTable`.
 library;
 
-/// Thrown when an arithmetic operation or partial product exceeds the 64-bit signed integer range.
+import 'date_only.dart';
+import 'money.dart';
+
+/// Thrown when an arithmetic operation or partial product exceeds signed 64-bit range.
 class MoneyOverflowException implements Exception {
-  final String message;
-  const MoneyOverflowException([this.message = 'Arithmetic overflow in financial calculation']);
+  const MoneyOverflowException([this.detail = 'money_overflow']);
+
+  final String detail;
 
   @override
-  String toString() => 'MoneyOverflowException: $message';
+  String toString() => 'MoneyOverflowException: $detail';
 }
 
-/// Thrown when an imported number has more decimal places than allowed in strict mode (formats 1.5+).
+/// Thrown when an imported number has more decimal places than allowed in strict mode (1.5+).
 class ImportPrecisionException implements Exception {
-  final String message;
+  const ImportPrecisionException(
+    this.detail, {
+    this.transactionId,
+    this.field,
+  });
+
+  final String detail;
   final String? transactionId;
   final String? field;
-
-  const ImportPrecisionException(this.message, {this.transactionId, this.field});
 
   @override
   String toString() {
     if (transactionId != null && field != null) {
-      return 'ImportPrecisionException: $message (transactionId: $transactionId, field: $field)';
+      return 'ImportPrecisionException: $detail (transactionId: $transactionId, field: $field)';
     }
-    return 'ImportPrecisionException: $message';
+    return 'ImportPrecisionException: $detail';
   }
+}
+
+/// Thrown when storing an item rate that is <= 0 or > ₹1,00,000.00 per gram (D35, D68).
+class InvalidRateException implements Exception {
+  const InvalidRateException(this.rate);
+
+  final Money rate;
+
+  @override
+  String toString() => 'InvalidRateException: invalid rate ${rate.paise} paise/g';
 }
 
 /// Thrown when image validation fails (size, format, or pixel limit).
 class ImageValidationException implements Exception {
-  final String message;
-  const ImageValidationException(this.message);
+  const ImageValidationException(this.code, [this.detail]);
+
+  final String code;
+  final String? detail;
 
   @override
-  String toString() => message;
+  String toString() => detail ?? code;
 }
 
-/// Thrown when a Borrower record cannot be deleted because it has payments or linked Lender records.
+/// Thrown when a record cannot be deleted because it has payments or linked Lender records.
 class RecordLinkedLenderRecordException implements Exception {
-  final int linkedCount;
-  final int paymentCount;
-  final String recordId;
-
   const RecordLinkedLenderRecordException(
     this.linkedCount,
     this.paymentCount, {
     this.recordId = '',
   });
 
+  final int linkedCount;
+  final int paymentCount;
+  final String recordId;
+
   @override
   String toString() =>
-      'RecordLinkedLenderRecordException: Record $recordId cannot be deleted ($linkedCount linked records, $paymentCount payments)';
+      'RecordLinkedLenderRecordException: Record $recordId ($linkedCount linked, $paymentCount payments)';
 }
 
-/// Thrown when an optimistic concurrency check fails: record changed since the screen loaded it.
+/// Thrown when optimistic concurrency fails: record changed since the screen loaded it.
 class StaleRecordException implements Exception {
-  final String recordId;
-  final int loadedUpdatedAt;
-  final int currentUpdatedAt;
-
   const StaleRecordException({
     required this.recordId,
     required this.loadedUpdatedAt,
     required this.currentUpdatedAt,
   });
 
+  final String recordId;
+  final int loadedUpdatedAt;
+  final int currentUpdatedAt;
+
   @override
   String toString() =>
-      'StaleRecordException: Record $recordId was updated concurrently (loaded: $loadedUpdatedAt, current: $currentUpdatedAt)';
+      'StaleRecordException: Record $recordId (loaded: $loadedUpdatedAt, current: $currentUpdatedAt)';
 }
 
-/// Thrown when an action does not fit the record's current status (e.g. settling an already settled record).
+/// Thrown when an action does not match the record's current status.
 class RecordStatusException implements Exception {
-  final String recordId;
-  final String expectedStatus;
-  final String actualStatus;
-
   const RecordStatusException({
     required this.recordId,
     required this.expectedStatus,
     required this.actualStatus,
   });
 
+  final String recordId;
+  final String expectedStatus;
+  final String actualStatus;
+
   @override
   String toString() =>
-      'RecordStatusException: Record $recordId expected status $expectedStatus but was $actualStatus';
+      'RecordStatusException: Record $recordId expected $expectedStatus, actual $actualStatus';
 }
 
-/// Thrown when a collateral item is already pledged to an active Lender loan (R621-2, G.6 Gate 20, §Step 6.1).
+/// Thrown when a collateral item is pledged to an active Lender record (Step 6.1, G.6 Gate 20).
 class ItemPledgedException implements Exception {
-  final String itemId;
-  final String recordId;
-  final String? itemName;
-  final String? lenderRecordId;
-  final String? lenderTransactionId;
-  final String holdingPartyName;
-  final String _holdingRecordId;
-
   const ItemPledgedException({
     required this.itemId,
     required this.recordId,
@@ -105,96 +120,102 @@ class ItemPledgedException implements Exception {
     this.lenderRecordId,
     this.lenderTransactionId,
     this.holdingPartyName = '',
-  }) : _holdingRecordId = holdingRecordId ?? lenderRecordId ?? recordId;
+  }) : holdingRecordId = holdingRecordId ?? lenderRecordId ?? recordId;
 
-  String get holdingRecordId => _holdingRecordId;
+  final String itemId;
+  final String recordId;
+  final String? itemName;
+  final String holdingRecordId;
+  final String? lenderRecordId;
+  final String? lenderTransactionId;
+  final String holdingPartyName;
 
   @override
   String toString() {
     final recLabel = lenderTransactionId ?? holdingRecordId;
     final partySuffix =
         holdingPartyName.isNotEmpty ? ' ($holdingPartyName)' : '';
-    return 'ItemPledgedException: Item $itemId is already pledged to active lender record $recLabel$partySuffix';
+    return 'ItemPledgedException: Item $itemId held by $recLabel$partySuffix';
   }
 }
 
-/// Thrown when a payment deletion is refused because an existing refund depends on it (R619-1, D58).
+/// Thrown when deleting a payment is refused because a later refund depends on it (D58).
 class PaymentRefundDependencyException implements Exception {
-  final String paymentId;
-  final dynamic onDate;
-
   const PaymentRefundDependencyException({
     required this.paymentId,
     required this.onDate,
   });
 
+  final String paymentId;
+  final DateOnly onDate;
+
   @override
   String toString() =>
-      'PaymentRefundDependencyException: Payment $paymentId cannot be deleted because a refund depends on it on date $onDate';
+      'PaymentRefundDependencyException: Payment $paymentId required by refund on ${onDate.toIsoDateString()}';
 }
 
-/// Thrown when a party cannot be edited/deleted because it is locked by existing records/payments (R620-4).
+/// Thrown when changing the party of a saved record that already has payments (D62).
 class PartyLockedException implements Exception {
-  final String recordId;
-  final int paymentCount;
-
   const PartyLockedException({
     required this.recordId,
     required this.paymentCount,
   });
 
+  final String recordId;
+  final int paymentCount;
+
   @override
   String toString() =>
-      'PartyLockedException: Record $recordId party is locked ($paymentCount payments present)';
+      'PartyLockedException: Record $recordId has $paymentCount payment(s)';
 }
 
-/// Thrown when attempting to delete a borrower who has active or settled records.
+/// Thrown when attempting to delete a borrower who still has records.
 class BorrowerHasRecordsException implements Exception {
-  final String borrowerId;
-  final int recordCount;
-
   const BorrowerHasRecordsException({
     required this.borrowerId,
     required this.recordCount,
   });
 
-  @override
-  String toString() =>
-      'BorrowerHasRecordsException: Borrower $borrowerId has $recordCount records';
-}
-
-/// Thrown when attempting to delete a lender who has active or settled records.
-class LenderHasRecordsException implements Exception {
-  final String lenderId;
+  final String borrowerId;
   final int recordCount;
 
+  @override
+  String toString() =>
+      'BorrowerHasRecordsException: Borrower $borrowerId has $recordCount record(s)';
+}
+
+/// Thrown when attempting to delete a lender who still has records.
+class LenderHasRecordsException implements Exception {
   const LenderHasRecordsException({
     required this.lenderId,
     required this.recordCount,
   });
 
+  final String lenderId;
+  final int recordCount;
+
   @override
   String toString() =>
-      'LenderHasRecordsException: Lender $lenderId has $recordCount records';
+      'LenderHasRecordsException: Lender $lenderId has $recordCount record(s)';
 }
 
-/// Thrown when a requested entity (record, borrower, lender, payment) does not exist.
+/// Thrown when a requested entity does not exist.
 class RecordNotFoundException implements Exception {
+  const RecordNotFoundException(this.entityKind, this.id);
+
   final String entityKind;
   final String id;
-
-  const RecordNotFoundException(this.entityKind, this.id);
 
   @override
   String toString() => 'RecordNotFoundException: $entityKind ($id) not found';
 }
 
-/// Thrown when a repository or domain validation fails (e.g. §1.1 hard caps or invalid dates).
+/// Thrown when domain/repository validation fails (e.g., §1.1 caps or date rules).
 class DomainValidationException implements Exception {
+  const DomainValidationException(this.message, {this.field});
+
   final String message;
   final String? field;
-
-  const DomainValidationException(this.message, {this.field});
 
   @override
   String toString() => field != null
@@ -202,13 +223,8 @@ class DomainValidationException implements Exception {
       : 'DomainValidationException: $message';
 }
 
-/// Thrown when a payment fails repository validation checks (§3, §4).
+/// Thrown when a payment fails repository validation checks (Step 3, Step 4).
 class PaymentValidationException implements Exception {
-  final String check;
-  final String message;
-  final int? excessPaise;
-  final String? onDateIso;
-
   const PaymentValidationException({
     required this.check,
     required this.message,
@@ -216,74 +232,73 @@ class PaymentValidationException implements Exception {
     this.onDateIso,
   });
 
+  final String check;
+  final String message;
+  final int? excessPaise;
+  final String? onDateIso;
+
   @override
   String toString() => 'PaymentValidationException ($check): $message';
 }
 
-/// Thrown when settling a record is refused because a refund is due (overpaymentAmount > 0, §4.2 Gate 6).
+/// Thrown when settling is refused while a refund is due (overpaymentAmount > 0).
 class RefundDueException implements Exception {
-  final String recordId;
-  final int overpaymentPaise;
-
   const RefundDueException({
     required this.recordId,
     required this.overpaymentPaise,
   });
 
+  final String recordId;
+  final int overpaymentPaise;
+
   @override
   String toString() =>
-      'RefundDueException: Cannot settle record $recordId while refund of $overpaymentPaise paise is due';
+      'RefundDueException: Record $recordId has overpayment of $overpaymentPaise paise';
 }
 
-/// Base class for typed persistence constraint errors surfaced instead of raw SQLite exceptions (§4.2 Item 9).
+/// Base class for typed persistence constraint errors (§4.2 Item 9).
 sealed class PersistenceConstraintException implements Exception {
-  final String message;
-  const PersistenceConstraintException(this.message);
+  const PersistenceConstraintException(this.detail);
+
+  final String detail;
 
   @override
-  String toString() => '$runtimeType: $message';
+  String toString() => '$runtimeType: $detail';
 }
 
-/// Thrown when a repository write violates a database FOREIGN KEY constraint (§4.2 Item 9).
+/// Thrown when a repository write violates a database FOREIGN KEY constraint.
 class ForeignKeyViolationException extends PersistenceConstraintException {
-  const ForeignKeyViolationException([
-    super.message = 'Referenced entity does not exist or is restricted',
-  ]);
+  const ForeignKeyViolationException([super.detail = 'foreign_key_violation']);
 }
 
-/// Thrown when a repository write violates a database CHECK constraint (§4.2 Item 9).
+/// Thrown when a repository write violates a database CHECK constraint.
 class CheckConstraintViolationException extends PersistenceConstraintException {
-  const CheckConstraintViolationException([
-    super.message = 'Record violates database integrity CHECK constraint',
-  ]);
+  const CheckConstraintViolationException([super.detail = 'check_violation']);
 }
 
-/// Thrown when importing a backup created by a newer app version (> 1.6, R67-9).
+/// Thrown when importing a backup created by a newer app version (> 1.6, Step 10).
+/// User-visible wording comes from `AppText` (never stored on the exception).
 class BackupVersionUnsupportedException implements Exception {
-  final String version;
-  final String message;
+  const BackupVersionUnsupportedException(this.version);
 
-  const BackupVersionUnsupportedException(
-    this.version, {
-    this.message =
-        'This backup was created by a newer version of MoneyLending. Please update the app before importing.',
-  });
+  final String version;
 
   @override
-  String toString() => message;
+  String toString() =>
+      'BackupVersionUnsupportedException: unsupported backupVersion $version';
 }
 
 /// Thrown when a backup fails schema/ID/constraint/cap validation during import.
 class BackupValidationException implements Exception {
-  final String message;
-  final String? transactionId;
-  final String? field;
-
   const BackupValidationException(
     this.message, {
     this.transactionId,
     this.field,
   });
+
+  final String message;
+  final String? transactionId;
+  final String? field;
 
   @override
   String toString() {
@@ -296,13 +311,12 @@ class BackupValidationException implements Exception {
 }
 
 /// Thrown when a chosen backup folder is inside the app's own data directory (D38).
+/// User-visible wording comes from `AppText` (never stored on the exception).
 class BackupFolderException implements Exception {
-  final String message;
-  const BackupFolderException([
-    this.message =
-        'Choose a folder outside the app: uninstalling the app would delete it.',
-  ]);
+  const BackupFolderException([this.detail = 'folder_inside_app_data']);
+
+  final String detail;
 
   @override
-  String toString() => message;
+  String toString() => 'BackupFolderException: $detail';
 }

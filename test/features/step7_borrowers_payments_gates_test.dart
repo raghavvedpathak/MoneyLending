@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -101,7 +101,6 @@ void main() {
         container: container,
         child: MaterialApp.router(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           routerConfig: router,
         ),
       ),
@@ -295,7 +294,6 @@ void main() {
           // Settle Borrower record -> live UI switches to Net Profit
           await rRepo.settleRecord(
             bRec.id,
-            writeOffAmount: const Money(1020000),
             settledDate: const DateOnly(2026, 9, 20),
             loadedUpdatedAt: bRec.updatedAt,
           );
@@ -447,7 +445,6 @@ void main() {
           // Settle with unpaid write-off -> 7th line "Written off at settlement" appears!
           await rRepo.settleRecord(
             bRec.id,
-            writeOffAmount: editedFin.totalDue,
             settledDate: const DateOnly(2026, 9, 20),
             loadedUpdatedAt: editedB.updatedAt,
           );
@@ -1167,7 +1164,6 @@ void main() {
           );
           await rRepo.settleRecord(
             lRec1.id,
-            writeOffAmount: const Money(510000),
             settledDate: const DateOnly(2026, 9, 20),
             loadedUpdatedAt: lRec1.updatedAt,
           );
@@ -1222,7 +1218,6 @@ void main() {
           Clock.setTestDateTime(DateTime(2026, 9, 20, 10, 0, 5));
           await rRepo.settleRecord(
             lRec2.id,
-            writeOffAmount: const Money(400000),
             settledDate: const DateOnly(2026, 9, 20),
             loadedUpdatedAt: lRec2.updatedAt,
           );
@@ -1233,6 +1228,9 @@ void main() {
             findsOneWidget,
           );
           await tester.tap(find.text(AppText.actionCancel));
+          await _pumpUntilSettled(tester);
+          expect(find.text(AppText.dialogDiscardChangesTitle), findsOneWidget);
+          await tester.tap(find.text(AppText.actionDiscard));
           await _pumpUntilSettled(tester);
 
           // 3. Edit sheet StaleRecordException on active Borrower record

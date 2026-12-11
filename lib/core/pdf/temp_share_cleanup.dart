@@ -32,7 +32,7 @@ Future<void> cleanupTempShareDirectories({Directory? tempDirectory}) async {
         } else if (entity is Directory) {
           await entity.delete(recursive: true);
         }
-      } catch (_) {
+      } on Object {
         // Ignore locked temp file during startup sweep cleanly.
       }
     }

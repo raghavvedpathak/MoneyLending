@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,8 +29,8 @@ import 'package:money_lending/core/media/photo_pipeline.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
+import 'package:money_lending/core/ui/full_screen_photo_viewer.dart';
 import 'package:money_lending/features/record_entry/ui/add_edit_record_sheet.dart';
-import 'package:money_lending/features/record_entry/ui/full_screen_photo_viewer.dart';
 import 'package:money_lending/platform/android/android_photo_picker_service.dart';
 import 'package:money_lending/platform/android/android_screen_security_service.dart';
 import 'package:money_lending/platform/windows/windows_photo_picker_service.dart';
@@ -226,7 +226,6 @@ void main() {
         container: container,
         child: MaterialApp.router(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           routerConfig: router,
         ),
       ),
@@ -324,7 +323,8 @@ void main() {
           BootstrapCallbacks(
             openDatabaseAndMigrate: () async {},
             handleInterruptedRestore: () async {},
-            cleanTempFilesAndSweepOrphans: () async {},
+            cleanTempFiles: () async {},
+            sweepOrphans: () async {},
             recoverLostCameraPhoto: () => recoverLostCameraPhoto(
               picker: androidPicker,
               container: container,
@@ -619,11 +619,13 @@ void main() {
           });
           expect(
             limitThrown,
-            isA<DomainValidationException>().having(
-              (e) => e.message,
-              'message',
-              AppText.errorMaxItemPhotos,
-            ),
+            isA<DomainValidationException>()
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'item_photos_limit_exceeded',
+                )
+                .having((e) => e.field, 'field', 'item.photos'),
           );
           expect(latest.items.first.images.length, 1);
         } finally {

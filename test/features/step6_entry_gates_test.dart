@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -94,7 +94,6 @@ void main() {
         container: container,
         child: MaterialApp.router(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           routerConfig: router,
         ),
       ),
@@ -401,7 +400,6 @@ void main() {
           await rRepo.settleRecord(
             settledBRec.id,
             settledDate: const DateOnly(2026, 9, 1),
-            writeOffAmount: const Money(520000),
             loadedUpdatedAt: settledBRec.updatedAt,
           );
 
@@ -548,7 +546,6 @@ void main() {
           await rRepo.settleRecord(
             lenderRec.id,
             settledDate: const DateOnly(2026, 9, 20),
-            writeOffAmount: const Money(2550000),
             loadedUpdatedAt: lenderRec.updatedAt,
           );
           await rRepo.forceDeleteRecord(reloadedB.id);

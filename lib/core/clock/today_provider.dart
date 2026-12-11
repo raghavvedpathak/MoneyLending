@@ -1,15 +1,17 @@
 import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../domain/date_only.dart';
 import 'clock.dart';
 
 /// Reactive notifier that supplies the device's local calendar date (§1.3).
 ///
 /// Re-emits at:
-/// 1. Local midnight (a timer set for the next midnight)
-/// 2. AppLifecycleState.resumed
-/// 3. System clock or timezone changes
+/// 1. Local midnight (via a timer scheduled for the next local midnight)
+/// 2. `AppLifecycleState.resumed` (catches manual clock / timezone changes)
+/// 3. Locale changes (`didChangeLocales`) or explicit [refresh] calls
 class TodayNotifier extends Notifier<DateOnly> with WidgetsBindingObserver {
   Timer? _midnightTimer;
   bool _observerRegistered = false;
@@ -34,8 +36,8 @@ class TodayNotifier extends Notifier<DateOnly> with WidgetsBindingObserver {
         binding.addObserver(this);
         _observerRegistered = true;
       }
-    } catch (_) {
-      // WidgetsBinding not initialized (e.g. pure Dart unit tests without flutter binding)
+    } on Object {
+      // WidgetsBinding is absent in pure-Dart unit tests.
     }
   }
 
@@ -45,7 +47,9 @@ class TodayNotifier extends Notifier<DateOnly> with WidgetsBindingObserver {
         WidgetsBinding.instance.removeObserver(this);
         _observerRegistered = false;
       }
-    } catch (_) {}
+    } on Object {
+      // Safe no-op when binding was never initialized.
+    }
   }
 
   void _scheduleMidnightTimer() {
@@ -60,7 +64,6 @@ class TodayNotifier extends Notifier<DateOnly> with WidgetsBindingObserver {
     });
   }
 
-  /// Updates the local date state if it has changed.
   void _updateToday() {
     final newToday = Clock.today();
     if (state != newToday) {
@@ -68,7 +71,7 @@ class TodayNotifier extends Notifier<DateOnly> with WidgetsBindingObserver {
     }
   }
 
-  /// Forces an immediate refresh of "today" (used on resume or in tests).
+  /// Forces an immediate refresh of "today" and reschedules the midnight timer.
   void refresh() {
     _updateToday();
     _scheduleMidnightTimer();
@@ -77,19 +80,17 @@ class TodayNotifier extends Notifier<DateOnly> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _updateToday();
-      _scheduleMidnightTimer();
+      refresh();
     }
   }
 
   @override
   void didChangeLocales(List<Locale>? locales) {
-    _updateToday();
-    _scheduleMidnightTimer();
+    refresh();
   }
 }
 
-/// The single global reactive provider for local calendar date (§1.3).
-///
-/// Every provider or UI screen (such as Dashboard) that depends on "today" watches this provider.
-final todayProvider = NotifierProvider<TodayNotifier, DateOnly>(TodayNotifier.new);
+/// Global keepAlive reactive provider for the local calendar date (§1.3).
+final todayProvider = NotifierProvider<TodayNotifier, DateOnly>(
+  TodayNotifier.new,
+);

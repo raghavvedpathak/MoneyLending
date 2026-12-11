@@ -1,25 +1,34 @@
 import 'dart:convert';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqlite3/sqlite3.dart';
-
 import 'package:money_lending/core/clock/clock.dart';
 import 'package:money_lending/core/data/database/database.dart';
-import 'package:money_lending/core/data/repositories/ledger_repository.dart';
+import 'package:money_lending/core/data/repositories/drift_borrower_repository.dart';
+import 'package:money_lending/core/data/repositories/drift_lender_repository.dart';
+import 'package:money_lending/core/data/repositories/drift_record_repository.dart';
+import 'package:money_lending/core/data/repositories/drift_settings_repository.dart';
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/domain/enums.dart';
+import 'package:money_lending/core/domain/record_draft.dart';
 import 'package:money_lending/core/domain/record_type.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 void main() {
   late AppDatabase db;
-  late LedgerRepository repo;
+  late DriftBorrowerRepository borrowerRepo;
+  late DriftLenderRepository lenderRepo;
+  late DriftRecordRepository recordRepo;
+  late DriftSettingsRepository settingsRepo;
 
   setUp(() {
     Clock.reset();
     Clock.setTestDateTime(DateTime(2026, 9, 20, 10, 0, 0));
     db = AppDatabase.inMemory();
-    repo = LedgerRepository(db);
+    borrowerRepo = DriftBorrowerRepository(db);
+    lenderRepo = DriftLenderRepository(db);
+    recordRepo = DriftRecordRepository(db);
+    settingsRepo = DriftSettingsRepository(db);
   });
 
   tearDown(() async {
@@ -37,30 +46,16 @@ void main() {
     // GATE 1: CHECK constraint on records (both party IDs or neither fails)
     // ------------------------------------------------------------------------
     test('Gate 1: Inserting a record with both party IDs, or neither, fails the CHECK', () async {
-      final borrowerId = AppDatabase.newId();
-      await repo.createBorrower(
-        BorrowersCompanion.insert(
-          id: borrowerId,
-          displayId: 'CUST26-27-01',
-          name: 'Ramesh Patel',
-          phone: '9876543210',
-          address: '123 Market St',
-          createdAt: Clock.nowUtcEpoch(),
-          updatedAt: Clock.nowUtcEpoch(),
-        ),
+      final borrower = await borrowerRepo.insertBorrowerWithSequence(
+        name: 'Ramesh Patel',
+        phone: '9876543210',
+        address: '123 Market St',
       );
 
-      final lenderId = AppDatabase.newId();
-      await repo.createLender(
-        LendersCompanion.insert(
-          id: lenderId,
-          displayId: 'LEND26-27-01',
-          lenderType: LenderType.person,
-          name: 'Suresh Shah',
-          phone: '9876543211',
-          createdAt: Clock.nowUtcEpoch(),
-          updatedAt: Clock.nowUtcEpoch(),
-        ),
+      final lender = await lenderRepo.insertLenderWithSequence(
+        lenderType: LenderType.individual,
+        name: 'Suresh Shah',
+        phone: '9876543211',
       );
 
       // 1. Both party IDs -> FAILS CHECK
@@ -70,8 +65,8 @@ void main() {
                 id: AppDatabase.newId(),
                 transactionId: 'TRAN092601',
                 type: RecordType.borrower,
-                borrowerId: Value(borrowerId),
-                lenderId: Value(lenderId),
+                borrowerId: Value(borrower.id),
+                lenderId: Value(lender.id),
                 startDate: const DateOnly(2026, 9, 20),
                 principalAmount: const Money(10000000), // ₹1,00,000
                 interestRate: 200, // 2%
@@ -110,7 +105,7 @@ void main() {
               id: recordId,
               transactionId: 'TRAN092603',
               type: RecordType.borrower,
-              borrowerId: Value(borrowerId),
+              borrowerId: Value(borrower.id),
               lenderId: const Value(null),
               startDate: const DateOnly(2026, 9, 20),
               principalAmount: const Money(10000000),
@@ -123,7 +118,7 @@ void main() {
 
       final inserted = await (db.select(db.records)..where((r) => r.id.equals(recordId))).getSingle();
       expect(inserted.id, equals(recordId));
-      expect(inserted.borrowerId, equals(borrowerId));
+      expect(inserted.borrowerId, equals(borrower.id));
       expect(inserted.lenderId, isNull);
     });
 
@@ -131,38 +126,26 @@ void main() {
     // GATE 2: Foreign key restrict on party deletion
     // ------------------------------------------------------------------------
     test('Gate 2: Deleting a borrower or lender that has records fails with restrict', () async {
-      final borrowerId = AppDatabase.newId();
-      await repo.createBorrower(
-        BorrowersCompanion.insert(
-          id: borrowerId,
-          displayId: 'CUST26-27-01',
-          name: 'Borrower 1',
-          phone: '9876543210',
-          address: 'Address 1',
-          createdAt: Clock.nowUtcEpoch(),
-          updatedAt: Clock.nowUtcEpoch(),
-        ),
+      final borrower = await borrowerRepo.insertBorrowerWithSequence(
+        name: 'Borrower 1',
+        phone: '9876543210',
+        address: 'Address 1',
       );
 
-      final recordId = AppDatabase.newId();
-      await repo.insertRecord(
-        RecordsCompanion.insert(
-          id: recordId,
-          transactionId: 'TRAN092601',
+      await recordRepo.insertRecordWithSequence(
+        RecordDraft(
           type: RecordType.borrower,
-          borrowerId: Value(borrowerId),
+          borrowerId: borrower.id,
           startDate: const DateOnly(2026, 9, 20),
           principalAmount: const Money(5000000),
           interestRate: 200,
-          status: RecordStatus.active,
-          createdAt: Clock.nowUtcEpoch(),
-          updatedAt: Clock.nowUtcEpoch(),
         ),
+        const [],
       );
 
       // Deleting borrower who has records MUST fail due to KeyAction.restrict
       expect(
-        () => (db.delete(db.borrowers)..where((b) => b.id.equals(borrowerId))).go(),
+        () => (db.delete(db.borrowers)..where((b) => b.id.equals(borrower.id))).go(),
         throwsA(isA<SqliteException>()),
       );
     });
@@ -171,72 +154,52 @@ void main() {
     // GATE 3: Deleting a Borrower record sets linkedRecordId to null on Lender records
     // ------------------------------------------------------------------------
     test('Gate 3: Deleting a Borrower record sets linkedRecordId to null on its Lender records', () async {
-      final borrowerId = AppDatabase.newId();
-      await repo.createBorrower(
-        BorrowersCompanion.insert(
-          id: borrowerId,
-          displayId: 'CUST26-27-01',
-          name: 'Borrower',
-          phone: '9876543210',
-          address: 'Addr',
-          createdAt: Clock.nowUtcEpoch(),
-          updatedAt: Clock.nowUtcEpoch(),
-        ),
+      final borrower = await borrowerRepo.insertBorrowerWithSequence(
+        name: 'Borrower',
+        phone: '9876543210',
+        address: 'Addr',
       );
 
-      final lenderId = AppDatabase.newId();
-      await repo.createLender(
-        LendersCompanion.insert(
-          id: lenderId,
-          displayId: 'LEND26-27-01',
-          lenderType: LenderType.institution,
-          name: 'City Bank',
-          phone: '9876543212',
-          createdAt: Clock.nowUtcEpoch(),
-          updatedAt: Clock.nowUtcEpoch(),
-        ),
+      final lender = await lenderRepo.insertLenderWithSequence(
+        lenderType: LenderType.institution,
+        name: 'City Bank',
+        phone: '9876543212',
+        institutionDetails: 'Main Branch',
       );
 
-      final borrowerRecordId = AppDatabase.newId();
-      await repo.insertRecord(
-        RecordsCompanion.insert(
-          id: borrowerRecordId,
-          transactionId: 'TRAN092601',
+      final borrowerRecord = await recordRepo.insertRecordWithSequence(
+        RecordDraft(
           type: RecordType.borrower,
-          borrowerId: Value(borrowerId),
+          borrowerId: borrower.id,
           startDate: const DateOnly(2026, 9, 20),
           principalAmount: const Money(5000000),
           interestRate: 200,
-          status: RecordStatus.active,
-          createdAt: Clock.nowUtcEpoch(),
-          updatedAt: Clock.nowUtcEpoch(),
         ),
+        const [],
       );
 
       // Re-pledge lender record linking to borrower record
-      final lenderRecordId = AppDatabase.newId();
-      await repo.insertRecord(
-        RecordsCompanion.insert(
-          id: lenderRecordId,
-          transactionId: 'TRAN092602',
+      final lenderRecord = await recordRepo.insertRecordWithSequence(
+        RecordDraft(
           type: RecordType.lender,
-          lenderId: Value(lenderId),
-          linkedRecordId: Value(borrowerRecordId),
+          lenderId: lender.id,
+          linkedRecordId: borrowerRecord.id,
           startDate: const DateOnly(2026, 9, 20),
           principalAmount: const Money(4000000),
           interestRate: 150,
-          status: RecordStatus.active,
-          createdAt: Clock.nowUtcEpoch(),
-          updatedAt: Clock.nowUtcEpoch(),
         ),
+        const [],
       );
 
-      // Delete the Borrower record (force delete)
-      await repo.forceDeleteRecord(borrowerRecordId);
+      // Force delete the Borrower record
+      await recordRepo.forceDeleteRecord(
+        borrowerRecord.id,
+        loadedUpdatedAt: borrowerRecord.updatedAt,
+      );
 
       // The Lender record must still exist, with linkedRecordId set to null (KeyAction.setNull)
       final lenderRecordAfter =
-          await (db.select(db.records)..where((r) => r.id.equals(lenderRecordId))).getSingle();
+          await (db.select(db.records)..where((r) => r.id.equals(lenderRecord.id))).getSingle();
       expect(lenderRecordAfter.linkedRecordId, isNull);
     });
 
@@ -245,31 +208,31 @@ void main() {
     // ------------------------------------------------------------------------
     test('Gate 4: Duplicate displayId, transactionId or paymentId fails unique index', () async {
       final b1 = AppDatabase.newId();
-      await repo.createBorrower(
-        BorrowersCompanion.insert(
-          id: b1,
-          displayId: 'CUST26-27-01',
-          name: 'B1',
-          phone: '1',
-          address: 'A1',
-          createdAt: 100,
-          updatedAt: 100,
-        ),
-      );
+      await db.into(db.borrowers).insert(
+            BorrowersCompanion.insert(
+              id: b1,
+              displayId: 'CUST26-27-01',
+              name: 'B1',
+              phone: const Value('1'),
+              address: const Value('A1'),
+              createdAt: 100,
+              updatedAt: 100,
+            ),
+          );
 
       // Duplicate borrower displayId
       expect(
-        () => repo.createBorrower(
-          BorrowersCompanion.insert(
-            id: AppDatabase.newId(),
-            displayId: 'CUST26-27-01',
-            name: 'B2',
-            phone: '2',
-            address: 'A2',
-            createdAt: 100,
-            updatedAt: 100,
-          ),
-        ),
+        () => db.into(db.borrowers).insert(
+              BorrowersCompanion.insert(
+                id: AppDatabase.newId(),
+                displayId: 'CUST26-27-01',
+                name: 'B2',
+                phone: const Value('2'),
+                address: const Value('A2'),
+                createdAt: 100,
+                updatedAt: 100,
+              ),
+            ),
         throwsA(isA<SqliteException>()),
       );
 
@@ -319,50 +282,36 @@ void main() {
     // GATE 6: record_audit rows survive deletion of what they describe
     // ------------------------------------------------------------------------
     test('Gate 6: record_audit rows survive deletion of the record or payment they describe', () async {
-      final borrowerId = AppDatabase.newId();
-      await repo.createBorrower(
-        BorrowersCompanion.insert(
-          id: borrowerId,
-          displayId: 'CUST26-27-01',
-          name: 'Audit Test',
-          phone: '999',
-          address: 'Addr',
-          createdAt: 100,
-          updatedAt: 100,
-        ),
+      final borrower = await borrowerRepo.insertBorrowerWithSequence(
+        name: 'Audit Test',
+        phone: '999',
+        address: 'Addr',
       );
 
-      final recordId = AppDatabase.newId();
-      await repo.insertRecord(
-        RecordsCompanion.insert(
-          id: recordId,
-          transactionId: 'TRAN092601',
+      final record = await recordRepo.insertRecordWithSequence(
+        RecordDraft(
           type: RecordType.borrower,
-          borrowerId: Value(borrowerId),
+          borrowerId: borrower.id,
           startDate: const DateOnly(2026, 9, 20),
           principalAmount: const Money(1000000),
           interestRate: 200,
-          status: RecordStatus.active,
-          createdAt: 100,
-          updatedAt: 100,
         ),
+        const [],
       );
 
-      final paymentId = AppDatabase.newId();
-      await repo.addPayment(
-        PaymentsCompanion.insert(
-          id: paymentId,
-          recordId: recordId,
-          amount: const Money(50000),
-          date: const DateOnly(2026, 9, 20),
-          interestPaid: const Money(20000),
-          principalPaid: const Money(30000),
-          paymentId: 'PAY092601',
-        ),
+      await recordRepo.addPayment(
+        recordId: record.id,
+        amount: const Money(50000),
+        date: const DateOnly(2026, 9, 20),
+        loadedUpdatedAt: record.updatedAt,
       );
 
       // Force delete record (which deletes record and payment)
-      await repo.forceDeleteRecord(recordId);
+      final refreshed = (await recordRepo.getRecordById(record.id))!;
+      await recordRepo.forceDeleteRecord(
+        record.id,
+        loadedUpdatedAt: refreshed.updatedAt,
+      );
 
       // Audit logs must survive!
       final auditRows = await db.select(db.recordAudit).get();
@@ -378,49 +327,34 @@ void main() {
     // GATE 7: Cascade delete of ledger_items and item_images
     // ------------------------------------------------------------------------
     test('Gate 7: Deleting a ledger item removes its item_images rows', () async {
-      final borrowerId = AppDatabase.newId();
-      await repo.createBorrower(
-        BorrowersCompanion.insert(
-          id: borrowerId,
-          displayId: 'CUST26-27-01',
-          name: 'Item Test',
-          phone: '999',
-          address: 'Addr',
-          createdAt: 100,
-          updatedAt: 100,
-        ),
+      final borrower = await borrowerRepo.insertBorrowerWithSequence(
+        name: 'Item Test',
+        phone: '999',
+        address: 'Addr',
       );
 
-      final recordId = AppDatabase.newId();
-      final itemId = AppDatabase.newId();
-      await repo.insertRecord(
-        RecordsCompanion.insert(
-          id: recordId,
-          transactionId: 'TRAN092601',
+      final record = await recordRepo.insertRecordWithSequence(
+        RecordDraft(
           type: RecordType.borrower,
-          borrowerId: Value(borrowerId),
+          borrowerId: borrower.id,
           startDate: const DateOnly(2026, 9, 20),
           principalAmount: const Money(1000000),
           interestRate: 200,
-          status: RecordStatus.active,
-          createdAt: 100,
-          updatedAt: 100,
         ),
-        items: [
-          LedgerItemsCompanion.insert(
-            id: itemId,
-            recordId: recordId,
+        const [
+          ItemDraft(
             name: 'Gold Ring',
             itemCategory: 'Gold',
-            weight: 5000, // 5 grams (5,000 mg)
-            purity: 9160, // 91.6%
-            rate: const Money(650000),
-            itemValue: const Money(3250000),
-            lendPercentage: 7500,
-            lendableAmount: const Money(2437500),
+            weightMg: 5000,
+            purityBp: 9160,
+            rate: Money(650000),
+            itemValue: Money(2977000),
+            lendPercentageBp: 7500,
+            lendableAmount: Money(2232750),
           ),
         ],
       );
+      final itemId = record.items.single.id;
 
       final imageId = AppDatabase.newId();
       await db.into(db.itemImages).insert(
@@ -448,44 +382,41 @@ void main() {
     // ------------------------------------------------------------------------
     // GATE 8: Audit entries: record_create and record_settle carries writeOffAmount
     // ------------------------------------------------------------------------
-    test('Gate 8: record_create entry exists, and record_settle stores writeOffAmount', () async {
-      final borrowerId = AppDatabase.newId();
-      await repo.createBorrower(
-        BorrowersCompanion.insert(
-          id: borrowerId,
-          displayId: 'CUST26-27-01',
-          name: 'Settle Test',
-          phone: '999',
-          address: 'Addr',
-          createdAt: 100,
-          updatedAt: 100,
-        ),
+    test('Gate 8: record_create entry exists, and record_settle stores derived writeOffAmount', () async {
+      final borrower = await borrowerRepo.insertBorrowerWithSequence(
+        name: 'Settle Test',
+        phone: '999',
+        address: 'Addr',
       );
 
-      final recordId = AppDatabase.newId();
-      await repo.insertRecord(
-        RecordsCompanion.insert(
-          id: recordId,
-          transactionId: 'TRAN092601',
+      final record = await recordRepo.insertRecordWithSequence(
+        RecordDraft(
           type: RecordType.borrower,
-          borrowerId: Value(borrowerId),
+          borrowerId: borrower.id,
           startDate: const DateOnly(2026, 9, 20),
           principalAmount: const Money(1000000),
           interestRate: 200,
-          status: RecordStatus.active,
-          createdAt: 100,
-          updatedAt: 100,
         ),
+        const [],
       );
 
-      // Settle with ₹500 write-off (50,000 paise)
-      await repo.settleRecord(
-        recordId,
-        writeOffAmount: const Money(50000),
+      // Pay ₹9,500 on startDate so unpaid write-off at settlement is ₹500 (50,000 paise)
+      await recordRepo.addPayment(
+        recordId: record.id,
+        amount: const Money(950000),
+        date: const DateOnly(2026, 9, 20),
+        loadedUpdatedAt: record.updatedAt,
+      );
+      final afterPay = (await recordRepo.getRecordById(record.id))!;
+
+      await recordRepo.settleRecord(
+        record.id,
+        settledDate: const DateOnly(2026, 9, 20),
+        loadedUpdatedAt: afterPay.updatedAt,
       );
 
       final settleAudit = await (db.select(db.recordAudit)
-            ..where((a) => a.entityId.equals(recordId) & a.action.equals(AuditAction.record_settle.name)))
+            ..where((a) => a.entityId.equals(record.id) & a.action.equals(AuditAction.record_settle.name)))
           .getSingle();
 
       expect(settleAudit.newValue, isNotNull);
@@ -515,42 +446,33 @@ void main() {
     // ------------------------------------------------------------------------
     test('Gate 11: Record writes change updatedAt and raise dataRevision; createdAt never changes', () async {
       // Initial settings data revision is 0
-      final initialSettings = await (db.select(db.settings)..where((s) => s.id.equals(1))).getSingle();
+      final initialSettings = await settingsRepo.getSettingsOnce();
       expect(initialSettings.dataRevision, equals(0));
 
-      final borrowerId = AppDatabase.newId();
-      await repo.createBorrower(
-        BorrowersCompanion.insert(
-          id: borrowerId,
-          displayId: 'CUST26-27-01',
-          name: 'Revision Test',
-          phone: '999',
-          address: 'Addr',
-          createdAt: 1000,
-          updatedAt: 1000,
-        ),
+      final t0 = Clock.nowUtcEpoch();
+      final borrower = await borrowerRepo.insertBorrowerWithSequence(
+        name: 'Revision Test',
+        phone: '999',
+        address: 'Addr',
       );
 
-      var settingsRow = await (db.select(db.settings)..where((s) => s.id.equals(1))).getSingle();
+      var settingsRow = await settingsRepo.getSettingsOnce();
       expect(settingsRow.dataRevision, equals(1)); // +1 for borrower
 
-      final recordId = AppDatabase.newId();
-      await repo.insertRecord(
-        RecordsCompanion.insert(
-          id: recordId,
-          transactionId: 'TRAN092601',
+      final record = await recordRepo.insertRecordWithSequence(
+        RecordDraft(
           type: RecordType.borrower,
-          borrowerId: Value(borrowerId),
+          borrowerId: borrower.id,
           startDate: const DateOnly(2026, 9, 20),
           principalAmount: const Money(1000000),
           interestRate: 200,
-          status: RecordStatus.active,
-          createdAt: 1000,
-          updatedAt: 1000,
         ),
+        const [],
       );
+      final recordCreatedAt = record.createdAt;
+      expect(recordCreatedAt, equals(t0));
 
-      settingsRow = await (db.select(db.settings)..where((s) => s.id.equals(1))).getSingle();
+      settingsRow = await settingsRepo.getSettingsOnce();
       expect(settingsRow.dataRevision, equals(2)); // +1 for record insert
 
       // Advance clock
@@ -558,53 +480,52 @@ void main() {
       final editTime = Clock.nowUtcEpoch();
 
       // Edit record
-      await repo.updateRecord(
-        recordId,
-        updates: const RecordsCompanion(
-          interestRate: Value(250),
+      await recordRepo.updateRecord(
+        record.id,
+        RecordDraft(
+          type: RecordType.borrower,
+          borrowerId: borrower.id,
+          startDate: const DateOnly(2026, 9, 20),
+          principalAmount: const Money(1000000),
+          interestRate: 250,
         ),
+        const [],
+        loadedUpdatedAt: record.updatedAt,
       );
 
-      settingsRow = await (db.select(db.settings)..where((s) => s.id.equals(1))).getSingle();
+      settingsRow = await settingsRepo.getSettingsOnce();
       expect(settingsRow.dataRevision, equals(3)); // +1 for record edit
 
-      final recordAfterEdit =
-          await (db.select(db.records)..where((r) => r.id.equals(recordId))).getSingle();
-      expect(recordAfterEdit.createdAt, equals(1000)); // createdAt NEVER changes
+      final recordAfterEdit = (await recordRepo.getRecordById(record.id))!;
+      expect(recordAfterEdit.createdAt, equals(recordCreatedAt)); // createdAt NEVER changes
       expect(recordAfterEdit.updatedAt, equals(editTime)); // updatedAt updated
 
       // Add payment
       Clock.setTestDateTime(DateTime(2026, 9, 22, 10, 0, 0));
       final paymentTime = Clock.nowUtcEpoch();
 
-      await repo.addPayment(
-        PaymentsCompanion.insert(
-          id: AppDatabase.newId(),
-          recordId: recordId,
-          amount: const Money(50000),
-          date: const DateOnly(2026, 9, 22),
-          interestPaid: const Money(20000),
-          principalPaid: const Money(30000),
-          paymentId: 'PAY092601',
-        ),
+      await recordRepo.addPayment(
+        recordId: record.id,
+        amount: const Money(50000),
+        date: const DateOnly(2026, 9, 22),
+        loadedUpdatedAt: recordAfterEdit.updatedAt,
       );
 
-      settingsRow = await (db.select(db.settings)..where((s) => s.id.equals(1))).getSingle();
+      settingsRow = await settingsRepo.getSettingsOnce();
       expect(settingsRow.dataRevision, equals(4)); // +1 for payment add
 
-      final recordAfterPayment =
-          await (db.select(db.records)..where((r) => r.id.equals(recordId))).getSingle();
+      final recordAfterPayment = (await recordRepo.getRecordById(record.id))!;
       expect(recordAfterPayment.updatedAt, equals(paymentTime));
 
       // Device-local settings update: MUST NOT raise dataRevision!
-      await repo.updateDeviceLocalBackupState(
+      await settingsRepo.updateBackupMetadata(
         lastBackupAt: Clock.nowUtcEpoch(),
         backedUpRevision: 4,
-        lastBackupError: null,
+        clearLastBackupError: true,
         restoreToken: 'token-123',
       );
 
-      settingsRow = await (db.select(db.settings)..where((s) => s.id.equals(1))).getSingle();
+      settingsRow = await settingsRepo.getSettingsOnce();
       expect(settingsRow.dataRevision, equals(4)); // UNCHANGED!
       expect(settingsRow.backedUpRevision, equals(4));
       expect(settingsRow.restoreToken, equals('token-123'));

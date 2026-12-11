@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,7 +102,6 @@ void main() {
         container: container,
         child: MaterialApp.router(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           routerConfig: router,
         ),
       ),
@@ -258,7 +257,6 @@ void main() {
           final bSettledReloaded = (await rRepo.getRecordById(bRecSettled.id))!;
           await rRepo.settleRecord(
             bRecSettled.id,
-            writeOffAmount: Money.zero,
             settledDate: const DateOnly(2026, 7, 1),
             loadedUpdatedAt: bSettledReloaded.updatedAt,
           );
@@ -314,7 +312,6 @@ void main() {
           final lSettledReloaded = (await rRepo.getRecordById(lRecSettled.id))!;
           await rRepo.settleRecord(
             lRecSettled.id,
-            writeOffAmount: const Money(1000000),
             settledDate: const DateOnly(2026, 8, 1),
             loadedUpdatedAt: lSettledReloaded.updatedAt,
           );
@@ -762,7 +759,6 @@ void main() {
             container: container,
             child: MaterialApp.router(
               theme: AppTheme.lightTheme,
-              darkTheme: AppTheme.darkTheme,
               routerConfig: router,
             ),
           ),

@@ -12,7 +12,12 @@ import '../../domain/risk.dart' as domain_risk;
 import '../../engine/ledger_engine.dart';
 import '../database/database.dart' as drift_db;
 
-/// Maps Drift rows to clean domain models and performs §1.1 hard-cap validation (§4).
+/// Trims an optional phone or text field and turns blank/whitespace into `null` (D63, D67).
+String? normalizeOptionalText(String? raw) {
+  if (raw == null) return null;
+  final trimmed = raw.trim();
+  return trimmed.isEmpty ? null : trimmed;
+}
 
 domain_party.Borrower borrowerFromRow(drift_db.Borrower row) {
   return domain_party.Borrower(
@@ -35,7 +40,6 @@ domain_party.Lender lenderFromRow(drift_db.Lender row) {
     name: row.name,
     phone: row.phone,
     institutionDetails: row.institutionDetails,
-    notes: row.notes,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   );
@@ -134,6 +138,7 @@ AppSettings settingsFromRow(drift_db.Setting row) {
     lastBackupError: row.lastBackupError,
     autoBackupEnabled: row.autoBackupEnabled,
     restoreToken: row.restoreToken,
+    lastDataBackupFile: row.lastDataBackupFile,
     backupFolder: row.backupFolder,
     appLockEnabled: row.appLockEnabled,
     lockTimeoutMinutes: row.lockTimeoutMinutes,
@@ -154,19 +159,15 @@ AuditEntry auditEntryFromRow(drift_db.RecordAuditData row) {
   );
 }
 
-/// Validates record party invariants (Gate 19) and §1.1 hard caps on [RecordDraft] and [ItemDraft] items.
+/// Validates record party invariants (G.6 Gate 19) and §1.1 / Step 6 hard caps.
 void validateRecordAndItems(RecordDraft draft, List<ItemDraft> items) {
   final hasBorrower =
       draft.borrowerId != null && draft.borrowerId!.trim().isNotEmpty;
   final hasLender =
       draft.lenderId != null && draft.lenderId!.trim().isNotEmpty;
 
-  // G.6 Gate 19: Saving a Borrower record without borrowerId, a Lender record without lenderId,
-  // or a record carrying both MUST throw ArgumentError.
   if (hasBorrower && hasLender) {
-    throw ArgumentError(
-      'Record cannot carry both borrowerId and lenderId',
-    );
+    throw ArgumentError('Record cannot carry both borrowerId and lenderId');
   }
   if (draft.type.isBorrower && !hasBorrower) {
     throw ArgumentError.notNull('borrowerId');
@@ -177,98 +178,103 @@ void validateRecordAndItems(RecordDraft draft, List<ItemDraft> items) {
   if (draft.principalAmount <= Money.zero ||
       draft.principalAmount.paise > LedgerCaps.maxPrincipalPaise) {
     throw const DomainValidationException(
-      'Principal must be greater than 0 and at most ₹100 crore',
+      'principal_out_of_range',
       field: 'principalAmount',
     );
   }
   if (draft.interestRate < 0 ||
       draft.interestRate > LedgerCaps.maxInterestRateBp) {
     throw const DomainValidationException(
-      'Interest rate must be between 0% and 100% per month (10,000 bp)',
+      'interest_rate_out_of_range',
       field: 'interestRate',
     );
   }
   if (draft.endDate != null) {
     if (draft.endDate! < draft.startDate) {
       throw const DomainValidationException(
-        'End date cannot be before start date',
+        'end_date_before_start',
         field: 'endDate',
       );
     }
     final span = getMonthsBetween(draft.startDate, draft.endDate!);
     if (span > LedgerCaps.maxLoanMonths) {
       throw const DomainValidationException(
-        'Loan span cannot exceed 600 months',
+        'loan_span_exceeds_600_months',
         field: 'endDate',
       );
     }
   }
 
   for (final item in items) {
-    if (item.name.trim().isEmpty) {
+    final trimmedName = item.name.trim();
+    if (trimmedName.isEmpty || trimmedName.length > 60) {
       throw const DomainValidationException(
-        'Item name cannot be empty',
+        'item_name_invalid',
         field: 'item.name',
+      );
+    }
+    if (item.description != null && item.description!.trim().length > 200) {
+      throw const DomainValidationException(
+        'item_description_too_long',
+        field: 'item.description',
       );
     }
     if (item.itemCategory.trim().isEmpty) {
       throw const DomainValidationException(
-        'Item category cannot be empty',
+        'item_category_empty',
         field: 'item.itemCategory',
       );
     }
     if (item.weightMg <= 0 || item.weightMg > LedgerCaps.maxItemWeightMg) {
       throw const DomainValidationException(
-        'Item weight must be > 0 and at most 10 kg (10,000,000 mg)',
+        'item_weight_out_of_range',
         field: 'item.weightMg',
       );
     }
     if (item.purityBp <= 0 || item.purityBp > 10000) {
       throw const DomainValidationException(
-        'Item purity must be > 0% and at most 100%',
+        'item_purity_out_of_range',
         field: 'item.purityBp',
       );
     }
-    if (item.rate < Money.zero ||
+    if (item.rate <= Money.zero ||
         item.rate.paise > LedgerCaps.maxItemRatePerGramPaise) {
       throw const DomainValidationException(
-        'Item rate must be between ₹0 and ₹1,00,000 per gram',
+        'item_rate_out_of_range',
         field: 'item.rate',
       );
     }
-    if (item.lendPercentageBp < 0 || item.lendPercentageBp > 10000) {
+    if (item.lendPercentageBp <= 0 || item.lendPercentageBp > 10000) {
       throw const DomainValidationException(
-        'Lend percentage must be between 0% and 100%',
+        'item_lend_percentage_out_of_range',
         field: 'item.lendPercentageBp',
       );
     }
     if (item.photos.length > PhotoCaps.maxPhotosPerCollateralItem) {
       throw const DomainValidationException(
-        PhotoCaps.errorMaxPhotosPerItem,
+        'item_photos_limit_exceeded',
         field: 'item.photos',
       );
     }
   }
 }
 
-/// Validates §1.1 & D35 rules on [domain_risk.ItemRate].
+/// Validates §1.1, D35, and D68 rules on [domain_risk.ItemRate].
+/// Throws [InvalidRateException] when rate is `<= 0` or `> ₹1,00,000.00/g` (D68).
 void validateMarketRate(domain_risk.ItemRate rate) {
   if (rate.itemCategory.trim().isEmpty) {
     throw const DomainValidationException(
-      'Rate category cannot be empty',
+      'item_category_empty',
       field: 'itemCategory',
     );
   }
   if (rate.ratePerUnit <= Money.zero ||
       rate.ratePerUnit.paise > LedgerCaps.maxItemRatePerGramPaise) {
-    throw const DomainValidationException(
-      'Market rate must be greater than ₹0 and at most ₹1,00,000 per gram',
-      field: 'ratePerUnit',
-    );
+    throw InvalidRateException(rate.ratePerUnit);
   }
 }
 
-/// Computes diff of payment splits when `reallocatePayments()` changes existing allocations.
+/// Computes diff of payment splits when `reallocatePayments()` changes allocations.
 ({
   List<Map<String, dynamic>> oldSplits,
   List<Map<String, dynamic>> newSplits,

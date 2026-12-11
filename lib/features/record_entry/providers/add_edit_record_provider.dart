@@ -4,18 +4,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/caps.dart';
+import '../../../core/domain/custody.dart';
 import '../../../core/domain/date_only.dart';
 import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/ledger_item.dart';
 import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/party.dart';
+import '../../../core/domain/party_option.dart';
 import '../../../core/domain/photo_store.dart';
 import '../../../core/domain/record_draft.dart';
 import '../../../core/domain/record_type.dart';
+import '../../../core/domain/risk.dart';
 import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
+import '../../../core/platform/platform_providers.dart';
 import '../../../core/ui/app_text.dart';
 import 'item_entry_notifier.dart';
+
+export '../../../core/security/app_lock_controller.dart'
+    show enforcePhotoViewerSecureProvider, photoViewerLockedProvider;
 
 /// Family parameter identifying NEW vs EDIT entry mode (§Step 6).
 @immutable
@@ -51,6 +58,21 @@ class EditSplitConfirmationPreview {
     required this.paymentCount,
     required this.oldTotalDue,
     required this.newTotalDue,
+  });
+}
+
+@immutable
+class RecordInterestPreview {
+  final Money monthlyInterest;
+  final int? halfMonths;
+  final Money? estimatedInterest;
+  final Money? estimatedTotal;
+
+  const RecordInterestPreview({
+    required this.monthlyInterest,
+    this.halfMonths,
+    this.estimatedInterest,
+    this.estimatedTotal,
   });
 }
 
@@ -207,6 +229,89 @@ class AddEditRecordState {
     if (interestRateBp == null || interestRateError != null) return false;
     if (!subForm.isUntouched) return false;
     return true;
+  }
+
+  RecordInterestPreview? get interestPreview {
+    final principal = principalMoney;
+    final rateBp = interestRateBp;
+    if (principal == null ||
+        principal <= Money.zero ||
+        rateBp == null ||
+        interestRateError != null) {
+      return null;
+    }
+    final monthly = calculateMonthlyInterestAmount(principal, rateBp);
+    if (startDate != null &&
+        startDateError == null &&
+        endDateError == null) {
+      final start = startDate!;
+      final DateOnly rawTarget = noEndDate ? today : (endDate ?? today);
+      if (rawTarget >= start) {
+        final capDate = addMonths(start, LedgerCaps.maxLoanMonths);
+        final effEnd = capDate < rawTarget ? capDate : rawTarget;
+        final halfMonths = getHalfMonthsBetween(start, effEnd);
+        final estimatedInterest = calculateInterestForPeriod(
+          principal,
+          rateBp,
+          halfMonths,
+        );
+        return RecordInterestPreview(
+          monthlyInterest: monthly,
+          halfMonths: halfMonths,
+          estimatedInterest: estimatedInterest,
+          estimatedTotal: principal + estimatedInterest,
+        );
+      }
+    }
+    return RecordInterestPreview(monthlyInterest: monthly);
+  }
+
+  bool get hasUnsavedChanges {
+    if (isLoading) return false;
+    if (!subForm.isUntouched || unsavedTempPhotoPaths.isNotEmpty) {
+      return true;
+    }
+    final loaded = loadedRecord;
+    if (!isEditMode || loaded == null) {
+      return selectedPartyId != null ||
+          linkedRecordId != null ||
+          principalText.trim().isNotEmpty ||
+          userEditedInterestRate ||
+          !noEndDate ||
+          (startDate != null && startDate != today) ||
+          items.isNotEmpty;
+    }
+    final origPartyId = type.isBorrower ? loaded.borrowerId : loaded.lenderId;
+    if (selectedPartyId != origPartyId) return true;
+    if ((linkedRecordId ?? '') != (loaded.linkedRecordId ?? '')) return true;
+    if (startDate != loaded.startDate) return true;
+    final currentEnd = noEndDate ? null : endDate;
+    if (currentEnd != loaded.endDate) return true;
+    if (principalMoney != loaded.principalAmount) return true;
+    if (interestRateBp != loaded.interestRate) return true;
+    if (items.length != loaded.items.length) return true;
+    for (var i = 0; i < items.length; i++) {
+      final draft = items[i].draft;
+      final orig = loaded.items[i];
+      if (draft.id != orig.id ||
+          draft.name != orig.name ||
+          draft.itemCategory != orig.itemCategory ||
+          (draft.description ?? '') != (orig.description ?? '') ||
+          draft.weightMg != orig.weightMg ||
+          draft.purityBp != orig.purityBp ||
+          draft.rate != orig.rate ||
+          draft.lendPercentageBp != orig.lendPercentageBp ||
+          draft.sourceItemId != orig.sourceItemId ||
+          draft.photos.length != orig.images.length) {
+        return true;
+      }
+      for (var j = 0; j < draft.photos.length; j++) {
+        if (draft.photos[j].relativePath != orig.images[j].file) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   AddEditRecordState copyWith({
@@ -513,7 +618,7 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
         dateLocked: hasPayments,
         noEndDate: loaded.endDate == null,
         endDate: loaded.endDate,
-        principalText: paiseToExportNum(loaded.principalAmount.paise).toString(),
+        principalText: formatMoneyForInput(loaded.principalAmount),
         principalMoney: loaded.principalAmount,
         interestRateText: formatRate(loaded.interestRate),
         interestRateBp: loaded.interestRate,
@@ -580,10 +685,15 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
     final label = '$bName · ${borrowerRecord.transactionId}';
 
     // Remove previously auto-copied items from prior linked selection (if link changed)
+    final prevLinkedSourceIds = {
+      for (final i in state.linkedRecordItems) i.id,
+    };
     final nonLinkedItems = state.items
-        .where((row) =>
-            row.draft.sourceItemId == null ||
-            row.draft.id != null)
+        .where(
+          (row) =>
+              row.draft.sourceItemId == null ||
+              !prevLinkedSourceIds.contains(row.draft.sourceItemId),
+        )
         .toList();
 
     final alreadyLinkedSourceIds = {
@@ -816,7 +926,7 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
 
     state = state.copyWith(
       subForm: state.subForm.copyWith(
-        rateText: paiseToExportNum(resolved.rate!.paise).toString(),
+        rateText: formatMoneyForInput(resolved.rate!),
         userEditedRate: false,
         usedTodayRateFallback: resolved.usedTodayFallback,
         fallbackAsOfDate: resolved.usedTodayFallback ? date : null,
@@ -851,6 +961,52 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
   void updateSubFormLendPercent(String value) {
     state =
         state.copyWith(subForm: state.subForm.copyWith(lendPercentText: value));
+  }
+
+  Future<void> acquireSubFormPhoto({
+    required bool fromCamera,
+    required String? ownerDisplayId,
+  }) async {
+    if (state.subForm.photos.length >= PhotoCaps.maxPhotosPerCollateralItem) {
+      reportPhotoLimitReached();
+      return;
+    }
+    final picker = ref.read(photoPickerServiceProvider);
+    final photoStore = ref.read(photoStoreProvider);
+    setSubFormPhotoError(null);
+
+    try {
+      final rawBytes =
+          fromCamera ? await picker.takePhoto() : await picker.pickPhoto();
+      if (rawBytes == null || !ref.mounted) return;
+
+      // D37 label: <ownerDisplayId>_<recordDisplayId>_i<itemNo>
+      final owner = (ownerDisplayId != null && ownerDisplayId.isNotEmpty)
+          ? ownerDisplayId
+          : (state.type.isBorrower ? 'CUST' : 'LEND');
+      final recPart = state.loadedRecord?.transactionId ??
+          transactionIdPrefix((state.startDate ?? state.today).toLocalMidnight());
+      final itemNo = state.subForm.editingDraftKey != null
+          ? (state.items.indexWhere(
+                  (r) => r.draftKey == state.subForm.editingDraftKey,
+                ) +
+              1)
+          : (state.items.length + 1);
+
+      final saved = await photoStore.save(
+        rawBytes,
+        folder: PhotoFolder.ornaments,
+        ownerDisplayId: '${owner}_${recPart}_i${itemNo > 0 ? itemNo : 1}',
+      );
+      if (!ref.mounted) return;
+      addSubFormTempPhoto(saved);
+    } on ImageValidationException catch (e) {
+      if (ref.mounted) setSubFormPhotoError(e.toString());
+    } on DomainValidationException catch (e) {
+      if (ref.mounted) setSubFormPhotoError(e.message);
+    } on Object catch (e) {
+      if (ref.mounted) setSubFormPhotoError(e.toString());
+    }
   }
 
   void addSubFormTempPhoto(SavedPhoto saved) {
@@ -1154,3 +1310,124 @@ final addEditRecordNotifierProvider = NotifierProvider.autoDispose
     .family<AddEditRecordNotifier, AddEditRecordState, AddEditRecordArgs>(
   AddEditRecordNotifier.new,
 );
+
+/// Current item market rates exposed to `ItemEntrySubForm` so `core/ui` never
+/// imports `core/data/`.
+final recordEntryRatesProvider = Provider<AsyncValue<List<ItemRate>>>((ref) {
+  return ref.watch(currentRatesProvider);
+});
+
+@immutable
+class RecordEntryContextData {
+  final List<PartyOption> borrowerPartyOptions;
+  final List<PartyOption> lenderPartyOptions;
+  final Map<String, Borrower> borrowersById;
+  final Map<String, Lender> lendersById;
+  final List<LedgerRecord> activeBorrowerRecords;
+  final Map<String, List<LedgerRecord>> linkedLendersByBorrowerRecordId;
+
+  const RecordEntryContextData({
+    required this.borrowerPartyOptions,
+    required this.lenderPartyOptions,
+    required this.borrowersById,
+    required this.lendersById,
+    required this.activeBorrowerRecords,
+    required this.linkedLendersByBorrowerRecordId,
+  });
+}
+
+final recordEntryContextProvider = Provider<RecordEntryContextData>((ref) {
+  final borrowers =
+      ref.watch(borrowersProvider).asData?.value ?? const <Borrower>[];
+  final lenders =
+      ref.watch(lendersProvider).asData?.value ?? const <Lender>[];
+  final activeRecords =
+      ref.watch(allActiveRecordsProvider).asData?.value ??
+          const <LedgerRecord>[];
+  final allRecords =
+      ref.watch(allRecordsProvider).asData?.value ?? activeRecords;
+
+  final borrowersById = {for (final b in borrowers) b.id: b};
+  final lendersById = {for (final l in lenders) l.id: l};
+  final activeCountByBorrower = <String, int>{};
+  final activeCountByLender = <String, int>{};
+  final activeBorrowerRecords = <LedgerRecord>[];
+  final linkedLendersByBorrowerRecordId = <String, List<LedgerRecord>>{};
+
+  for (final rec in activeRecords) {
+    if (rec.type.isBorrower) {
+      activeBorrowerRecords.add(rec);
+      if (rec.borrowerId != null) {
+        activeCountByBorrower[rec.borrowerId!] =
+            (activeCountByBorrower[rec.borrowerId!] ?? 0) + 1;
+      }
+    } else if (rec.lenderId != null) {
+      activeCountByLender[rec.lenderId!] =
+          (activeCountByLender[rec.lenderId!] ?? 0) + 1;
+    }
+  }
+  for (final rec in allRecords) {
+    if (rec.type.isLender && rec.linkedRecordId != null) {
+      linkedLendersByBorrowerRecordId
+          .putIfAbsent(rec.linkedRecordId!, () => <LedgerRecord>[])
+          .add(rec);
+    }
+  }
+
+  activeBorrowerRecords.sort((a, b) {
+    final dateCmp = b.startDate.compareTo(a.startDate);
+    if (dateCmp != 0) return dateCmp;
+    return parseNumericSequenceFromId(b.transactionId)
+        .compareTo(parseNumericSequenceFromId(a.transactionId));
+  });
+
+  final borrowerPartyOptions = [
+    for (final b in borrowers)
+      PartyOption(
+        id: b.id,
+        displayId: b.displayId,
+        name: b.name,
+        partyType: PartyType.borrower,
+        subtitle: b.phone ?? '',
+        activeRecordCount: activeCountByBorrower[b.id] ?? 0,
+      ),
+  ];
+
+  final lenderPartyOptions = [
+    for (final l in lenders)
+      PartyOption(
+        id: l.id,
+        displayId: l.displayId,
+        name: l.name,
+        partyType: PartyType.lender,
+        lenderType: l.lenderType,
+        subtitle: l.lenderType.isInstitution
+            ? (l.institutionDetails ?? l.phone ?? '')
+            : (l.phone ?? ''),
+        activeRecordCount: activeCountByLender[l.id] ?? 0,
+      ),
+  ];
+
+  return RecordEntryContextData(
+    borrowerPartyOptions: borrowerPartyOptions,
+    lenderPartyOptions: lenderPartyOptions,
+    borrowersById: borrowersById,
+    lendersById: lendersById,
+    activeBorrowerRecords: activeBorrowerRecords,
+    linkedLendersByBorrowerRecordId: linkedLendersByBorrowerRecordId,
+  );
+});
+
+final recordEntryPhotoStoreProvider = Provider<PhotoStore>((ref) {
+  return ref.watch(photoStoreProvider);
+});
+
+final recordEntryCanTakePhotoProvider = Provider.autoDispose<bool>((ref) {
+  return ref.watch(photoPickerServiceProvider).canTakePhoto;
+});
+
+final recordEntryLinkedCustodyProvider =
+    Provider.family<RecordCustodyInfo, String>((ref, id) {
+  return ref.watch(recordCustodyProvider(id)).asData?.value ??
+      RecordCustodyInfo.empty;
+});

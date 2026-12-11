@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,7 +106,6 @@ void main() {
         container: container,
         child: MaterialApp.router(
           theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
           routerConfig: router,
         ),
       ),
@@ -219,7 +218,6 @@ void main() {
         await container.read(recordRepositoryProvider).settleRecord(
               bRec.id,
               settledDate: const DateOnly(2026, 9, 20),
-              writeOffAmount: const Money(106000),
               loadedUpdatedAt: bRec.updatedAt,
             );
         await _pumpUntilSettled(tester);
@@ -349,19 +347,59 @@ void main() {
         );
         await _pumpUntilSettled(tester);
 
-        // Rate management on Home shows only rate updates (Add Category lives in Settings -> Item Market Rates)
-        expect(find.byKey(const Key('dash_add_category_btn')), findsNothing);
-        expect(find.byKey(const Key('dash_add_category_name')), findsNothing);
+        // D50 / D68 Add Category row + Manage button + Gold row are visible on Dashboard
+        expect(find.byKey(const Key('dash_add_category_btn')), findsOneWidget);
+        expect(find.byKey(const Key('dash_add_category_name')), findsOneWidget);
         expect(find.byKey(const Key('dash_manage_rates_btn')), findsOneWidget);
         expect(find.byKey(const ValueKey('dash_rate_Gold')), findsOneWidget);
 
-        // Zero-rate update is rejected inline on Dashboard
+        // D50 Add Category validations inline on Dashboard
+        await tester.ensureVisible(find.byKey(const Key('dash_add_category_btn')));
+        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorCategoryNameBlank), findsOneWidget);
+
+        await tester.enterText(
+            find.byKey(const Key('dash_add_category_name')), 'gOlD');
+        await tester.enterText(
+            find.byKey(const Key('dash_add_category_rate')), '100');
+        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorCategoryAlreadyExists), findsOneWidget);
+
+        await tester.enterText(
+            find.byKey(const Key('dash_add_category_name')), 'Bronze');
+        await tester.enterText(
+            find.byKey(const Key('dash_add_category_rate')), '0');
+        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorRateMustBePositive), findsOneWidget);
+
+        await tester.enterText(
+            find.byKey(const Key('dash_add_category_rate')), '100001');
+        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorItemRateExceedsCap), findsOneWidget);
+
+        await tester.enterText(
+            find.byKey(const Key('dash_add_category_rate')), '500');
+        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.byKey(const ValueKey('dash_rate_Bronze')), findsOneWidget);
+
+        // Zero-rate & over-cap (> ₹1,00,000/g, D68) updates are rejected inline on Dashboard
         await tester.enterText(
             find.byKey(const Key('dash_rate_input_Gold')), '0');
         await tester.ensureVisible(find.byKey(const Key('dash_rate_update_Gold')));
         await tester.tap(find.byKey(const Key('dash_rate_update_Gold')));
         await _pumpUntilSettled(tester);
         expect(find.text(AppText.errorRateMustBePositive), findsOneWidget);
+
+        await tester.enterText(
+            find.byKey(const Key('dash_rate_input_Gold')), '100001');
+        await tester.tap(find.byKey(const Key('dash_rate_update_Gold')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorItemRateExceedsCap), findsOneWidget);
 
         // Update Gold rate to ₹4,000/g (< ₹5,100 totalDue -> triggers collateralDrop!)
         // Must debounce alert refresh by 300ms: NOT updated at 100ms, updated after 350ms!
@@ -696,13 +734,19 @@ void main() {
         await _pumpUntilSettled(tester);
         expect(find.text(AppText.errorCategoryNameBlank), findsOneWidget);
 
-        // 0 rate rejected
+        // 0 rate and over-cap (> ₹1,00,000/g, D68) rejected
         await tester.enterText(
             find.byKey(const Key('item_rates_add_name')), 'Silver');
         await tester.enterText(find.byKey(const Key('item_rates_add_rate')), '0');
         await tester.tap(find.byKey(const Key('item_rates_add_btn')));
         await _pumpUntilSettled(tester);
         expect(find.text(AppText.errorRateMustBePositive), findsOneWidget);
+
+        await tester.enterText(
+            find.byKey(const Key('item_rates_add_rate')), '100001');
+        await tester.tap(find.byKey(const Key('item_rates_add_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorItemRateExceedsCap), findsOneWidget);
 
         // Valid add
         await tester.enterText(
@@ -723,9 +767,15 @@ void main() {
         await _pumpUntilSettled(tester);
         expect(find.text(AppText.errorCategoryAlreadyExists), findsOneWidget);
 
-        // Existing row Update button opens modal dialog and saves updated rate
+        // Existing row Update button opens modal dialog, rejects over-cap (D68), and saves updated rate
         await tester.tap(find.byKey(const ValueKey('item_rates_update_Silver')));
         await _pumpUntilSettled(tester);
+        await tester.enterText(
+            find.byKey(const Key('item_rates_dialog_rate')), '100001');
+        await tester.tap(find.byKey(const Key('item_rates_dialog_save')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorItemRateExceedsCap), findsOneWidget);
+
         await tester.enterText(
             find.byKey(const Key('item_rates_dialog_rate')), '110');
         await tester.tap(find.byKey(const Key('item_rates_dialog_save')));
@@ -755,11 +805,18 @@ void main() {
             container: container,
             child: MaterialApp(
               theme: AppTheme.lightTheme,
-              darkTheme: AppTheme.darkTheme,
-              home: const Scaffold(
+              home: Scaffold(
                 body: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: ItemCategoryPicker(),
+                  padding: const EdgeInsets.all(16),
+                  child: Consumer(
+                    builder: (_, ref, _) {
+                      final ratesAsync = ref.watch(currentRatesProvider);
+                      return ItemCategoryPicker(
+                        rates: ratesAsync.asData?.value ?? const [],
+                        isLoading: ratesAsync.isLoading && !ratesAsync.hasValue,
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -784,10 +841,18 @@ void main() {
           routes: [
             GoRoute(
               path: '/picker',
-              builder: (_, _) => const Scaffold(
+              builder: (_, _) => Scaffold(
                 body: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: ItemCategoryPicker(),
+                  padding: const EdgeInsets.all(16),
+                  child: Consumer(
+                    builder: (_, ref, _) {
+                      final ratesAsync = ref.watch(currentRatesProvider);
+                      return ItemCategoryPicker(
+                        rates: ratesAsync.asData?.value ?? const [],
+                        isLoading: ratesAsync.isLoading && !ratesAsync.hasValue,
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -805,7 +870,6 @@ void main() {
               container: emptyContainer,
               child: MaterialApp.router(
                 theme: AppTheme.lightTheme,
-                darkTheme: AppTheme.darkTheme,
                 routerConfig: emptyRouter,
               ),
             ),

@@ -1,16 +1,14 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/payment.dart';
-import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
 import '../../../core/ui/app_ui.dart';
+import '../providers/record_detail_provider.dart';
 
-/// Shared R619-1 / D58 / R63-11 payment deletion flow used by both
-/// [RecordDetailScreen] and [PaymentModal].
+/// Shared D58 payment deletion confirmation & execution helper.
 Future<bool> confirmAndDeletePayment({
   required BuildContext context,
   required WidgetRef ref,
@@ -18,8 +16,10 @@ Future<bool> confirmAndDeletePayment({
   required Payment payment,
   required int loadedUpdatedAt,
 }) async {
-  // 1. Check refund dependency cleanly first via pure engine check
-  final dryRun = checkPaymentDelete(
+  final actions = ref.read(recordActionControllerProvider);
+
+  // 1. Pure engine dry-run check via controller (D58)
+  final dryRun = actions.checkPaymentDeleteDryRun(
     record: record,
     paymentId: payment.id,
   );
@@ -68,26 +68,21 @@ Future<bool> confirmAndDeletePayment({
   );
   if (confirmed != true || !context.mounted) return false;
 
-  // 3. Execute atomic delete guarded by loadedUpdatedAt
-  final container = ProviderScope.containerOf(context, listen: false);
+  // 3. Atomic delete guarded by loadedUpdatedAt
   try {
-    await container.read(recordRepositoryProvider).deletePayment(
-          payment.id,
-          loadedUpdatedAt: loadedUpdatedAt,
-        );
-    container.invalidate(recordByIdProvider(record.id));
+    await actions.deletePayment(
+      recordId: record.id,
+      paymentId: payment.id,
+      loadedUpdatedAt: loadedUpdatedAt,
+    );
     return true;
   } on PaymentRefundDependencyException catch (e) {
     if (!context.mounted) return false;
-    final date = e.onDate;
-    final msg = date != null
-        ? AppText.formatPaymentRefundDependency(date)
-        : e.toString();
     await showAppDialog<void>(
       context: context,
       builder: (dialogCtx) => AppDialog.alert(
         title: const Text('Cannot delete payment'),
-        description: Text(msg),
+        description: Text(AppText.formatPaymentRefundDependency(e.onDate)),
         actions: [
           AppButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
@@ -98,7 +93,6 @@ Future<bool> confirmAndDeletePayment({
     );
     return false;
   } on StaleRecordException {
-    container.invalidate(recordByIdProvider(record.id));
     if (!context.mounted) return false;
     await showAppDialog<void>(
       context: context,
@@ -115,7 +109,6 @@ Future<bool> confirmAndDeletePayment({
     );
     return false;
   } on RecordStatusException catch (e) {
-    container.invalidate(recordByIdProvider(record.id));
     if (!context.mounted) return false;
     await showAppDialog<void>(
       context: context,
@@ -131,7 +124,7 @@ Future<bool> confirmAndDeletePayment({
       ),
     );
     return false;
-  } catch (e) {
+  } on Object catch (e) {
     if (!context.mounted) return false;
     await showAppDialog<void>(
       context: context,

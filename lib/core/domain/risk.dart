@@ -1,16 +1,10 @@
 import 'date_only.dart';
-import '../engine/ledger_engine.dart';
 import 'financials.dart';
 import 'ledger_record.dart';
+import 'money.dart';
 
-/// Item market rate model.
+/// Item market rate model (Step 3).
 class ItemRate {
-  final String id;
-  final String itemCategory;
-  final Money ratePerUnit;
-  final DateOnly effectiveDate;
-  final int updatedAt;
-
   const ItemRate({
     required this.id,
     required this.itemCategory,
@@ -18,22 +12,28 @@ class ItemRate {
     required this.effectiveDate,
     required this.updatedAt,
   });
+
+  final String id;
+  final String itemCategory;
+  final Money ratePerUnit;
+  final DateOnly effectiveDate;
+  final int updatedAt;
 }
 
-/// Sealed class representing Collection Alerts (§3.4, v1-37, R4).
-/// Use class names in code, not COLLATERAL_DROP style labels.
+/// Sealed class representing Collection Alerts (§3.4).
 sealed class CollectionAlert {
-  LedgerRecord get record;
   const CollectionAlert();
+
+  LedgerRecord get record;
 }
 
 class CollateralDrop extends CollectionAlert {
+  const CollateralDrop(this.record, this.currentCollateralValue, this.totalDue);
+
   @override
   final LedgerRecord record;
   final Money currentCollateralValue;
   final Money totalDue;
-
-  const CollateralDrop(this.record, this.currentCollateralValue, this.totalDue);
 
   @override
   bool operator ==(Object other) =>
@@ -48,12 +48,16 @@ class CollateralDrop extends CollectionAlert {
 }
 
 class OvershootWarning extends CollectionAlert {
+  const OvershootWarning(
+    this.record,
+    this.projectedOutstanding,
+    this.itemValueAtLending,
+  );
+
   @override
   final LedgerRecord record;
   final Money projectedOutstanding;
   final Money itemValueAtLending;
-
-  const OvershootWarning(this.record, this.projectedOutstanding, this.itemValueAtLending);
 
   @override
   bool operator ==(Object other) =>
@@ -64,15 +68,16 @@ class OvershootWarning extends CollectionAlert {
           other.itemValueAtLending == itemValueAtLending;
 
   @override
-  int get hashCode => Object.hash(record.id, projectedOutstanding, itemValueAtLending);
+  int get hashCode =>
+      Object.hash(record.id, projectedOutstanding, itemValueAtLending);
 }
 
 class RateMissing extends CollectionAlert {
+  const RateMissing(this.record, this.itemCategory);
+
   @override
   final LedgerRecord record;
   final String itemCategory;
-
-  const RateMissing(this.record, this.itemCategory);
 
   @override
   bool operator ==(Object other) =>
@@ -85,14 +90,15 @@ class RateMissing extends CollectionAlert {
   int get hashCode => Object.hash(record.id, itemCategory);
 }
 
-/// Sealed class representing Profit on a re-pledged loan.
+/// Sealed class representing accrual-basis profit on a linked Lender record (§3.4).
 sealed class ProfitState {
   const ProfitState();
 }
 
 class InterimProfit extends ProfitState {
-  final Money amount;
   const InterimProfit(this.amount);
+
+  final Money amount;
 
   @override
   bool operator ==(Object other) =>
@@ -103,8 +109,9 @@ class InterimProfit extends ProfitState {
 }
 
 class NetProfit extends ProfitState {
-  final Money amount;
   const NetProfit(this.amount);
+
+  final Money amount;
 
   @override
   bool operator ==(Object other) =>
@@ -124,68 +131,39 @@ class NoProfit extends ProfitState {
   int get hashCode => 0;
 }
 
-/// Record Risk evaluation for active borrower records (§3.3).
+/// Record Risk evaluation for active Borrower records (§3.3).
 class RecordRisk {
+  const RecordRisk({
+    required this.record,
+    required this.missingRateCategories,
+    required this.totalDue,
+    required this.projectedOutstanding,
+    required this.itemValueAtLending,
+    required this.financials,
+    required this.riskGroup,
+    this.currentCollateralValue,
+    this.alert,
+  });
+
   final LedgerRecord record;
-  final Money? currentCollateralValue; // null when any category has no usable rate or no items
+  final Money? currentCollateralValue;
   final List<String> missingRateCategories;
   final Money totalDue;
   final Money projectedOutstanding;
   final Money itemValueAtLending;
   final Financials financials;
   final CollectionAlert? alert;
-  final int riskGroup; // 1 to 5 for five-group sorting
+  final int riskGroup; // 1..5
 
-  const RecordRisk({
-    required this.record,
-    this.currentCollateralValue,
-    required this.missingRateCategories,
-    required this.totalDue,
-    required this.projectedOutstanding,
-    required this.itemValueAtLending,
-    required this.financials,
-    this.alert,
-    required this.riskGroup,
-  });
-
-  /// Derived: hasCollateral = items not empty
   bool get hasCollateral => record.items.isNotEmpty;
 
-  /// Derived: collateralDrop = hasCollateral and value not null and value <= totalDue
   bool get collateralDrop =>
       hasCollateral &&
       currentCollateralValue != null &&
       currentCollateralValue! <= totalDue;
 
-  /// Derived: overshoot = hasCollateral and projectedOutstanding >= itemValueAtLending
   bool get overshoot =>
       hasCollateral && projectedOutstanding >= itemValueAtLending;
 
-  /// Derived: atRisk = collateralDrop or overshoot
   bool get atRisk => collateralDrop || overshoot;
-
-  /// All collection alerts applicable to this record (§3.4).
-  List<CollectionAlert> get alerts {
-    final result = <CollectionAlert>[];
-    if (overshoot) {
-      result.add(OvershootWarning(
-        record,
-        projectedOutstanding,
-        itemValueAtLending,
-      ));
-    }
-    if (collateralDrop && currentCollateralValue != null) {
-      result.add(CollateralDrop(
-        record,
-        currentCollateralValue!,
-        totalDue,
-      ));
-    }
-    if (missingRateCategories.isNotEmpty) {
-      for (final cat in missingRateCategories) {
-        result.add(RateMissing(record, cat));
-      }
-    }
-    return result;
-  }
 }

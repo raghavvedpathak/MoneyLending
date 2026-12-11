@@ -489,7 +489,7 @@ void main() {
           type: RecordType.borrower,
           borrowerId: b.id,
           startDate: const DateOnly(2026, 1, 1),
-          principalAmount: const Money(50000), // ₹500 at 0%
+          principalAmount: const Money(60000), // ₹600 at 0%
           interestRate: 0,
         ),
         const [],
@@ -522,7 +522,7 @@ void main() {
       expect(updatedB.displayId, equals(b.displayId)); // NEVER changes!
       expect(updatedB.name, equals('New Name'));
 
-      // Add payments: +₹600 (overpay ₹100) then -₹100 refund
+      // Add payments: +₹600, edit principal to ₹500 (overpay ₹100), then -₹100 refund
       var loaded = (await recordRepo.getRecordById(rec.id))!;
       final p1 = await recordRepo.addPayment(
         recordId: rec.id,
@@ -531,6 +531,18 @@ void main() {
         loadedUpdatedAt: loaded.updatedAt,
       );
       loaded = (await recordRepo.getRecordById(rec.id))!;
+      loaded = await recordRepo.updateRecord(
+        rec.id,
+        RecordDraft(
+          type: RecordType.borrower,
+          borrowerId: b.id,
+          startDate: const DateOnly(2026, 1, 1),
+          principalAmount: const Money(50000),
+          interestRate: 0,
+        ),
+        const [],
+        loadedUpdatedAt: loaded.updatedAt,
+      );
       final pRefund = await recordRepo.addPayment(
         recordId: rec.id,
         amount: const Money(-10000),
@@ -569,7 +581,6 @@ void main() {
       // Deleting on SETTLED record throws RecordStatusException FIRST!
       final settled = await recordRepo.settleRecord(
         rec.id,
-        writeOffAmount: const Money(500),
         loadedUpdatedAt: loaded.updatedAt,
       );
       await expectLater(
@@ -586,6 +597,18 @@ void main() {
       // Deleting pRefund (PAY022602) leaves lPay (PAY022603) as highest -> gap 02 is NOT refilled!
       await recordRepo.deletePayment(pRefund.paymentId, loadedUpdatedAt: reopened.updatedAt);
       loaded = (await recordRepo.getRecordById(rec.id))!;
+      loaded = await recordRepo.updateRecord(
+        rec.id,
+        RecordDraft(
+          type: RecordType.borrower,
+          borrowerId: b.id,
+          startDate: const DateOnly(2026, 1, 1),
+          principalAmount: const Money(70000),
+          interestRate: 0,
+        ),
+        const [],
+        loadedUpdatedAt: loaded.updatedAt,
+      );
       final pAfterGap = await recordRepo.addPayment(
         recordId: rec.id,
         amount: const Money(1000),
@@ -613,7 +636,7 @@ void main() {
 
       final watched = await settingsRepo.watchSettings().first;
       expect(watched.id, equals(1));
-      expect(watched.defaultInterestRate, equals(200));
+      expect(watched.defaultInterestRate, equals(0));
 
       // Upsert valid rates
       await rateRepo.upsertRate(const domain_risk.ItemRate(
@@ -649,7 +672,13 @@ void main() {
           effectiveDate: DateOnly(2026, 6, 1),
           updatedAt: 0,
         )),
-        throwsA(isA<DomainValidationException>()),
+        throwsA(
+          isA<InvalidRateException>().having(
+            (e) => e.rate,
+            'rate',
+            Money.zero,
+          ),
+        ),
       );
     });
   });

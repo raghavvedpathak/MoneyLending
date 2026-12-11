@@ -18,6 +18,22 @@ sealed class AppRoute {
   final String path;
   const AppRoute(this.path);
 
+  // Route patterns (the ONLY place route pattern strings exist)
+  static const String dashboardPattern = '/dashboard';
+  static const String ledgerPattern = '/ledger';
+  static const String ledgerRecordSubPattern = ':recordId';
+  static const String borrowersPattern = '/borrowers';
+  static const String borrowerSelectedSubPattern = 'borrower/:id';
+  static const String lenderSelectedSubPattern = 'lender/:id';
+  static const String reportsPattern = '/reports';
+  static const String overdueSubPattern = 'overdue';
+  static const String settingsPattern = '/settings';
+  static const String itemRatesSubPattern = 'item-rates';
+  static const String auditLogSubPattern = 'audit-log';
+  static const String borrowerDetailPattern = '/borrower/:id';
+  static const String lenderDetailPattern = '/lender/:id';
+  static const String recordDetailPattern = '/record/:id';
+
   // Tab Shell Routes
   static const dashboard = DashboardRoute();
   static const borrowers = BorrowersRoute();

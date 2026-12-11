@@ -1,10 +1,12 @@
 library;
 
 import '../domain/caps.dart';
-import '../engine/ledger_engine.dart';
+import '../domain/money.dart';
 
-/// Pure-integer decimal input validation & parsing status (§1.1, §Step 6).
-/// Contains NO floating point math (`double` is forbidden here).
+const int _kMaxInt64 = 9223372036854775807;
+
+/// Pure-integer decimal input validation & parsing status (§1.1, Step 6).
+/// Contains NO floating-point math (`double` is forbidden here).
 enum DecimalParseStatus {
   ok,
   empty,
@@ -14,7 +16,12 @@ enum DecimalParseStatus {
   exceedsMax,
 }
 
-/// Pure-integer decimal string splitter returning signed scaled integer or status.
+int? _tryScaleAndAdd(int whole, int scale, int frac) {
+  if (whole < 0 || frac < 0 || scale <= 0) return null;
+  if (whole > (_kMaxInt64 - frac) ~/ scale) return null;
+  return whole * scale + frac;
+}
+
 ({int? scaledValue, DecimalParseStatus status}) _parseScaledDecimalString(
   String raw, {
   required int maxDecimals,
@@ -31,6 +38,11 @@ enum DecimalParseStatus {
     return (scaledValue: null, status: DecimalParseStatus.notPositive);
   }
 
+  var scale = 1;
+  for (var i = 0; i < maxDecimals; i++) {
+    scale *= 10;
+  }
+
   final dotIdx = s.indexOf('.');
   if (dotIdx == -1) {
     if (!RegExp(r'^\d+$').hasMatch(s)) {
@@ -40,21 +52,13 @@ enum DecimalParseStatus {
     if (whole == null) {
       return (scaledValue: null, status: DecimalParseStatus.exceedsMax);
     }
-    int scale = 1;
-    for (int i = 0; i < maxDecimals; i++) {
-      scale *= 10;
-    }
-    try {
-      return (
-        scaledValue: safeMultiply(whole, scale),
-        status: DecimalParseStatus.ok,
-      );
-    } catch (_) {
+    final scaled = _tryScaleAndAdd(whole, scale, 0);
+    if (scaled == null) {
       return (scaledValue: null, status: DecimalParseStatus.exceedsMax);
     }
+    return (scaledValue: scaled, status: DecimalParseStatus.ok);
   }
 
-  // Has decimal point
   if (s.indexOf('.', dotIdx + 1) != -1) {
     return (scaledValue: null, status: DecimalParseStatus.invalid);
   }
@@ -75,16 +79,11 @@ enum DecimalParseStatus {
     return (scaledValue: null, status: DecimalParseStatus.exceedsMax);
   }
 
-  int scale = 1;
-  for (int i = 0; i < maxDecimals; i++) {
-    scale *= 10;
-  }
-  try {
-    final scaled = safeAdd(safeMultiply(whole, scale), frac);
-    return (scaledValue: scaled, status: DecimalParseStatus.ok);
-  } catch (_) {
+  final scaled = _tryScaleAndAdd(whole, scale, frac);
+  if (scaled == null) {
     return (scaledValue: null, status: DecimalParseStatus.exceedsMax);
   }
+  return (scaledValue: scaled, status: DecimalParseStatus.ok);
 }
 
 /// Parses grams input (up to 3 decimals, > 0, <= 10,000 g) into milligrams.
@@ -94,9 +93,7 @@ enum DecimalParseStatus {
     return (mg: null, status: res.status);
   }
   final mg = res.scaledValue!;
-  if (mg <= 0) {
-    return (mg: null, status: DecimalParseStatus.notPositive);
-  }
+  if (mg <= 0) return (mg: null, status: DecimalParseStatus.notPositive);
   if (mg > LedgerCaps.maxItemWeightMg) {
     return (mg: null, status: DecimalParseStatus.exceedsMax);
   }
@@ -120,9 +117,7 @@ enum DecimalParseStatus {
   if (allowZero && bp < 0) {
     return (bp: null, status: DecimalParseStatus.notPositive);
   }
-  if (bp > maxBp) {
-    return (bp: null, status: DecimalParseStatus.exceedsMax);
-  }
+  if (bp > maxBp) return (bp: null, status: DecimalParseStatus.exceedsMax);
   return (bp: bp, status: DecimalParseStatus.ok);
 }
 
@@ -146,15 +141,7 @@ enum DecimalParseStatus {
   return (money: Money(paise), status: DecimalParseStatus.ok);
 }
 
-/// Formatting functions for weight (mg) and rates/percentages (bp) (§1.5).
-
-/// Formats weight in integer milligrams (mg) to grams string with trailing zeros trimmed (§1.5).
-///
-/// Examples:
-/// - `formatWeight(4125)` == `"4.125"`
-/// - `formatWeight(4000)` == `"4"`
-/// - `formatWeight(4500)` == `"4.5"`
-/// - `formatWeight(0)` == `"0"`
+/// Formats weight in integer milligrams (mg) to grams string, trailing zeros trimmed (§1.5).
 String formatWeight(int weightMg) {
   final isNegative = weightMg < 0;
   final absMg = weightMg.abs();
@@ -162,22 +149,14 @@ String formatWeight(int weightMg) {
   final rem = absMg % 1000;
 
   final signStr = isNegative ? '-' : '';
-  if (rem == 0) {
-    return '$signStr$grams';
-  }
+  if (rem == 0) return '$signStr$grams';
 
-  final remStr = rem.toString().padLeft(3, '0').replaceFirst(RegExp(r'0+$'), '');
+  final remStr =
+      rem.toString().padLeft(3, '0').replaceFirst(RegExp(r'0+$'), '');
   return '$signStr$grams.$remStr';
 }
 
-/// Formats interest rate or percentage in integer basis points (bp) to percent string
-/// with trailing zeros trimmed (§1.5).
-///
-/// Examples:
-/// - `formatRate(200)` == `"2"`
-/// - `formatRate(250)` == `"2.5"`
-/// - `formatRate(9167)` == `"91.67"`
-/// - `formatRate(0)` == `"0"`
+/// Formats interest rate or percentage in integer basis points (bp), trailing zeros trimmed (§1.5).
 String formatRate(int rateBp) {
   final isNegative = rateBp < 0;
   final absBp = rateBp.abs();
@@ -185,10 +164,9 @@ String formatRate(int rateBp) {
   final rem = absBp % 100;
 
   final signStr = isNegative ? '-' : '';
-  if (rem == 0) {
-    return '$signStr$percent';
-  }
+  if (rem == 0) return '$signStr$percent';
 
-  final remStr = rem.toString().padLeft(2, '0').replaceFirst(RegExp(r'0+$'), '');
+  final remStr =
+      rem.toString().padLeft(2, '0').replaceFirst(RegExp(r'0+$'), '');
   return '$signStr$percent.$remStr';
 }
