@@ -333,6 +333,15 @@ class AppLockController extends Notifier<AppLockState> {
     ref.read(appLockedProvider.notifier).setLocked(false);
     await _screenSecurity.setSecureScreenEnabled(false);
   }
+
+  /// Performs Forgot-PIN Reset App cleanly inside the security/controller layer
+  /// so `AppLockGate` requires zero direct `core/data` imports (Step 10, Rule 12).
+  Future<void> resetAppFromLockGate() async {
+    await ref.read(backupCoordinatorProvider).runExclusive(
+          () => ref.read(settingsRepositoryProvider).resetApp(),
+        );
+    await initializeOnStartup();
+  }
 }
 
 final appLockControllerProvider =

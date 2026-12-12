@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:synchronized/synchronized.dart';
+
+import '../../clock/clock.dart';
+import '../../clock/today_provider.dart';
 
 import '../../domain/app_settings.dart';
 import '../../domain/audit_entry.dart';
@@ -12,6 +17,7 @@ import '../../domain/photo_store.dart';
 import '../../domain/repositories.dart';
 import '../../domain/risk.dart';
 import '../../media/io_photo_store.dart';
+import '../../platform/platform_interfaces.dart';
 import '../../platform/platform_providers.dart';
 import '../backup/backup_coordinator.dart';
 import '../backup/backup_restore_service.dart';
@@ -131,13 +137,37 @@ final backupCoordinatorProvider = Provider<BackupCoordinator>((ref) {
   final fileExchange = ref.watch(fileExchangeServiceProvider);
   final photoStore = ref.watch(photoStoreProvider);
   final restoreSvc = ref.watch(backupRestoreServiceProvider);
+  final notifications = ref.watch(notificationServiceProvider);
   return BackupCoordinator(
     db: db,
     settingsRepository: settingsRepo,
     fileExchange: fileExchange,
     photoStore: photoStore,
     restoreService: restoreSvc,
+    notificationService: notifications,
   );
+});
+
+/// Overridable platform daily alert scheduler & checker (Step 11A / 11B).
+final alertServiceProvider = Provider<AlertService>((ref) {
+  final factory = PlatformServiceRegistry.alertServiceFactory;
+  if (factory == null) {
+    return const NoopAlertService();
+  }
+  final service = factory(
+    AlertDependencies(
+      recordRepository: ref.watch(recordRepositoryProvider),
+      itemRateRepository: ref.watch(itemRateRepositoryProvider),
+      settingsRepository: ref.watch(settingsRepositoryProvider),
+      borrowerRepository: ref.watch(borrowerRepositoryProvider),
+      lenderRepository: ref.watch(lenderRepositoryProvider),
+      notificationService: ref.watch(notificationServiceProvider),
+    ),
+  );
+  ref.onDispose(() {
+    unawaited(service.cancelDailyAlert());
+  });
+  return service;
 });
 
 // ============================================================================
@@ -209,4 +239,48 @@ final currentRatesProvider = StreamProvider<List<ItemRate>>((ref) {
 
 final appSettingsProvider = StreamProvider<AppSettings>((ref) {
   return ref.watch(settingsRepositoryProvider).watchSettings();
+});
+
+/// Evaluates D66 empty-DB-aware backup reminder banner visibility and status (Step 10).
+final backupReminderStatusProvider = Provider<
+    ({
+      bool shouldShow,
+      bool hasFolder,
+      bool hasError,
+      String? lastBackupError,
+    })>((ref) {
+  final settings = ref.watch(appSettingsProvider).asData?.value;
+  if (settings == null) {
+    return (
+      shouldShow: false,
+      hasFolder: false,
+      hasError: false,
+      lastBackupError: null,
+    );
+  }
+
+  // Re-evaluate on date rollover / resume as well as party/record mutations.
+  ref.watch(todayProvider);
+  final borrowers = ref.watch(borrowersProvider).asData?.value ?? const [];
+  final lenders = ref.watch(lendersProvider).asData?.value ?? const [];
+  final records = ref.watch(allRecordsProvider).asData?.value ?? const [];
+  final hasAnyData =
+      borrowers.isNotEmpty || lenders.isNotEmpty || records.isNotEmpty;
+
+  final shouldShow = shouldShowBackupReminderBanner(
+    settings,
+    nowUtcEpochMs: Clock.nowUtcEpoch(),
+    hasAnyRecordsOrParties: hasAnyData,
+  );
+  final hasFolder = settings.backupFolder != null &&
+      settings.backupFolder!.trim().isNotEmpty;
+  final hasError = settings.lastBackupError != null &&
+      settings.lastBackupError!.trim().isNotEmpty;
+
+  return (
+    shouldShow: shouldShow,
+    hasFolder: hasFolder,
+    hasError: hasError,
+    lastBackupError: settings.lastBackupError,
+  );
 });

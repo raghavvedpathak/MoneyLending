@@ -39,6 +39,31 @@ class WindowsFileExchangeService implements FileExchangeService {
   }
 
   @override
+  Future<BackupFolderRef?> resolveDefaultBackupFolder() async {
+    try {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final mlPath = p.join(docsDir.path, 'MoneyLending');
+      return BackupFolderRef(
+        uriOrPath: mlPath,
+        displayName: r'Documents\MoneyLending',
+      );
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> ensureLayout(BackupFolderRef ref) async {
+    for (final sub
+        in const ['', 'Backups', 'Photos/borrowers', 'Photos/ornaments']) {
+      final dir = _resolveSubdir(ref, sub);
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+    }
+  }
+
+  @override
   Future<BackupFolderRef?> pickBackupFolder() async {
     final pickedUri = await FilePicker.pickDirectory(
       dialogTitle: 'Choose backup folder',
@@ -58,9 +83,10 @@ class WindowsFileExchangeService implements FileExchangeService {
   Future<bool> isInsideAppData(BackupFolderRef ref) async {
     final candidate = p.normalize(p.canonicalize(ref.uriOrPath)).toLowerCase();
     final restrictedRoots = <Directory>[];
+    // D64 / D69: On Windows, Documents is the USER's Documents folder (where
+    // Documents\MoneyLending lives). Only ApplicationSupport & Temp are app-private.
     for (final getter in <Future<Directory> Function()>[
       getApplicationSupportDirectory,
-      getApplicationDocumentsDirectory,
       getTemporaryDirectory,
     ]) {
       try {
@@ -71,8 +97,7 @@ class WindowsFileExchangeService implements FileExchangeService {
     }
     for (final root in restrictedRoots) {
       final rootNorm = p.normalize(p.canonicalize(root.path)).toLowerCase();
-      if (candidate == rootNorm ||
-          p.isWithin(rootNorm, candidate)) {
+      if (candidate == rootNorm || p.isWithin(rootNorm, candidate)) {
         return true;
       }
     }

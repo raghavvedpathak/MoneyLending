@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/data/backup/backup_restore_service.dart';
-import '../../../core/engine/ledger_engine.dart';
+import '../../../core/domain/backup_models.dart';
+import '../../../core/domain/money.dart';
 import '../../../core/format/format.dart';
 import '../../../core/ui/app_ui.dart';
 
-/// Displays the full D39 / D60 pre-restore confirmation summary before
+/// Displays the D39 / D60 pre-restore confirmation summary before
 /// running a replace-all restore from a folder backup or imported JSON file.
 Future<bool> showRestorePreviewDialog(
   BuildContext context,
@@ -25,6 +25,19 @@ Future<bool> showRestorePreviewDialog(
               preview.exportedAt!.trim().isEmpty)
           ? AppText.emptyValueDash
           : preview.exportedAt!.trim();
+
+      final lostRecLabel =
+          preview.lostRecordCount == 1 ? 'record' : 'records';
+      final lostPayLabel =
+          preview.lostPaymentCount == 1 ? 'payment' : 'payments';
+      final roundedLabel =
+          preview.roundedValueCount == 1 ? 'value' : 'values';
+      final resplitLabel = preview.resplitActiveRecordCount == 1
+          ? 'active record has'
+          : 'active records have';
+      final settledLabel = preview.settledSplitMismatchCount == 1
+          ? 'settled record keeps its'
+          : 'settled records keep their';
 
       return AppDialog(
         key: const Key('restore_preview_dialog'),
@@ -99,12 +112,12 @@ Future<bool> showRestorePreviewDialog(
                 ),
                 const Gap(AppTokens.space8),
                 _PreviewRow(
-                  label: 'Borrowers',
+                  label: AppText.reportTabBorrowers,
                   value:
                       '${preview.incomingBorrowerCount} incoming (currently ${preview.existingBorrowerCount})',
                 ),
                 _PreviewRow(
-                  label: 'Lenders',
+                  label: AppText.reportTabLenders,
                   value:
                       '${preview.incomingLenderCount} incoming (currently ${preview.existingLenderCount})',
                 ),
@@ -114,7 +127,7 @@ Future<bool> showRestorePreviewDialog(
                       '${preview.incomingRecordCount} incoming (currently ${preview.existingRecordCount})',
                 ),
                 _PreviewRow(
-                  label: 'Payments',
+                  label: AppText.pdfPaymentsLabel,
                   value:
                       '${preview.incomingPaymentCount} incoming (currently ${preview.existingPaymentCount})',
                 ),
@@ -143,7 +156,7 @@ Future<bool> showRestorePreviewDialog(
                         ),
                         const Gap(AppTokens.space4),
                         Text(
-                          '${preview.lostRecordCount} record(s) and ${preview.lostPaymentCount} payment(s) will be lost.',
+                          '${preview.lostRecordCount} $lostRecLabel and ${preview.lostPaymentCount} $lostPayLabel will be lost.',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.red,
                           ),
@@ -164,7 +177,7 @@ Future<bool> showRestorePreviewDialog(
                 if (preview.roundedValueCount > 0) ...[
                   const Gap(AppTokens.space8),
                   Text(
-                    'Rounded ${preview.roundedValueCount} value(s) from decimal legacy figures.',
+                    'Rounded ${preview.roundedValueCount} $roundedLabel from decimal legacy figures.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -184,7 +197,7 @@ Future<bool> showRestorePreviewDialog(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          '${preview.resplitActiveRecordCount} active record(s) have payment splits updated to chronological oldest-first rules:',
+                          '${preview.resplitActiveRecordCount} $resplitLabel payment splits updated to chronological oldest-first rules:',
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontWeight: FontWeight.w600,
                             color: theme.colorScheme.onSurface,
@@ -210,7 +223,7 @@ Future<bool> showRestorePreviewDialog(
                 if (preview.settledSplitMismatchCount > 0) ...[
                   const Gap(AppTokens.space8),
                   Text(
-                    '${preview.settledSplitMismatchCount} settled record(s) keep their original payment splits untouched.',
+                    '${preview.settledSplitMismatchCount} $settledLabel original payment splits untouched.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -234,23 +247,19 @@ Future<bool> showRestorePreviewDialog(
 }
 
 String _formatSignedDelta(Money delta) {
-  if (delta.paise < 0) {
-    return '-${formatCurrency(Money(-delta.paise))}';
-  }
-  if (delta.paise > 0) {
-    return '+${formatCurrency(delta)}';
-  }
+  if (delta.isNegative) return formatCurrency(delta);
+  if (delta.isPositive) return '+${formatCurrency(delta)}';
   return formatCurrency(Money.zero);
 }
 
 class _PreviewRow extends StatelessWidget {
-  final String label;
-  final String value;
-
   const _PreviewRow({
     required this.label,
     required this.value,
   });
+
+  final String label;
+  final String value;
 
   @override
   Widget build(BuildContext context) {

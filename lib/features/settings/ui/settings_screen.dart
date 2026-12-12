@@ -1,24 +1,18 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/data/backup/backup_coordinator.dart';
-import '../../../core/data/backup/backup_restore_service.dart';
-import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/app_settings.dart';
-import '../../../core/domain/caps.dart';
 import '../../../core/domain/date_only.dart';
 import '../../../core/domain/exceptions.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
-import '../../../core/platform/platform_providers.dart';
 import '../../../core/security/app_lock_controller.dart';
 import '../../../core/security/pin_hasher.dart';
 import '../../../core/ui/app_ui.dart';
+import '../providers/settings_provider.dart';
 import 'restore_preview_dialog.dart';
 
 /// Settings tab root screen (§Step 10: Business Info, Backup/Restore, App Lock,
@@ -86,24 +80,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     showAppToast(context, message: message, isError: isError);
   }
 
-  String? _validateRate(String raw) {
-    final res = parseBasisPointsInput(
-      raw,
-      allowZero: true,
-      maxBp: LedgerCaps.maxInterestRateBp,
-    );
-    switch (res.status) {
-      case DecimalParseStatus.ok:
-        return null;
-      case DecimalParseStatus.tooManyDecimals:
-        return AppText.errorUseAtMost2Decimals;
-      case DecimalParseStatus.empty:
-      case DecimalParseStatus.invalid:
-      case DecimalParseStatus.notPositive:
-      case DecimalParseStatus.exceedsMax:
-        return AppText.errorInterestRateRange;
-    }
-  }
+  String? _validateRate(String raw) =>
+      ref.read(settingsActionsProvider).validateDefaultRate(raw);
 
   Future<void> _saveBusinessInfo() async {
     final rateErr = _validateRate(_rateCtrl.text);
@@ -111,39 +89,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       setState(() => _rateErrorText = rateErr);
       return;
     }
-    final parsedRate = parseBasisPointsInput(
-      _rateCtrl.text,
-      allowZero: true,
-      maxBp: LedgerCaps.maxInterestRateBp,
-    );
-    if (parsedRate.bp == null) return;
 
     setState(() {
       _rateErrorText = null;
       _isBusy = true;
     });
     try {
-      final trimmedPhone = _phoneCtrl.text.trim();
-      await ref.read(settingsRepositoryProvider).updateBusinessSettings(
-            name: _nameCtrl.text.trim(),
-            phone: trimmedPhone.isEmpty ? null : trimmedPhone,
-            clearPhone: trimmedPhone.isEmpty,
-            address: _addressCtrl.text.trim(),
-            defaultInterestRate: parsedRate.bp!,
+      final saveErr = await ref.read(settingsActionsProvider).saveBusinessInfo(
+            name: _nameCtrl.text,
+            phone: _phoneCtrl.text,
+            address: _addressCtrl.text,
+            defaultInterestRateText: _rateCtrl.text,
           );
+      if (saveErr != null) {
+        if (mounted) setState(() => _rateErrorText = saveErr);
+        return;
+      }
       _businessDirty = false;
       _showSnack('Business info and default rate saved.');
-    } catch (e) {
+    } on Object catch (e) {
       _showSnack(e.toString(), isError: true);
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
   }
 
-  Future<void> _chooseBackupFolder(AppSettings settings) async {
+  Future<void> _chooseBackupFolder(bool hasExisting) async {
     if (_isBusy) return;
-    final hasExisting =
-        settings.backupFolder != null && settings.backupFolder!.trim().isNotEmpty;
     if (!hasExisting) {
       final ack = await showAppDialog<bool>(
         context: context,
@@ -169,14 +141,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _isBusy = true);
     try {
       final picked = await ref
-          .read(backupCoordinatorProvider)
+          .read(settingsActionsProvider)
           .pickAndSaveBackupFolder();
       if (picked != null) {
         _showSnack('Backup folder set to ${picked.displayName}');
       }
     } on BackupFolderException catch (e) {
       _showSnack(_backupFolderErrorMessage(e), isError: true);
-    } catch (e) {
+    } on Object catch (e) {
       _showSnack('Could not set backup folder: $e', isError: true);
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -188,13 +160,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _isBusy = true);
     try {
       final result =
-          await ref.read(backupCoordinatorProvider).runFolderBackup();
+          await ref.read(settingsActionsProvider).runBackupNow();
+      final photoWord = result.copiedPhotos == 1 ? 'photo' : 'photos';
       _showSnack(
-        'Backup saved: ${result.fileName} (${result.copiedPhotos} new photo(s) copied)',
+        'Backup saved: ${result.fileName} (${result.copiedPhotos} new $photoWord copied)',
       );
     } on BackupFolderException catch (e) {
       _showSnack(_backupFolderErrorMessage(e), isError: true);
-    } catch (e) {
+    } on Object catch (e) {
       _showSnack('Backup failed: $e', isError: true);
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -227,7 +200,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       final isWindows = defaultTargetPlatform == TargetPlatform.windows;
       final savedPath = await ref
-          .read(backupCoordinatorProvider)
+          .read(settingsActionsProvider)
           .exportDataOnlyJson(isWindowsPlatform: isWindows);
       if (!mounted) return;
       if (isWindows && savedPath != null) {
@@ -235,26 +208,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       } else if (!isWindows) {
         _showSnack('Data-only JSON ready to share.');
       }
-    } catch (e) {
+    } on Object catch (e) {
       _showSnack('Export failed: $e', isError: true);
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
   }
 
-  Future<void> _restoreFromFolder(AppSettings settings) async {
+  Future<void> _restoreFromFolder(BackupFolderRef? folder) async {
     if (_isBusy) return;
-    final folder = decodeBackupFolderRef(settings.backupFolder);
     if (folder == null) {
       _showSnack(AppText.noBackupFolderSet, isError: true);
       return;
     }
 
+    final actions = ref.read(settingsActionsProvider);
     setState(() => _isBusy = true);
     List<BackupFileListItem> files;
     try {
-      files = await ref.read(backupRestoreServiceProvider).listBackupFiles(folder);
-    } catch (e) {
+      files = await actions.listBackupFiles(folder);
+    } on Object catch (e) {
       if (mounted) setState(() => _isBusy = false);
       _showSnack('Failed to list backups: $e', isError: true);
       return;
@@ -345,14 +318,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     setState(() => _isBusy = true);
     try {
-      final bytes = await ref
-          .read(fileExchangeServiceProvider)
-          .readBytes(folder, '', chosen);
-      final jsonText = utf8.decode(bytes);
-      final restoreSvc = ref.read(backupRestoreServiceProvider);
-      final prepared = await restoreSvc.preparePreviewFromJson(
-        jsonText,
-        sourceLabel: chosen,
+      final prepared = await actions.prepareFolderRestore(
+        folder: folder,
+        fileName: chosen,
       );
       if (!mounted) return;
       setState(() => _isBusy = false);
@@ -361,12 +329,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!confirmed || !mounted) return;
 
       setState(() => _isBusy = true);
-      final outcome = await ref.read(backupCoordinatorProvider).runExclusive(
-            () => restoreSvc.executeRestore(
-              validated: prepared.validated,
-              folder: folder,
-            ),
-          );
+      final outcome = await actions.executeRestore(prepared);
       _businessDirty = false;
       _showRestoreOutcome(outcome);
     } on BackupVersionUnsupportedException {
@@ -376,7 +339,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     } on BackupValidationException catch (e) {
       await _showErrorDialog('Invalid Backup File', e.message);
-    } catch (e) {
+    } on Object catch (e) {
       _showSnack('Restore failed: $e', isError: true);
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -385,30 +348,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _importJsonBackupFile() async {
     if (_isBusy) return;
+    final actions = ref.read(settingsActionsProvider);
     setState(() => _isBusy = true);
     try {
-      final jsonText =
-          await ref.read(fileExchangeServiceProvider).pickJsonFileContent();
-      if (jsonText == null || !mounted) {
+      final prepared = await actions.pickAndPrepareJsonFileRestore();
+      if (prepared == null || !mounted) {
         if (mounted) setState(() => _isBusy = false);
         return;
       }
-
-      final restoreSvc = ref.read(backupRestoreServiceProvider);
-      final prepared = await restoreSvc.preparePreviewFromJson(
-        jsonText,
-        sourceLabel: 'Imported JSON file',
-      );
-      if (!mounted) return;
       setState(() => _isBusy = false);
 
       final confirmed = await showRestorePreviewDialog(context, prepared.preview);
       if (!confirmed || !mounted) return;
 
       setState(() => _isBusy = true);
-      final outcome = await ref.read(backupCoordinatorProvider).runExclusive(
-            () => restoreSvc.executeRestore(validated: prepared.validated),
-          );
+      final outcome = await actions.executeRestore(prepared);
       _businessDirty = false;
       _showRestoreOutcome(outcome);
     } on BackupVersionUnsupportedException {
@@ -418,7 +372,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     } on BackupValidationException catch (e) {
       await _showErrorDialog('Invalid Backup File', e.message);
-    } catch (e) {
+    } on Object catch (e) {
       _showSnack('Import failed: $e', isError: true);
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -437,8 +391,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _undoLastRestore() async {
     if (_isBusy) return;
-    final restoreSvc = ref.read(backupRestoreServiceProvider);
-    final copies = await restoreSvc.listSafetyCopies();
+    final actions = ref.read(settingsActionsProvider);
+    final copies = await actions.listSafetyCopies();
     if (!mounted) return;
     if (copies.isEmpty) {
       _showSnack('No safety copy found to undo.');
@@ -542,12 +496,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     setState(() => _isBusy = true);
     try {
-      final outcome = await ref.read(backupCoordinatorProvider).runExclusive(
-            () => restoreSvc.undoRestoreFromSafety(chosen),
-          );
+      final outcome = await actions.undoRestoreFromSafety(chosen);
       _businessDirty = false;
       _showRestoreOutcome(outcome);
-    } catch (e) {
+    } on Object catch (e) {
       _showSnack('Undo restore failed: $e', isError: true);
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -555,11 +507,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   void _showRestoreOutcome(RestoreOutcome outcome) {
+    final bWord = outcome.restoredBorrowers == 1 ? 'borrower' : 'borrowers';
+    final lWord = outcome.restoredLenders == 1 ? 'lender' : 'lenders';
+    final rWord = outcome.restoredRecords == 1 ? 'record' : 'records';
+    final pWord = outcome.missingPhotos == 1 ? 'photo' : 'photos';
     final extra = outcome.missingPhotos > 0
-        ? ' (${outcome.missingPhotos} photo(s) unavailable)'
+        ? ' (${outcome.missingPhotos} $pWord unavailable)'
         : '';
     _showSnack(
-      'Restored ${outcome.restoredBorrowers} borrower(s), ${outcome.restoredLenders} lender(s), ${outcome.restoredRecords} record(s)$extra.',
+      'Restored ${outcome.restoredBorrowers} $bWord, ${outcome.restoredLenders} $lWord, ${outcome.restoredRecords} $rWord$extra.',
     );
   }
 
@@ -615,11 +571,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     setState(() => _isBusy = true);
     try {
-      await ref.read(backupCoordinatorProvider).runExclusive(
-            () => ref.read(settingsRepositoryProvider).clearAllData(),
-          );
+      await ref.read(settingsActionsProvider).clearAllData();
       _showSnack('All ledger data and photos deleted.');
-    } catch (e) {
+    } on Object catch (e) {
       _showSnack('Clear all data failed: $e', isError: true);
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -640,13 +594,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     setState(() => _isBusy = true);
     try {
-      await ref.read(backupCoordinatorProvider).runExclusive(
-            () => ref.read(settingsRepositoryProvider).resetApp(),
-          );
-      await ref.read(appLockControllerProvider.notifier).initializeOnStartup();
+      await ref.read(settingsActionsProvider).resetApp();
       _businessDirty = false;
       _showSnack('App reset to first run.');
-    } catch (e) {
+    } on Object catch (e) {
       _showSnack('Reset app failed: $e', isError: true);
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -655,13 +606,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final settingsAsync = ref.watch(appSettingsProvider);
-    final ratesAsync = ref.watch(currentRatesProvider);
+    final viewState = ref.watch(settingsViewProvider);
     final lockState = ref.watch(appLockControllerProvider);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final colors = context.appColors;
-    final rateCount = ratesAsync.asData?.value.length;
 
     return Scaffold(
       appBar: AppBar(
@@ -672,32 +621,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           top: false,
           bottom: false,
           child: ContentFrame(
-          child: settingsAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (err, _) => Center(child: Text(err.toString())),
-            data: (settings) {
-              _syncControllersFromSettings(settings);
-              final decodedFolder = decodeBackupFolderRef(settings.backupFolder);
-              final timeoutChoices = const [1, 5, 15];
-              final selectedTimeout = timeoutChoices.contains(
-                lockState.timeoutMinutes,
-              )
-                  ? lockState.timeoutMinutes
-                  : 5;
+            child: switch (viewState) {
+              UiLoading() => const Center(child: CircularProgressIndicator()),
+              UiError(:final message) => Center(child: Text(message)),
+              UiSuccess(:final data) => Builder(
+                builder: (_) {
+                  final settings = data.settings;
+                  final decodedFolder = data.decodedFolder;
+                  final rateCount = data.rateCount;
+                  _syncControllersFromSettings(settings);
+                  const timeoutChoices = [1, 5, 15];
+                  final selectedTimeout = timeoutChoices.contains(
+                    lockState.timeoutMinutes,
+                  )
+                      ? lockState.timeoutMinutes
+                      : 5;
 
-              return ListView(
-                padding: EdgeInsets.fromLTRB(
-                  AppTokens.space16,
-                  AppTokens.space12,
-                  AppTokens.space16,
-                  MediaQuery.paddingOf(context).bottom + AppTokens.space24,
-                ),
-                children: [
-                  BackupReminderBanner(
-                    onOpenBackupSettings: decodedFolder != null
-                        ? _runBackupNow
-                        : () => _chooseBackupFolder(settings),
-                  ),
+                  return ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      AppTokens.space16,
+                      AppTokens.space12,
+                      AppTokens.space16,
+                      MediaQuery.paddingOf(context).bottom + AppTokens.space24,
+                    ),
+                    children: [
+                      BackupReminderBanner(
+                        onOpenBackupSettings: decodedFolder != null
+                            ? _runBackupNow
+                            : () => _chooseBackupFolder(false),
+                      ),
 
                   // Modern Status Summary Card
                   AppGlassCard(
@@ -926,7 +878,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         const Gap(AppTokens.space12),
                         AppFormField(
-                          label: 'Address',
+                          label: AppText.pdfAddressLabel,
                           child: AppInput(
                             key: const Key('settings_business_address_field'),
                             controller: _addressCtrl,
@@ -1051,8 +1003,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       const Key('settings_choose_folder_button'),
                                   size: AppButtonSize.sm,
                                   enabled: !_isBusy,
-                                  onPressed: () => _chooseBackupFolder(settings),
-                                  child: const Text('Choose'),
+                                  onPressed: () => _chooseBackupFolder(
+                                    decodedFolder != null,
+                                  ),
+                                  child: Text(
+                                    decodedFolder != null
+                                        ? 'Change folder'
+                                        : 'Choose',
+                                  ),
                                 ),
                               ),
                               Divider(
@@ -1066,14 +1024,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     BorderRadius.circular(AppTokens.radius8),
                                 onTap: _isBusy
                                     ? null
-                                    : () async {
-                                        await ref
-                                            .read(settingsRepositoryProvider)
-                                            .updateDeviceLocalSettings(
-                                              autoBackupEnabled:
-                                                  !settings.autoBackupEnabled,
-                                            );
-                                      },
+                                    : () => ref
+                                        .read(settingsActionsProvider)
+                                        .setAutoBackupEnabled(
+                                          !settings.autoBackupEnabled,
+                                        ),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     vertical: AppTokens.space8,
@@ -1109,15 +1064,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         enabled: !_isBusy,
                                         onChanged: _isBusy
                                             ? null
-                                            : (val) async {
-                                                await ref
-                                                    .read(
-                                                      settingsRepositoryProvider,
-                                                    )
-                                                    .updateDeviceLocalSettings(
-                                                      autoBackupEnabled: val,
-                                                    );
-                                              },
+                                            : (val) => ref
+                                                .read(settingsActionsProvider)
+                                                .setAutoBackupEnabled(val),
                                       ),
                                     ],
                                   ),
@@ -1147,7 +1096,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         key: const Key(
                                           'settings_last_backup_error',
                                         ),
-                                        style: TextStyle(color: colors.red),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(color: colors.red),
                                       ),
                                   ],
                                 ),
@@ -1190,7 +1140,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               ),
                               size: AppButtonSize.sm,
                               enabled: !_isBusy,
-                              onPressed: () => _restoreFromFolder(settings),
+                              onPressed: () =>
+                                  _restoreFromFolder(decodedFolder),
                               leading: const Icon(AppIcons.restore, size: 16),
                               child: const Text(
                                 AppText.actionRestoreFromFolder,
@@ -1258,7 +1209,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               foregroundColor: lockState.enabled
                                   ? colors.green
                                   : colorScheme.onSurfaceVariant,
-                              child: Text(lockState.enabled ? 'Active' : 'Off'),
+                              child: Text(
+                                lockState.enabled
+                                    ? AppText.statusActive
+                                    : 'Off',
+                              ),
                             ),
                           ],
                         ),
@@ -1433,10 +1388,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           subtitle:
                               'Hide borrower names and rupee amounts from reminders',
                           onTap: () => ref
-                              .read(settingsRepositoryProvider)
-                              .updateDeviceLocalSettings(
-                                notificationDetail: false,
-                              ),
+                              .read(settingsActionsProvider)
+                              .setNotificationDetail(false),
                         ),
                         const Gap(AppTokens.space8),
                         _NotifRadioOption(
@@ -1446,10 +1399,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           subtitle:
                               'Include borrower names and amounts in notifications',
                           onTap: () => ref
-                              .read(settingsRepositoryProvider)
-                              .updateDeviceLocalSettings(
-                                notificationDetail: true,
-                              ),
+                              .read(settingsActionsProvider)
+                              .setNotificationDetail(true),
                         ),
                       ],
                     ),
@@ -1525,9 +1476,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ],
               );
+                },
+              ),
             },
           ),
-        ),
         ),
       ),
     );
@@ -1666,9 +1618,11 @@ class _SetOrChangePinDialogState extends ConsumerState<_SetOrChangePinDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AppDialog(
-      title: Text(widget.requireCurrentPin ? 'Change PIN' : 'Set App Lock PIN'),
-      actions: [
+    return AppShortcuts(
+      onClose: () => closeAppModal<bool>(context, false),
+      child: AppDialog(
+        title: Text(widget.requireCurrentPin ? 'Change PIN' : 'Set App Lock PIN'),
+        actions: [
         AppButton.ghost(
           onPressed: () => closeAppModal<bool>(context, false),
           child: const Text(AppText.actionCancel),
@@ -1754,6 +1708,7 @@ class _SetOrChangePinDialogState extends ConsumerState<_SetOrChangePinDialog> {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -1779,8 +1734,10 @@ class _DisablePinDialogState extends ConsumerState<_DisablePinDialog> {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final theme = Theme.of(context);
-    return AppDialog(
-      title: const Text('Turn off App Lock'),
+    return AppShortcuts(
+      onClose: () => closeAppModal<bool>(context, false),
+      child: AppDialog(
+        title: const Text('Turn off App Lock'),
       actions: [
         AppButton.ghost(
           onPressed: () => closeAppModal<bool>(context, false),
@@ -1835,6 +1792,7 @@ class _DisablePinDialogState extends ConsumerState<_DisablePinDialog> {
             ),
           ],
         ],
+      ),
       ),
     );
   }

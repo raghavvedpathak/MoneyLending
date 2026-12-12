@@ -20,7 +20,23 @@ class InMemoryFileExchangeService implements FileExchangeService {
   final List<({String filePath, String subject})> sharedFiles = [];
   final List<({String suggestedFileName, Uint8List bytes})> savedAsCalls = [];
 
+  BackupFolderRef? defaultBackupFolder;
+  int ensureLayoutCallCount = 0;
   int copyCallCount = 0;
+
+  @override
+  Future<BackupFolderRef?> resolveDefaultBackupFolder() async =>
+      defaultBackupFolder;
+
+  @override
+  Future<void> ensureLayout(BackupFolderRef ref) async {
+    _checkWritable(ref);
+    ensureLayoutCallCount++;
+    final tree = _folders.putIfAbsent(ref.uriOrPath, () => {});
+    tree.putIfAbsent('Backups', () => {});
+    tree.putIfAbsent('Photos/borrowers', () => {});
+    tree.putIfAbsent('Photos/ornaments', () => {});
+  }
 
   @override
   Future<BackupFolderRef?> pickBackupFolder() async => nextPickedFolder;
@@ -192,7 +208,8 @@ class InMemoryFileExchangeService implements FileExchangeService {
   Future<String?> pickJsonFileContent() async => nextPickedJsonContent;
 
   String readJsonString(BackupFolderRef ref, String name) {
-    final bytes = _folders[ref.uriOrPath]?['']?[name];
+    final bytes = _folders[ref.uriOrPath]?['Backups']?[name] ??
+        _folders[ref.uriOrPath]?['']?[name];
     if (bytes == null) throw StateError('Missing $name');
     return utf8.decode(bytes);
   }

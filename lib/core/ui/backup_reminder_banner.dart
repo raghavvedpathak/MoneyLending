@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../clock/clock.dart';
-import '../data/backup/backup_coordinator.dart';
 import '../data/providers/repository_providers.dart';
 import 'app_ui.dart';
 
-/// Shows an in-app warning banner when backups need attention (§Step 10, D39):
+/// Shows an in-app warning banner when backups need attention (§Step 10, D39, D66):
 /// - no backup folder configured
 /// - last automatic or manual backup failed (`lastBackupError`)
-/// - unbacked-up edits (`dataRevision > backedUpRevision`) for > 3 days or never backed up
+/// - non-empty DB with unbacked-up edits (`dataRevision > backedUpRevision`)
+///   for > 3 days or never backed up
 class BackupReminderBanner extends ConsumerWidget {
   final VoidCallback? onOpenBackupSettings;
 
@@ -20,30 +19,20 @@ class BackupReminderBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(appSettingsProvider).asData?.value;
-    if (settings == null) {
+    final status = ref.watch(backupReminderStatusProvider);
+    if (!status.shouldShow) {
       return const SizedBox.shrink();
     }
 
-    final shouldShow = shouldShowBackupReminderBanner(
-      settings,
-      nowUtcEpochMs: Clock.nowUtcEpoch(),
-    );
-    if (!shouldShow) {
-      return const SizedBox.shrink();
-    }
-
-    final hasFolder =
-        settings.backupFolder != null && settings.backupFolder!.trim().isNotEmpty;
-    final hasError = settings.lastBackupError != null &&
-        settings.lastBackupError!.trim().isNotEmpty;
+    final hasFolder = status.hasFolder;
+    final hasError = status.hasError;
 
     final String message;
     if (!hasFolder) {
       message =
           '${AppText.noBackupFolderSet}. Choose a backup folder in Settings to keep your ledger and photos safe.';
     } else if (hasError) {
-      message = 'Last backup failed: ${settings.lastBackupError}';
+      message = 'Last backup failed: ${status.lastBackupError}';
     } else {
       message = AppText.bannerBackupReminder;
     }

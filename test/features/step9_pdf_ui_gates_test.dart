@@ -21,6 +21,7 @@ import 'package:money_lending/core/platform/platform_providers.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/features/borrowers/ui/borrower_detail_screen.dart';
 import 'package:money_lending/features/lenders/ui/lender_detail_screen.dart';
+import 'package:money_lending/features/record_entry/ui/record_detail_screen.dart';
 import 'package:money_lending/features/reports/ui/reports_screen.dart';
 import 'package:path/path.dart' as p;
 
@@ -385,6 +386,65 @@ void main() {
 
         expect(find.byKey(const Key('pdf_export_progress_dialog')), findsNothing);
         expect(find.byKey(const Key('pdf_export_error_snackbar')), findsOneWidget);
+      } finally {
+        await cleanupScreen(tester, container);
+      }
+    });
+
+    testWidgets('D70 Settlement Receipt UI: RecordDetail settled button & post-settle snackbar export <transactionId>_settlement_receipt.pdf', (tester) async {
+      final setup = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWith((ref) => db),
+          imagesRootPathProvider.overrideWithValue(p.join(tempDir.path, 'images')),
+        ],
+      );
+      final borrower = await setup
+          .read(borrowerRepositoryProvider)
+          .insertBorrowerWithSequence(name: 'Suresh', phone: '9822334455');
+      final activeRec = await setup.read(recordRepositoryProvider).insertRecordWithSequence(
+            RecordDraft(
+              type: RecordType.borrower,
+              borrowerId: borrower.id,
+              startDate: const DateOnly(2026, 8, 20),
+              principalAmount: const Money(500000),
+              interestRate: 200,
+            ),
+            const [],
+          );
+      setup.dispose();
+
+      final (container, fakeDelivery) = await pumpScreen(
+        tester,
+        RecordDetailScreen(recordId: activeRec.id),
+      );
+      try {
+        // Settle via SettleDialog -> confirm write-off -> post-settle snackbar with "Print receipt"
+        await tester.tap(find.byKey(const Key('record_detail_settle_btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('settle_confirm_btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('settle_writeoff_confirm_btn')));
+        await tester.pumpAndSettle();
+
+        final printReceiptBtn = find.byKey(const Key('post_settle_print_receipt_btn'));
+        expect(printReceiptBtn, findsOneWidget);
+
+        // Tap Settlement receipt (PDF) button directly on settled RecordDetailScreen
+        final settledBtn = find.byKey(const Key('record_detail_settlement_receipt_btn'));
+        expect(settledBtn, findsOneWidget);
+        await tester.ensureVisible(settledBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(settledBtn);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        await waitForCondition(tester, () => fakeDelivery.deliveries.isNotEmpty);
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(
+          fakeDelivery.deliveries.single.fileName,
+          equals('${activeRec.transactionId}_settlement_receipt.pdf'),
+        );
       } finally {
         await cleanupScreen(tester, container);
       }

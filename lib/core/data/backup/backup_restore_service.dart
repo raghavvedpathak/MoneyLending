@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
 import '../../clock/clock.dart';
+import '../../domain/backup_models.dart';
 import '../../domain/caps.dart';
 import '../../domain/date_only.dart';
 import '../../domain/enums.dart';
@@ -24,112 +25,8 @@ import '../database/database.dart'
 import '../repositories/drift_mappers.dart';
 import 'backup_serializer.dart';
 
-/// Listed backup or safety file metadata sorted newest first by filename stamp (R614-9).
-class BackupFileListItem {
-  final String fileName;
-  final String stamp;
-  final int collisionSuffix;
-  final int sizeBytes;
-  final bool hasPhotosSubdir;
-
-  const BackupFileListItem({
-    required this.fileName,
-    required this.stamp,
-    required this.collisionSuffix,
-    required this.sizeBytes,
-    this.hasPhotosSubdir = false,
-  });
-}
-
-/// Detailed confirmation preview computed prior to running replace-all restore (D39, D60).
-class RestorePreview {
-  final String sourceLabel;
-  final BackupSemVer? sourceVersion;
-  final String? exportedAt;
-  final int incomingBorrowerCount;
-  final int incomingLenderCount;
-  final int incomingRecordCount;
-  final int incomingPaymentCount;
-  final int incomingPhotoCount;
-  final int existingBorrowerCount;
-  final int existingLenderCount;
-  final int existingRecordCount;
-  final int existingPaymentCount;
-  final int lostRecordCount;
-  final int lostPaymentCount;
-  final bool isLostCountApproximate;
-  final int roundedValueCount;
-  final int resplitActiveRecordCount;
-  final Money beforeTotalDue;
-  final Money afterTotalDue;
-  final Money deltaTotalDue;
-  final int settledSplitMismatchCount;
-  final String safetyDirectoryPath;
-
-  const RestorePreview({
-    required this.sourceLabel,
-    required this.sourceVersion,
-    required this.exportedAt,
-    required this.incomingBorrowerCount,
-    required this.incomingLenderCount,
-    required this.incomingRecordCount,
-    required this.incomingPaymentCount,
-    required this.incomingPhotoCount,
-    required this.existingBorrowerCount,
-    required this.existingLenderCount,
-    required this.existingRecordCount,
-    required this.existingPaymentCount,
-    required this.lostRecordCount,
-    required this.lostPaymentCount,
-    required this.isLostCountApproximate,
-    required this.roundedValueCount,
-    required this.resplitActiveRecordCount,
-    required this.beforeTotalDue,
-    required this.afterTotalDue,
-    required this.deltaTotalDue,
-    required this.settledSplitMismatchCount,
-    required this.safetyDirectoryPath,
-  });
-}
-
-/// Summary returned upon successful completion of a restore / undo restore.
-class RestoreOutcome {
-  final int restoredBorrowers;
-  final int restoredLenders;
-  final int restoredRecords;
-  final int restoredPayments;
-  final int lostRecords;
-  final int lostPayments;
-  final int linksSetToNull;
-  final int resplitActiveRecords;
-  final Money beforeTotalDue;
-  final Money afterTotalDue;
-  final Money deltaTotalDue;
-  final int settledSplitMismatches;
-  final int restoredPhotos;
-  final int skippedInvalidPhotos;
-  final int missingPhotos;
-  final String? safetyFilePath;
-
-  const RestoreOutcome({
-    required this.restoredBorrowers,
-    required this.restoredLenders,
-    required this.restoredRecords,
-    required this.restoredPayments,
-    required this.lostRecords,
-    required this.lostPayments,
-    required this.linksSetToNull,
-    required this.resplitActiveRecords,
-    required this.beforeTotalDue,
-    required this.afterTotalDue,
-    required this.deltaTotalDue,
-    required this.settledSplitMismatches,
-    required this.restoredPhotos,
-    required this.skippedInvalidPhotos,
-    required this.missingPhotos,
-    this.safetyFilePath,
-  });
-}
+export '../../domain/backup_models.dart'
+    show BackupFileListItem, BackupSemVer, RestoreOutcome, RestorePreview;
 
 /// Parses a dated backup/safety filename and sorts newest first strictly by
 /// filename stamp + collision counter (`backup-20260920-101530-2.json` > `-1` > earlier stamp),
@@ -273,6 +170,19 @@ class BackupRestoreService {
       raw = await fileExchange.listFiles(folder, '');
     }
     return sortBackupEntriesNewestFirst(raw);
+  }
+
+  /// Reads one named backup file from `Backups/` (D64), falling back to root `''`
+  /// for legacy flat backup folders.
+  Future<Uint8List> readBackupFileBytes(
+    BackupFolderRef folder,
+    String fileName,
+  ) async {
+    try {
+      return await fileExchange.readBytes(folder, 'Backups', fileName);
+    } on Object {
+      return fileExchange.readBytes(folder, '', fileName);
+    }
   }
 
   /// Lists local safety copies under `<appData>/safety/` newest first.

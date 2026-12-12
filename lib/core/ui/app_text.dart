@@ -443,6 +443,43 @@ abstract final class AppText {
         'I have no further claim against $biz in respect of this record.';
   }
 
+  // Step 11 — Overdue & Overshoot Notifications (counts-only default vs detailed)
+  static const String notifChannelAlertsName = 'Overdue & Collateral Alerts';
+  static const String notifChannelOvershootName = 'Collateral Overshoot Alerts';
+  static const String notifChannelBackupName = 'Automatic Backups';
+  static const String notifChannelBackupFailedName = 'Backup Failures';
+
+  static const String notifOverdueTitle = 'Overdue records';
+  static const String notifOvershootTitle = 'Collateral overshoot alert';
+  static const String notifBackupTitle = 'Money Lending Backup';
+
+  static const String exactAlarmDialogTitle = 'Allow exact 10:00 AM reminders';
+  static const String exactAlarmDialogMessage =
+      'Precise 10:00 AM daily overdue reminders need the exact-alarm permission. '
+      'Without it, Android may delay reminders.';
+  static const String exactAlarmOpenSettings = 'Open settings';
+
+  static String formatNotifOverdueCountsBody(int count) =>
+      count == 1 ? '1 overdue record' : '$count overdue records';
+
+  static String formatNotifOvershootCountsBody(int count) => count == 1
+      ? '1 record projected to exceed collateral value'
+      : '$count records projected to exceed collateral value';
+
+  static String formatNotifOverdueDetailBody({
+    required String partyName,
+    required String transactionId,
+    required Money totalDue,
+  }) =>
+      '$partyName ($transactionId) · Due ${formatCurrency(totalDue)}';
+
+  static String formatNotifOvershootDetailBody({
+    required String partyName,
+    required String transactionId,
+    required Money projectedOutstanding,
+  }) =>
+      '$partyName ($transactionId) · Projected due ${formatCurrency(projectedOutstanding)}';
+
   // D65 — Automatic backup notifications
   static String formatBackupSavedNotification(String dateTimeText) =>
       'Backup saved · $dateTimeText · Documents/MoneyLending';
@@ -658,6 +695,16 @@ abstract final class AppText {
     pdfSignatureLender,
     errorPaymentNoteTooLong,
     photoCannotBeShown,
+    notifChannelAlertsName,
+    notifChannelOvershootName,
+    notifChannelBackupName,
+    notifChannelBackupFailedName,
+    notifOverdueTitle,
+    notifOvershootTitle,
+    notifBackupTitle,
+    exactAlarmDialogTitle,
+    exactAlarmDialogMessage,
+    exactAlarmOpenSettings,
   ];
 }
 

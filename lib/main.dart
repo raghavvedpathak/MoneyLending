@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'app/app_launchers.dart';
 import 'app/bootstrap.dart';
@@ -10,6 +12,7 @@ import 'app/router.dart';
 import 'core/data/backup/backup_restore_service.dart';
 import 'core/data/providers/repository_providers.dart';
 import 'core/pdf/temp_share_cleanup.dart';
+import 'core/platform/platform_interfaces.dart';
 import 'core/platform/platform_providers.dart';
 import 'core/security/app_lock_controller.dart';
 import 'core/ui/app_text.dart';
@@ -53,8 +56,10 @@ Future<void> main() async {
       sweepOrphans: () async {
         await container.read(photoStoreProvider).sweepOrphans();
       },
-      // Step 4: Android-only startup hooks (alarm init wired in Step 11)
-      initializeAlarmManager: null,
+      // Step 4: Android-only startup hooks
+      initializeAlarmManager: Platform.isAndroid
+          ? () => container.read(alertServiceProvider).initializeAlarmManager()
+          : null,
       recoverLostCameraPhoto: Platform.isAndroid
           ? () async {
               final picker = container.read(photoPickerServiceProvider);
@@ -75,7 +80,10 @@ Future<void> main() async {
             onBeforeCloseBackup: () async {
               await container
                   .read(backupCoordinatorProvider)
-                  .runAutoBackupOnBackground();
+                  .runAutoBackupOnWindowsClose();
+            },
+            onWindowFocused: () async {
+              await container.read(alertServiceProvider).checkAndShowPendingAlerts();
             },
           );
           await hook.attach();
@@ -88,10 +96,55 @@ Future<void> main() async {
           ),
         );
       },
-      // Step 6: Post-first-frame background jobs
-      // (Notification channels + 10:00 scheduling added here in Step 11)
+      // Step 6: Post-first-frame background jobs (Step 11 channels, scheduling, D64/D66 backup)
       postFirstFrameBackgroundJobs: () async {
-        await container.read(backupCoordinatorProvider).runAutoBackupOnLaunch();
+        final notifService = container.read(notificationServiceProvider);
+        await notifService.ensureChannels();
+
+        final initialRoute = await notifService.getInitialRoutePayload();
+        if (initialRoute != null && initialRoute.isNotEmpty) {
+          final navContext = rootNavigatorKey.currentContext;
+          if (navContext != null && navContext.mounted) {
+            GoRouter.of(navContext).go(initialRoute);
+          }
+        }
+
+        final alertService = container.read(alertServiceProvider);
+        await alertService.scheduleDailyTenAmAlert();
+        if (Platform.isWindows) {
+          await alertService.checkAndShowPendingAlerts();
+        }
+
+        if (Platform.isAndroid &&
+            await alertService.shouldPromptExactAlarmSettings()) {
+          final dialogCtx = rootNavigatorKey.currentContext;
+          if (dialogCtx != null && dialogCtx.mounted) {
+            final openSettings = await showAppDialog<bool>(
+              context: dialogCtx,
+              builder: (ctx) => AppDialog.alert(
+                title: const Text(AppText.exactAlarmDialogTitle),
+                description: const Text(AppText.exactAlarmDialogMessage),
+                actions: [
+                  AppButton.ghost(
+                    onPressed: () => closeAppModal<bool>(ctx, false),
+                    child: const Text(AppText.actionCancel),
+                  ),
+                  AppButton(
+                    onPressed: () => closeAppModal<bool>(ctx, true),
+                    child: const Text(AppText.exactAlarmOpenSettings),
+                  ),
+                ],
+              ),
+            );
+            if (openSettings == true) {
+              await alertService.openExactAlarmSettings();
+            }
+          }
+        }
+
+        final coordinator = container.read(backupCoordinatorProvider);
+        await coordinator.ensureDefaultBackupFolderOnStartup();
+        await coordinator.runAutoBackupOnLaunch();
       },
     ),
   );
@@ -107,12 +160,19 @@ class MoneyLendingApp extends ConsumerStatefulWidget {
 class _MoneyLendingAppState extends ConsumerState<MoneyLendingApp>
     with WidgetsBindingObserver {
   late final router = createAppRouter();
+  late final NotificationService _notificationService;
   bool? _lastAppliedSecureFlag;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _notificationService = ref.read(notificationServiceProvider);
+    _notificationService.setRoutePayloadHandler((payload) {
+      if (mounted && payload.isNotEmpty) {
+        router.go(payload);
+      }
+    });
   }
 
   @override
@@ -123,11 +183,13 @@ class _MoneyLendingAppState extends ConsumerState<MoneyLendingApp>
       ref.read(backupCoordinatorProvider).runAutoBackupOnBackground();
     } else if (state == AppLifecycleState.resumed) {
       ref.read(appLockControllerProvider.notifier).checkInactivityTimeout();
+      unawaited(ref.read(alertServiceProvider).onAppResumed());
     }
   }
 
   @override
   void dispose() {
+    _notificationService.setRoutePayloadHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     router.dispose();
     super.dispose();

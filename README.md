@@ -1,17 +1,14 @@
 # money_lending
 
-A new Flutter project.
+Money Lending ledger application targeting Android and Windows.
 
-## Getting Started
+## Toolchain & Lint Note (Step 1 Gate)
 
-This project is a starting point for a Flutter application.
+```text
+Flutter 3.50.1 • channel stable • https://github.com/flutter/flutter.git
+Framework • revision ae9b586f34 (3 weeks ago) • 2026-11-18 17:01:07 -0800
+Engine • hash 51379e6df48ea8ee7205623b90fe66491cad8df3 (revision 4d35714800) (23 days ago) • 2026-11-18 01:50:07.000Z
+Tools • Dart 3.14.0 • DevTools 2.61.0
+```
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- `riverpod_lint` and `custom_lint` are omitted to avoid analyzer plugin conflicts with `freezed`, `drift_dev`, and `json_serializable`; static enforcement uses `very_good_analysis` alongside `test/architecture/master_architecture_test.dart`.

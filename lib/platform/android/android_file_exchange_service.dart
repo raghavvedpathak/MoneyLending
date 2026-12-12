@@ -20,6 +20,17 @@ class AndroidFileExchangeService implements FileExchangeService {
   const AndroidFileExchangeService();
 
   @override
+  Future<BackupFolderRef?> resolveDefaultBackupFolder() async => null;
+
+  @override
+  Future<void> ensureLayout(BackupFolderRef ref) async {
+    await _safChannel.invokeMethod<void>(
+      'ensureLayout',
+      {'treeUri': ref.uriOrPath},
+    );
+  }
+
+  @override
   Future<BackupFolderRef?> pickBackupFolder() async {
     final res =
         await _safChannel.invokeMapMethod<String, dynamic>('pickBackupFolder');

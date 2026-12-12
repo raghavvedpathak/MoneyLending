@@ -6,14 +6,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/media/photo_pipeline.dart';
 import '../core/platform/platform_interfaces.dart';
 import '../core/platform/platform_providers.dart';
+import '../platform/android/android_alert_service.dart';
 import '../platform/android/android_app_lock_service.dart';
 import '../platform/android/android_file_exchange_service.dart';
+import '../platform/android/android_notification_service.dart';
 import '../platform/android/android_pdf_delivery_service.dart';
 import '../platform/android/android_photo_picker_service.dart';
 import '../platform/android/android_screen_security_service.dart';
 import '../platform/shared/secure_storage_pin_store.dart';
+import '../platform/windows/windows_alert_service.dart';
 import '../platform/windows/windows_app_lock_service.dart';
 import '../platform/windows/windows_file_exchange_service.dart';
+import '../platform/windows/windows_notification_service.dart';
 import '../platform/windows/windows_pdf_delivery_service.dart';
 import '../platform/windows/windows_photo_picker_service.dart';
 import '../platform/windows/windows_screen_security_service.dart';
@@ -63,6 +67,24 @@ void ensurePlatformServicesRegistered() {
 
   PlatformServiceRegistry.pinSecureStorageFactory = () {
     return const SecureStoragePinStore();
+  };
+
+  PlatformServiceRegistry.notificationServiceFactory = () {
+    if (Platform.isAndroid) {
+      return AndroidNotificationService();
+    }
+    return WindowsNotificationService();
+  };
+
+  PlatformServiceRegistry.alertServiceFactory = (deps) {
+    if (Platform.isAndroid) {
+      final notif = deps.notificationService;
+      return AndroidAlertService(
+        notificationService:
+            notif is AndroidNotificationService ? notif : null,
+      );
+    }
+    return WindowsAlertService(deps: deps);
   };
 }
 

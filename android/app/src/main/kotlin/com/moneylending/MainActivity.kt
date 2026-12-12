@@ -3,7 +3,9 @@ package com.moneylending
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -15,14 +17,18 @@ import java.io.FileInputStream
 import java.util.concurrent.Executors
 
 /**
- * MainActivity wiring window screenshot/Recents security (FLAG_SECURE) and
- * Storage Access Framework (SAF) folder backup operations (B-SPIKE-1, R63-7).
+ * MainActivity wiring:
+ * - FLAG_SECURE screen security (`com.moneylending/security`)
+ * - Storage Access Framework folder backup (`com.moneylending/saf_backup`, D64, B-SPIKE-1)
+ * - Exact-alarm settings screen (`com.moneylending/exact_alarm`, Step 11A)
  */
 class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val SECURITY_CHANNEL = "com.moneylending/security"
         private const val SAF_CHANNEL = "com.moneylending/saf_backup"
+        private const val EXACT_ALARM_CHANNEL = "com.moneylending/exact_alarm"
         private const val REQUEST_PICK_BACKUP_TREE = 9010
+        private const val MONEY_LENDING_DIR = "MoneyLending"
     }
 
     private var pendingFolderResult: MethodChannel.Result? = null
@@ -57,6 +63,43 @@ class MainActivity : FlutterFragmentActivity() {
         ).setMethodCallHandler { call, result ->
             handleSafCall(call, result)
         }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            EXACT_ALARM_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "openExactAlarmSettings" -> {
+                    openExactAlarmSettings()
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun openExactAlarmSettings() {
+        runOnUiThread {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                startActivity(intent)
+            } catch (_: Exception) {
+                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:$packageName")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(fallback)
+            }
+        }
     }
 
     private fun handleSafCall(call: MethodCall, result: MethodChannel.Result) {
@@ -74,14 +117,40 @@ class MainActivity : FlutterFragmentActivity() {
                             Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
                             Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
                     )
+                    // D64: open the system folder picker at Documents when supported (API 26+)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        val docsInitialUri = Uri.parse(
+                            "content://com.android.externalstorage.documents/document/primary%3ADocuments"
+                        )
+                        putExtra(DocumentsContract.EXTRA_INITIAL_URI, docsInitialUri)
+                    }
                 }
                 startActivityForResult(intent, REQUEST_PICK_BACKUP_TREE)
             }
             "isInsideAppData" -> {
                 val uriStr = call.argument<String>("treeUri") ?: ""
-                val authority = Uri.parse(uriStr).authority ?: ""
-                val appId = packageName
-                result.success(authority.startsWith(appId))
+                val parsed = Uri.parse(uriStr)
+                val authority = parsed.authority ?: ""
+                val decoded = Uri.decode(uriStr).lowercase()
+                val appId = packageName.lowercase()
+                val isInside = authority.lowercase().startsWith(appId) ||
+                    decoded.contains("android/data/$appId") ||
+                    decoded.contains("android/obb/$appId")
+                result.success(isInside)
+            }
+            "ensureLayout" -> ioExecutor.execute {
+                try {
+                    val treeUri = Uri.parse(call.argument<String>("treeUri")!!)
+                    val root = resolveMoneyLendingRoot(treeUri, createIfMissing = true)
+                        ?: throw IllegalStateException("Cannot access or create MoneyLending folder")
+                    for (sub in listOf("Backups", "Photos/borrowers", "Photos/ornaments")) {
+                        resolveRelativeFrom(root, sub, createIfMissing = true)
+                            ?: throw IllegalStateException("Cannot create subfolder: $sub")
+                    }
+                    runOnUiThread { result.success(null) }
+                } catch (e: Exception) {
+                    runOnUiThread { result.error("SAF_LAYOUT_ERROR", e.message, null) }
+                }
             }
             "listFiles" -> ioExecutor.execute {
                 try {
@@ -180,7 +249,8 @@ class MainActivity : FlutterFragmentActivity() {
                         ?: throw IllegalStateException("Source file not found: $fromName")
                     val finalTarget = findNonCollidingName(dir, toName)
                     val renamed = try {
-                        DocumentsContract.renameDocument(contentResolver, doc.uri, finalTarget) != null || doc.renameTo(finalTarget)
+                        DocumentsContract.renameDocument(contentResolver, doc.uri, finalTarget) != null ||
+                            doc.renameTo(finalTarget)
                     } catch (_: Exception) {
                         false
                     }
@@ -252,17 +322,41 @@ class MainActivity : FlutterFragmentActivity() {
             } catch (_: SecurityException) {
             }
             val doc = DocumentFile.fromTreeUri(this, treeUri)
-            val label = doc?.name ?: treeUri.lastPathSegment ?: "Backup folder"
+            val baseName = doc?.name ?: treeUri.lastPathSegment ?: "Documents"
+            val label = if (baseName.equals(MONEY_LENDING_DIR, ignoreCase = true)) {
+                "Documents/$MONEY_LENDING_DIR"
+            } else {
+                "$baseName/$MONEY_LENDING_DIR"
+            }
             pending.success(mapOf("uri" to treeUri.toString(), "displayName" to label))
         }
     }
 
-    private fun resolveSubfolder(
+    /**
+     * D64 rule: if the granted tree itself is named `MoneyLending`, use it directly;
+     * otherwise find or create `MoneyLending` inside it (never duplicating).
+     */
+    private fun resolveMoneyLendingRoot(
         treeUri: Uri,
+        createIfMissing: Boolean
+    ): DocumentFile? {
+        val granted = DocumentFile.fromTreeUri(this, treeUri) ?: return null
+        if (granted.name?.equals(MONEY_LENDING_DIR, ignoreCase = true) == true) {
+            return granted
+        }
+        val existing = granted.findFile(MONEY_LENDING_DIR)
+        if (existing != null && existing.isDirectory) {
+            return existing
+        }
+        return if (createIfMissing) granted.createDirectory(MONEY_LENDING_DIR) else null
+    }
+
+    private fun resolveRelativeFrom(
+        root: DocumentFile,
         subfolder: String,
         createIfMissing: Boolean
     ): DocumentFile? {
-        var current = DocumentFile.fromTreeUri(this, treeUri) ?: return null
+        var current = root
         val trimmed = subfolder.trim().trim('/')
         if (trimmed.isEmpty()) return current
         for (segment in trimmed.split('/')) {
@@ -277,6 +371,16 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
         return current
+    }
+
+    private fun resolveSubfolder(
+        treeUri: Uri,
+        subfolder: String,
+        createIfMissing: Boolean
+    ): DocumentFile? {
+        val root = resolveMoneyLendingRoot(treeUri, createIfMissing = createIfMissing)
+            ?: return null
+        return resolveRelativeFrom(root, subfolder, createIfMissing = createIfMissing)
     }
 
     private fun findNonCollidingName(dir: DocumentFile, baseName: String): String {

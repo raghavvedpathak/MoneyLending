@@ -7,10 +7,13 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../clock/clock.dart';
 import '../../domain/app_settings.dart';
+import '../../domain/date_only.dart';
 import '../../domain/exceptions.dart';
 import '../../domain/photo_store.dart';
 import '../../domain/repositories.dart';
 import '../../engine/ledger_engine.dart' as engine;
+import '../../format/format.dart';
+import '../../navigation/app_route.dart';
 import '../../pdf/temp_share_cleanup.dart';
 import '../../platform/platform_interfaces.dart';
 import '../../ui/app_text.dart';
@@ -117,6 +120,7 @@ class BackupCoordinator {
   final FileExchangeService fileExchange;
   final PhotoStore photoStore;
   final BackupRestoreService restoreService;
+  final NotificationService? notificationService;
   final Future<Directory> Function()? tempDirectoryProvider;
 
   bool _isRunning = false;
@@ -127,13 +131,15 @@ class BackupCoordinator {
     required this.fileExchange,
     required this.photoStore,
     required this.restoreService,
+    this.notificationService,
     this.tempDirectoryProvider,
   });
 
   bool get isBusy => _isRunning;
 
-  /// Prompts folder picker, rejects folders inside app data (D38), and persists
-  /// selection into `settings.backupFolder`. Returns the selected ref or `null` if cancelled.
+  /// Prompts folder picker, rejects folders inside app data (D38), persists
+  /// selection into `settings.backupFolder`, and ensures D64 layout immediately.
+  /// Returns the selected ref or `null` if cancelled.
   Future<BackupFolderRef?> pickAndSaveBackupFolder() async {
     final picked = await fileExchange.pickBackupFolder();
     if (picked == null) return null;
@@ -143,7 +149,29 @@ class BackupCoordinator {
     await settingsRepository.updateDeviceLocalSettings(
       backupFolder: encodeBackupFolderRef(picked),
     );
+    await fileExchange.ensureLayout(picked);
     return picked;
+  }
+
+  /// Ensures the fixed `Documents\MoneyLending` backup folder and sub-folders exist
+  /// automatically on Windows at startup without prompting (D64).
+  /// On Android, `resolveDefaultBackupFolder()` returns `null` (user grants once via SAF).
+  Future<void> ensureDefaultBackupFolderOnStartup() async {
+    try {
+      final settings = await settingsRepository.getSettingsOnce();
+      var folder = decodeBackupFolderRef(settings.backupFolder);
+      if (folder == null) {
+        folder = await fileExchange.resolveDefaultBackupFolder();
+        if (folder == null) return;
+        if (await fileExchange.isInsideAppData(folder)) return;
+        await settingsRepository.updateDeviceLocalSettings(
+          backupFolder: encodeBackupFolderRef(folder),
+        );
+      }
+      await fileExchange.ensureLayout(folder);
+    } on Object {
+      // Non-fatal at startup; Settings and backup reminder surface any issue.
+    }
   }
 
   /// Validates and saves an explicit [BackupFolderRef] (e.g. from settings or test).
@@ -156,40 +184,95 @@ class BackupCoordinator {
     );
   }
 
-  /// Launch automatic backup trigger (10-minute rule, R614-5). Never throws.
+  /// Launch automatic backup trigger (10-minute rule, D66 empty-DB skip, R614-5). Never throws.
   Future<FolderBackupResult?> runAutoBackupOnLaunch() async {
-    return _runAutoBackup(minCooldownMs: launchMinCooldownMs);
+    return _runAutoBackup(trigger: engine.AutoBackupTrigger.launch);
   }
 
-  /// App-going-to-background (`hidden` / `paused`) or Windows close trigger
-  /// (ignores 10-minute launch rule; applies 60-second anti-churn guard, R612-6).
+  /// App-going-to-background (`hidden` / `paused`) trigger
+  /// (ignores 10-minute launch rule; applies 60-second anti-churn guard, D66, R612-6).
   Future<FolderBackupResult?> runAutoBackupOnBackground() async {
-    return _runAutoBackup(minCooldownMs: backgroundMinCooldownMs);
+    return _runAutoBackup(trigger: engine.AutoBackupTrigger.background);
+  }
+
+  /// Windows window-close automatic backup trigger (D42, D66). Never throws.
+  Future<FolderBackupResult?> runAutoBackupOnWindowsClose() async {
+    return _runAutoBackup(trigger: engine.AutoBackupTrigger.windowsClose);
+  }
+
+  Future<bool> _hasAnyRecordsOrParties() async {
+    final hasBorrower =
+        await (db.select(db.borrowers)..limit(1)).getSingleOrNull() != null;
+    if (hasBorrower) return true;
+    final hasLender =
+        await (db.select(db.lenders)..limit(1)).getSingleOrNull() != null;
+    if (hasLender) return true;
+    final hasRecord =
+        await (db.select(db.records)..limit(1)).getSingleOrNull() != null;
+    return hasRecord;
+  }
+
+  Future<void> _postBackupSavedNotification(DateTime nowUtc) async {
+    final svc = notificationService;
+    if (svc == null) return;
+    try {
+      final localDt = nowUtc.toLocal();
+      final hh = localDt.hour.toString().padLeft(2, '0');
+      final mm = localDt.minute.toString().padLeft(2, '0');
+      final dateTimeText =
+          '${formatDate(DateOnly.fromDateTime(localDt))}, $hh:$mm';
+      await svc.post(
+        AppNotificationChannels.backup,
+        AppNotificationIds.backupSuccess,
+        AppText.notifBackupTitle,
+        AppText.formatBackupSavedNotification(dateTimeText),
+        AppRoute.settings.path,
+      );
+    } on Object {
+      // Never block or fail backup lifecycle if OS notifications are unavailable.
+    }
+  }
+
+  Future<void> _postBackupFailedNotification(String reason) async {
+    final svc = notificationService;
+    if (svc == null) return;
+    try {
+      await svc.post(
+        AppNotificationChannels.backupFailed,
+        AppNotificationIds.backupFailed,
+        AppText.notifBackupTitle,
+        AppText.formatBackupFailedNotification(reason),
+        AppRoute.settings.path,
+      );
+    } on Object {
+      // Never block or fail backup lifecycle if OS notifications are unavailable.
+    }
   }
 
   Future<FolderBackupResult?> _runAutoBackup({
-    required int minCooldownMs,
+    required engine.AutoBackupTrigger trigger,
   }) async {
     if (_isRunning) return null;
     try {
       final settings = await settingsRepository.getSettingsOnce();
-      if (!settings.autoBackupEnabled) return null;
       final folder = decodeBackupFolderRef(settings.backupFolder);
-      if (folder == null) return null;
-
-      // Skip when nothing changed since last backup (does not touch lastBackupAt!)
-      if (settings.dataRevision <= settings.backedUpRevision) {
+      final hasAnyData = await _hasAnyRecordsOrParties();
+      final shouldRun = engine.shouldRunAutomaticBackup(
+        trigger: trigger,
+        autoBackupEnabled: settings.autoBackupEnabled,
+        hasBackupFolder: folder != null,
+        hasAnyData: hasAnyData,
+        dataRevision: settings.dataRevision,
+        backedUpRevision: settings.backedUpRevision,
+        lastBackupUtcEpoch: settings.lastBackupAt,
+        currentUtcEpoch: Clock.nowUtcEpoch(),
+      );
+      if (!shouldRun) {
         return null;
       }
 
-      final nowEpoch = Clock.nowUtcEpoch();
-      final lastAt = settings.lastBackupAt;
-      if (lastAt != null && (nowEpoch - lastAt) < minCooldownMs) {
-        return null;
-      }
-
-      return await runFolderBackup();
-    } catch (_) {
+      return await runFolderBackup(postNotifications: true);
+    } on Object {
       // Errors are stored on settings.lastBackupError inside runFolderBackup;
       // automatic backup failure NEVER blocks or crashes the app (R63-7).
       return null;
@@ -197,15 +280,16 @@ class BackupCoordinator {
   }
 
   /// Runs one full backup to the configured backup folder:
-  /// (1) clean leftover .part files;
+  /// (1) ensure D64 layout (`Backups/`, `Photos/borrowers/`, `Photos/ornaments/`) & clean `.part`;
   /// (2) read dataRevision + full snapshot in ONE read transaction;
-  /// (3) copy missing photos 1 file at a time;
-  /// (4) encode JSON in compute(), write .part, read back & parse, rename to final
-  ///     non-colliding backup-yyyyMMdd-HHmmss.json;
-  /// (5) prune to newest 7 backups (never deleting photos);
-  /// (6) set backedUpRevision + lastBackupAt and clear lastBackupError.
+  /// (3) copy missing photos 1 file at a time into `Photos/<type>/`;
+  /// (4) encode JSON in compute(), write `.part` in `Backups/`, read back & parse, rename to final
+  ///     non-colliding `backup-yyyyMMdd-HHmmss.json` (UTC, D69);
+  /// (5) prune to newest 7 backups while preserving `lastDataBackupFile` (D66) and never deleting photos;
+  /// (6) set `backedUpRevision` + `lastBackupAt` + optional `lastDataBackupFile` and clear `lastBackupError`.
   Future<FolderBackupResult> runFolderBackup({
     Future<void> Function()? testAfterSnapshotHook,
+    bool postNotifications = false,
   }) async {
     if (_isRunning) {
       throw StateError('A backup or restore operation is already in progress');
@@ -219,11 +303,15 @@ class BackupCoordinator {
       }
 
       try {
+        await fileExchange.ensureLayout(folder);
+
         // Delete any leftover .part files from an interrupted earlier run
-        final rootFiles = await fileExchange.listFiles(folder, '');
-        for (final entry in rootFiles) {
-          if (entry.name.endsWith('.part')) {
-            await fileExchange.delete(folder, '', entry.name);
+        for (final sub in const ['Backups', '']) {
+          final existing = await fileExchange.listFiles(folder, sub);
+          for (final entry in existing) {
+            if (entry.name.endsWith('.part')) {
+              await fileExchange.delete(folder, sub, entry.name);
+            }
           }
         }
 
@@ -234,11 +322,11 @@ class BackupCoordinator {
           await testAfterSnapshotHook();
         }
 
-        // 1. Copy missing photos one file at a time via FileExchangeService
+        // 1. Copy missing photos one file at a time via FileExchangeService (D64: Photos/)
         int copiedPhotos = 0;
         final existingBySubdir = <String, Set<String>>{};
         for (final photoRef in snapshot.referencedPhotos()) {
-          final subfolder = 'images/${photoRef.folder.dirName}';
+          final subfolder = 'Photos/${photoRef.folder.dirName}';
           final existingNames = existingBySubdir[subfolder] ??= {
             for (final f in await fileExchange.listFiles(folder, subfolder))
               f.name,
@@ -259,31 +347,32 @@ class BackupCoordinator {
           copiedPhotos++;
         }
 
-        // 2. Encode JSON off UI thread in compute()
-        final nowLocal = Clock.now();
+        // 2. Encode JSON off UI thread in compute() using UTC timestamp (D69)
+        final nowUtc = Clock.nowUtc();
         final jsonText = await compute(
           _encodeSnapshotInIsolate,
           _EncodeBackupJob(
             snapshot: snapshot,
-            exportedAtUtc: nowLocal.toUtc(),
+            exportedAtUtc: nowUtc,
           ),
         );
         final jsonBytes = Uint8List.fromList(utf8.encode(jsonText));
 
-        final stamp = backupStamp(nowLocal);
+        final stamp = backupStamp(nowUtc);
         final targetFinalBase = 'backup-$stamp.json';
-        final existingRootsAfter = {
-          for (final f in await fileExchange.listFiles(folder, '')) f.name,
+        final existingBackupsAfter = {
+          for (final f in await fileExchange.listFiles(folder, 'Backups'))
+            f.name,
         };
         final nonCollidingFinal = _resolveNonCollidingName(
-          existingRootsAfter,
+          existingBackupsAfter,
           targetFinalBase,
         );
         final partBase = '$nonCollidingFinal.part';
 
         final writtenPartName = await fileExchange.writeBytes(
           folder,
-          '',
+          'Backups',
           partBase,
           jsonBytes,
         );
@@ -291,7 +380,7 @@ class BackupCoordinator {
         // Read back .part & verify valid JSON before renaming (R63-7)
         try {
           final readBackBytes =
-              await fileExchange.readBytes(folder, '', writtenPartName);
+              await fileExchange.readBytes(folder, 'Backups', writtenPartName);
           final parsed = jsonDecode(utf8.decode(readBackBytes));
           if (parsed is! Map ||
               parsed['backupVersion'] != BackupSerializer.currentVersion) {
@@ -301,32 +390,50 @@ class BackupCoordinator {
           }
         } catch (e) {
           try {
-            await fileExchange.delete(folder, '', writtenPartName);
-          } catch (_) {}
+            await fileExchange.delete(folder, 'Backups', writtenPartName);
+          } on Object {
+            // Ignore secondary cleanup failure.
+          }
           rethrow;
         }
 
         final renameRes = await fileExchange.rename(
           folder,
-          '',
+          'Backups',
           writtenPartName,
           nonCollidingFinal,
         );
 
-        // 3. Keep newest 7 backup files, deleting older ones; photos are NEVER deleted
-        final updatedRootList = await fileExchange.listFiles(folder, '');
-        final sortedBackups = sortBackupEntriesNewestFirst(updatedRootList);
+        final snapshotHasData = snapshot.borrowers.isNotEmpty ||
+            snapshot.lenders.isNotEmpty ||
+            snapshot.records.isNotEmpty;
+        final protectedDataFile =
+            snapshotHasData ? renameRes.finalName : settings.lastDataBackupFile;
+
+        // 3. Keep newest 7 backup files + protected lastDataBackupFile (D66); photos are NEVER deleted
+        final updatedBackupsList =
+            await fileExchange.listFiles(folder, 'Backups');
+        final sortedBackups = sortBackupEntriesNewestFirst(updatedBackupsList);
         for (int i = maxRetainedBackups; i < sortedBackups.length; i++) {
-          await fileExchange.delete(folder, '', sortedBackups[i].fileName);
+          final candidate = sortedBackups[i].fileName;
+          if (protectedDataFile != null && candidate == protectedDataFile) {
+            continue;
+          }
+          await fileExchange.delete(folder, 'Backups', candidate);
         }
 
-        // 4. Persist backedUpRevision + lastBackupAt ONLY after verified backup
+        // 4. Persist backedUpRevision + lastBackupAt (+ lastDataBackupFile when non-empty) ONLY after verified backup
         final finishEpoch = Clock.nowUtcEpoch();
         await settingsRepository.updateBackupMetadata(
           backedUpRevision: snapshot.dataRevision,
           lastBackupAt: finishEpoch,
           clearLastBackupError: true,
+          lastDataBackupFile: snapshotHasData ? renameRes.finalName : null,
         );
+
+        if (postNotifications) {
+          await _postBackupSavedNotification(nowUtc);
+        }
 
         return FolderBackupResult(
           fileName: renameRes.finalName,
@@ -339,6 +446,9 @@ class BackupCoordinator {
         await settingsRepository.updateBackupMetadata(
           lastBackupError: e.toString(),
         );
+        if (postNotifications) {
+          await _postBackupFailedNotification(e.toString());
+        }
         rethrow;
       }
     } finally {
@@ -355,17 +465,17 @@ class BackupCoordinator {
     }
     _isRunning = true;
     try {
-      final nowLocal = Clock.now();
+      final nowUtc = Clock.nowUtc();
       final snapshot = await BackupRestoreService.readFullSnapshot(db);
       final jsonText = await compute(
         _encodeSnapshotInIsolate,
         _EncodeBackupJob(
           snapshot: snapshot,
-          exportedAtUtc: nowLocal.toUtc(),
+          exportedAtUtc: nowUtc,
         ),
       );
       final bytes = Uint8List.fromList(utf8.encode(jsonText));
-      final suggestedName = 'moneylending-data-${backupStamp(nowLocal)}.json';
+      final suggestedName = 'moneylending-data-${backupStamp(nowUtc)}.json';
 
       if (isWindowsPlatform) {
         return await fileExchange.saveAs(
@@ -385,10 +495,20 @@ class BackupCoordinator {
       }
       final tempFile = File(p.join(exportsDir.path, suggestedName));
       await tempFile.writeAsBytes(bytes, flush: true);
-      await fileExchange.shareFile(
-        tempFile.path,
-        AppText.actionExportDataOnly,
-      );
+      try {
+        await fileExchange.shareFile(
+          tempFile.path,
+          AppText.actionExportDataOnly,
+        );
+      } finally {
+        try {
+          if (await tempFile.exists()) {
+            await tempFile.delete();
+          }
+        } on Object {
+          // Ignore temp file deletion errors.
+        }
+      }
       return null;
     } finally {
       _isRunning = false;

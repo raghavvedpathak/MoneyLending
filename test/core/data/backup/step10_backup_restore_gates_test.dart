@@ -23,6 +23,43 @@ import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/platform/windows/windows_file_exchange_service.dart';
 import 'package:path/path.dart' as p;
 
+class _RecordingNotificationService implements NotificationService {
+  final List<({String channelId, int id, String title, String body, String payload})>
+      posted = [];
+
+  @override
+  Future<void> ensureChannels() async {}
+
+  @override
+  Future<bool> requestPermissionIfNeeded() async => true;
+
+  @override
+  Future<void> post(
+    String channelId,
+    int notificationId,
+    String title,
+    String body,
+    String routePayload,
+  ) async {
+    posted.add((
+      channelId: channelId,
+      id: notificationId,
+      title: title,
+      body: body,
+      payload: routePayload,
+    ));
+  }
+
+  @override
+  Future<void> cancel(int notificationId) async {}
+
+  @override
+  Future<String?> getInitialRoutePayload() async => null;
+
+  @override
+  void setRoutePayloadHandler(void Function(String payload)? handler) {}
+}
+
 Uint8List _makeJpeg({int width = 120, int height = 90}) {
   final image = img.Image(width: width, height: height);
   img.fill(image, color: img.ColorRgb8(60, 120, 200));
@@ -1110,12 +1147,12 @@ void main() {
         expect(listed.first.fileName, equals(names.last));
         expect(listed.any((e) => e.fileName == names.first), isFalse);
         expect(
-          File(p.join(winDir.path, 'images', 'borrowers', 'CUST26-27-01_abcd1234.jpg'))
+          File(p.join(winDir.path, 'Photos', 'borrowers', 'CUST26-27-01_abcd1234.jpg'))
               .existsSync(),
           isTrue,
         );
 
-        await File(p.join(winDir.path, names[1]))
+        await File(p.join(winDir.path, 'Backups', names[1]))
             .setLastModified(DateTime(2030, 1, 1));
         final listedAfterMtime = await winRestore.listBackupFiles(winRef);
         expect(listedAfterMtime.first.fileName, equals(names.last));
@@ -1195,6 +1232,92 @@ void main() {
         expect(manifest.contains('MANAGE_EXTERNAL_STORAGE'), isFalse);
         expect(manifest.contains('WRITE_EXTERNAL_STORAGE'), isFalse);
         expect(manifest.contains('READ_EXTERNAL_STORAGE'), isFalse);
+      },
+    );
+
+    test(
+      'D64/D65/D66: Empty DB skips auto-backup, lastDataBackupFile survives >7 empty backups, notifications post on save/fail, Windows ensureLayout creates subdirs',
+      () async {
+        final notifications = _RecordingNotificationService();
+        final coord = BackupCoordinator(
+          db: db,
+          settingsRepository: settingsRepo,
+          fileExchange: fakeExchange,
+          photoStore: photoStore,
+          restoreService: restoreService,
+          notificationService: notifications,
+        );
+        const folder = BackupFolderRef(uriOrPath: 'mem://d64', displayName: 'd64');
+        await coord.setBackupFolder(folder);
+
+        // Empty DB with raised dataRevision (e.g. business info change) skips auto-backup (D66)
+        await settingsRepo.updateBusinessSettings(name: 'Shop Only');
+        expect(await coord.runAutoBackupOnLaunch(), isNull);
+        expect(notifications.posted, isEmpty);
+
+        // Seed data -> auto-backup runs, ensures D64 layout, sets lastDataBackupFile, posts D65 saved notification
+        await db.transactionWithDataRevision(() async {
+          await _seedSimpleData(db);
+        });
+        final savedRes = await coord.runAutoBackupOnLaunch();
+        expect(savedRes, isNotNull);
+        expect(fakeExchange.ensureLayoutCallCount, equals(1));
+        expect(notifications.posted.length, equals(1));
+        expect(notifications.posted.last.id, equals(AppNotificationIds.backupSuccess));
+        expect(
+          notifications.posted.last.body,
+          contains('Documents/MoneyLending'),
+        );
+
+        final afterSave = await settingsRepo.getSettingsOnce();
+        final protectedName = afterSave.lastDataBackupFile;
+        expect(protectedName, equals(savedRes!.fileName));
+
+        // Clear all data, then run 8 manual backups -> protected data backup stays in Backups/
+        await settingsRepo.clearAllData();
+        for (var i = 1; i <= 8; i++) {
+          Clock.setTestDateTime(DateTime(2026, 9, 21, 10, 0, i));
+          await coord.runFolderBackup();
+        }
+        final listedAfterPrune = await restoreService.listBackupFiles(folder);
+        expect(
+          listedAfterPrune.any((e) => e.fileName == protectedName),
+          isTrue,
+        );
+
+        // Failure on auto-backup posts D65 failure notification
+        await db.transactionWithDataRevision(() async {
+          await _seedSimpleData(db, borrowerId: 'b-2', recordId: 'r-2');
+        });
+        fakeExchange.unwritableFolders.add('mem://d64');
+        Clock.setTestDateTime(DateTime(2026, 9, 22, 10, 0, 0));
+        expect(await coord.runAutoBackupOnLaunch(), isNull);
+        expect(notifications.posted.last.id, equals(AppNotificationIds.backupFailed));
+        expect(notifications.posted.last.body, startsWith('Backup failed:'));
+
+        // Windows ensureLayout creates Backups/, Photos/borrowers/, Photos/ornaments/
+        final winDir = Directory(p.join(tempRoot.path, 'win_layout_test'));
+        await winDir.create(recursive: true);
+        const winEx = WindowsFileExchangeService();
+        final winRef = BackupFolderRef(uriOrPath: winDir.path, displayName: 'win_layout_test');
+        expect(await winEx.isInsideAppData(winRef), isFalse);
+        await winEx.ensureLayout(winRef);
+        expect(Directory(p.join(winDir.path, 'Backups')).existsSync(), isTrue);
+        expect(Directory(p.join(winDir.path, 'Photos', 'borrowers')).existsSync(), isTrue);
+        expect(Directory(p.join(winDir.path, 'Photos', 'ornaments')).existsSync(), isTrue);
+
+        // ensureDefaultBackupFolderOnStartup auto-sets & creates layout when unset
+        await settingsRepo.resetApp();
+        fakeExchange.defaultBackupFolder =
+            const BackupFolderRef(uriOrPath: 'mem://win_docs', displayName: r'Documents\MoneyLending');
+        final prevLayoutCount = fakeExchange.ensureLayoutCallCount;
+        await coord.ensureDefaultBackupFolderOnStartup();
+        final postStartupSettings = await settingsRepo.getSettingsOnce();
+        expect(
+          decodeBackupFolderRef(postStartupSettings.backupFolder)?.uriOrPath,
+          equals('mem://win_docs'),
+        );
+        expect(fakeExchange.ensureLayoutCallCount, equals(prevLayoutCount + 1));
       },
     );
   });

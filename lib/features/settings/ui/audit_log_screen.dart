@@ -1,14 +1,9 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/data/providers/repository_providers.dart';
-import '../../../core/domain/audit_entry.dart';
-import '../../../core/domain/date_only.dart';
 import '../../../core/domain/enums.dart';
-import '../../../core/format/format.dart';
 import '../../../core/ui/app_ui.dart';
+import '../providers/audit_log_provider.dart';
 
 /// Read-only Audit Log screen under Settings (`AuditLogRoute`), filterable by
 /// record/party ID and action (§Step 7).
@@ -34,7 +29,8 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final entriesAsync = ref.watch(allAuditEntriesProvider);
+    final theme = Theme.of(context);
+    final entriesAsync = ref.watch(auditLogEntriesProvider);
     final selectedKey = _actionFilter?.name ?? _allActionsKey;
 
     return Scaffold(
@@ -156,14 +152,7 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                         separatorBuilder: (_, _) => const Gap(AppTokens.space8),
                         itemBuilder: (context, index) {
                           final entry = filtered[index];
-                          final dateStr = formatDate(
-                            DateOnly.fromDateTime(
-                              DateTime.fromMillisecondsSinceEpoch(
-                                entry.changedAt,
-                                isUtc: true,
-                              ).toLocal(),
-                            ),
-                          );
+                          final row = formatAuditLogRow(entry);
                           return AppGlassCard(
                             padding: EdgeInsets.zero,
                             child: AppListTile(
@@ -173,12 +162,12 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                                 size: 36,
                               ),
                               title: Text(
-                                '${entry.recordDisplayId} · ${entry.action.name}',
-                                style: const TextStyle(
+                                row.title,
+                                style: theme.textTheme.bodyMedium?.copyWith(
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              subtitle: Text(_formatSubtitle(entry, dateStr)),
+                              subtitle: Text(row.subtitle),
                             ),
                           );
                         },
@@ -192,24 +181,5 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
         ),
       ),
     );
-  }
-
-  String _formatSubtitle(AuditEntry entry, String dateStr) {
-    final parts = <String>[dateStr, entry.entityKind.name];
-    if (entry.oldValue != null && entry.oldValue!.isNotEmpty) {
-      parts.add('Old: ${_compact(entry.oldValue!)}');
-    }
-    if (entry.newValue != null && entry.newValue!.isNotEmpty) {
-      parts.add('New: ${_compact(entry.newValue!)}');
-    }
-    return parts.join(' · ');
-  }
-
-  String _compact(String raw) {
-    try {
-      return jsonEncode(jsonDecode(raw));
-    } catch (_) {
-      return raw;
-    }
   }
 }

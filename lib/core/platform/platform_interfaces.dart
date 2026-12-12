@@ -1,23 +1,43 @@
 import 'dart:typed_data';
 
+import '../domain/repositories.dart';
+
 /// §1.4 Platform capability interfaces.
 ///
 /// Features import ONLY these core interfaces.
 /// Platform-specific implementations reside under `lib/platform/android`
 /// and `lib/platform/windows`.
 
-/// Storage location service: documents directory (Android) vs app support directory (Windows).
-abstract interface class StoragePathsService {
-  Future<String> getDatabaseDirectory();
-  Future<String> getMediaDirectory();
-  Future<String> getBackupDirectory();
-}
-
 /// Alert delivery: exact 10:00 alarm (Android) vs launch/resume/timer checks + toast (Windows).
 abstract interface class AlertService {
+  Future<void> initializeAlarmManager();
   Future<void> scheduleDailyTenAmAlert();
   Future<void> cancelDailyAlert();
   Future<void> checkAndShowPendingAlerts();
+  Future<void> onAppResumed();
+  Future<bool> shouldPromptExactAlarmSettings();
+  Future<void> openExactAlarmSettings();
+}
+
+/// Core dependencies injected into [PlatformServiceRegistry.alertServiceFactory]
+/// inside `lib/core/data/providers/` so platform alert implementations run daily
+/// checks without circular imports.
+class AlertDependencies {
+  const AlertDependencies({
+    required this.recordRepository,
+    required this.itemRateRepository,
+    required this.settingsRepository,
+    required this.borrowerRepository,
+    required this.lenderRepository,
+    required this.notificationService,
+  });
+
+  final RecordRepository recordRepository;
+  final ItemRateRepository itemRateRepository;
+  final SettingsRepository settingsRepository;
+  final BorrowerRepository borrowerRepository;
+  final LenderRepository lenderRepository;
+  final NotificationService notificationService;
 }
 
 /// PDF delivery: Share sheet (Android) vs Save As dialog + Open (Windows).
@@ -32,15 +52,6 @@ abstract interface class PdfDeliveryService {
 
   /// Opens a saved local PDF file using the OS viewer (Windows).
   Future<bool> openPdfFile(String filePath);
-}
-
-/// Backup file export/import: Share + picker (Android) vs Save As + picker (Windows).
-abstract interface class BackupFileService {
-  Future<String?> pickBackupFile();
-  Future<bool> saveOrShareBackup({
-    required Uint8List backupBytes,
-    required String suggestedFileName,
-  });
 }
 
 /// Opaque persisted reference to a user-chosen backup folder (D38, R615-4).
@@ -80,6 +91,14 @@ class BackupFolderFileEntry {
 /// BackupCoordinator, restore, and photo copy call ONLY this interface for
 /// backup-folder paths and never touch `dart:io` directly for them.
 abstract interface class FileExchangeService {
+  /// Returns the platform default backup folder (`Documents\MoneyLending` on Windows;
+  /// `null` on Android, where the user grants Documents once via SAF) (D64).
+  Future<BackupFolderRef?> resolveDefaultBackupFolder();
+
+  /// Ensures `MoneyLending`, `Backups/`, `Photos/borrowers/`, and `Photos/ornaments/`
+  /// exist inside [ref], creating any missing/deleted sub-folders (D64).
+  Future<void> ensureLayout(BackupFolderRef ref);
+
   Future<BackupFolderRef?> pickBackupFolder();
   Future<bool> isInsideAppData(BackupFolderRef ref);
   Future<List<BackupFolderFileEntry>> listFiles(
@@ -149,11 +168,6 @@ abstract interface class PinSecureStorage {
   Future<void> deleteAll();
 }
 
-/// Single-instance process guard (Windows: second launch focuses existing window).
-abstract interface class SingleInstanceService {
-  Future<bool> ensureSingleInstance();
-}
-
 /// Photo acquisition: Camera / photo picker (Android) vs file picker (Windows).
 abstract interface class PhotoPickerService {
   bool get canTakePhoto;
@@ -170,4 +184,40 @@ typedef ImagePickerService = PhotoPickerService;
 /// Window screenshot & Recents preview protection (Android FLAG_SECURE when app lock is enabled).
 abstract interface class ScreenSecurityService {
   Future<void> setSecureScreenEnabled(bool enabled);
+}
+
+/// Canonical notification channel IDs (D65, D69, Step 11).
+abstract final class AppNotificationChannels {
+  static const String alerts = 'moneylending_alerts';
+  static const String overshoot = 'moneylending_overshoot';
+  static const String backup = 'moneylending_backup';
+  static const String backupFailed = 'moneylending_backup_failed';
+}
+
+/// Canonical notification IDs (D65, D69, Step 11).
+abstract final class AppNotificationIds {
+  static const int backupSuccess = 2001;
+  static const int backupFailed = 2002;
+  static const int overdueGroupSummary = 3000;
+  static const int overdueBase = 3001;
+  static const int overshootGroupSummary = 4000;
+  static const int overshootBase = 4001;
+}
+
+/// Platform notification interface declared in core (D65, D69, Step 11).
+/// Implemented under `lib/platform/android` and `lib/platform/windows`.
+/// Both `BackupCoordinator` and Step 11 daily checks post ONLY through this interface.
+abstract interface class NotificationService {
+  Future<void> ensureChannels();
+  Future<bool> requestPermissionIfNeeded();
+  Future<void> post(
+    String channelId,
+    int notificationId,
+    String title,
+    String body,
+    String routePayload,
+  );
+  Future<void> cancel(int notificationId);
+  Future<String?> getInitialRoutePayload();
+  void setRoutePayloadHandler(void Function(String payload)? handler);
 }

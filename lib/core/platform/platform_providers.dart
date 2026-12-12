@@ -13,6 +13,8 @@ abstract final class PlatformServiceRegistry {
   static FileExchangeService Function()? fileExchangeFactory;
   static AppLockService Function()? appLockFactory;
   static PinSecureStorage Function()? pinSecureStorageFactory;
+  static NotificationService Function()? notificationServiceFactory;
+  static AlertService Function(AlertDependencies deps)? alertServiceFactory;
 }
 
 class _UnregisteredPhotoPickerService implements PhotoPickerService {
@@ -82,6 +84,12 @@ final pdfDeliveryServiceProvider = Provider<PdfDeliveryService>((ref) {
 
 class _UnregisteredFileExchangeService implements FileExchangeService {
   const _UnregisteredFileExchangeService();
+
+  @override
+  Future<BackupFolderRef?> resolveDefaultBackupFolder() async => null;
+
+  @override
+  Future<void> ensureLayout(BackupFolderRef ref) async {}
 
   @override
   Future<BackupFolderRef?> pickBackupFolder() async => null;
@@ -211,6 +219,69 @@ final pinSecureStorageProvider = Provider<PinSecureStorage>((ref) {
     return factory();
   }
   return InMemoryPinSecureStorage();
+});
+
+class _NoopNotificationService implements NotificationService {
+  const _NoopNotificationService();
+
+  @override
+  Future<void> ensureChannels() async {}
+
+  @override
+  Future<bool> requestPermissionIfNeeded() async => false;
+
+  @override
+  Future<void> post(
+    String channelId,
+    int notificationId,
+    String title,
+    String body,
+    String routePayload,
+  ) async {}
+
+  @override
+  Future<void> cancel(int notificationId) async {}
+
+  @override
+  Future<String?> getInitialRoutePayload() async => null;
+
+  @override
+  void setRoutePayloadHandler(void Function(String payload)? handler) {}
+}
+
+/// Fallback no-op [AlertService] used in headless tests when no platform service is bound.
+class NoopAlertService implements AlertService {
+  const NoopAlertService();
+
+  @override
+  Future<void> initializeAlarmManager() async {}
+
+  @override
+  Future<void> scheduleDailyTenAmAlert() async {}
+
+  @override
+  Future<void> cancelDailyAlert() async {}
+
+  @override
+  Future<void> checkAndShowPendingAlerts() async {}
+
+  @override
+  Future<void> onAppResumed() async {}
+
+  @override
+  Future<bool> shouldPromptExactAlarmSettings() async => false;
+
+  @override
+  Future<void> openExactAlarmSettings() async {}
+}
+
+/// Overridable provider for OS-level backup status & daily overdue notifications (D65, D69).
+final notificationServiceProvider = Provider<NotificationService>((ref) {
+  final factory = PlatformServiceRegistry.notificationServiceFactory;
+  if (factory != null) {
+    return factory();
+  }
+  return const _NoopNotificationService();
 });
 
 /// Holds processed JPEG bytes recovered at startup via Android `retrieveLostData()`

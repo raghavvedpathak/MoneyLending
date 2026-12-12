@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../clock/clock.dart';
 import '../../domain/app_settings.dart';
 import '../../domain/audit_entry.dart';
+import '../../domain/backup_models.dart';
 import '../../domain/caps.dart';
 import '../../domain/date_only.dart';
 import '../../domain/enums.dart';
@@ -18,59 +19,11 @@ import '../../domain/record_type.dart';
 import '../../domain/retired_id.dart';
 import '../../domain/risk.dart';
 import '../../engine/ledger_engine.dart';
+import '../../ui/app_text.dart';
 import 'backup_decode.dart';
 import 'backup_dtos.dart';
 
-/// Parsed major.minor backup version pair (R6-9).
-class BackupSemVer implements Comparable<BackupSemVer> {
-  final int major;
-  final int minor;
-
-  const BackupSemVer(this.major, this.minor);
-
-  static BackupSemVer? tryParse(String? raw) {
-    if (raw == null) return null;
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return null;
-    final parts = trimmed.split('.');
-    if (parts.length != 2) {
-      throw BackupValidationException(
-        'Invalid backupVersion format: "$raw"',
-        field: 'backupVersion',
-      );
-    }
-    final maj = int.tryParse(parts[0]);
-    final min = int.tryParse(parts[1]);
-    if (maj == null || min == null || maj < 0 || min < 0) {
-      throw BackupValidationException(
-        'Invalid backupVersion numbers: "$raw"',
-        field: 'backupVersion',
-      );
-    }
-    return BackupSemVer(maj, min);
-  }
-
-  @override
-  int compareTo(BackupSemVer other) {
-    final c = major.compareTo(other.major);
-    return c != 0 ? c : minor.compareTo(other.minor);
-  }
-
-  bool operator >(BackupSemVer other) => compareTo(other) > 0;
-  bool operator >=(BackupSemVer other) => compareTo(other) >= 0;
-  bool operator <(BackupSemVer other) => compareTo(other) < 0;
-  bool operator <=(BackupSemVer other) => compareTo(other) <= 0;
-
-  @override
-  bool operator ==(Object other) =>
-      other is BackupSemVer && other.major == major && other.minor == minor;
-
-  @override
-  int get hashCode => Object.hash(major, minor);
-
-  @override
-  String toString() => '$major.$minor';
-}
+export '../../domain/backup_models.dart' show BackupSemVer;
 
 /// Builds `yyyyMMdd-HHmmss` strictly from integer date/time components (R69-4).
 ///
@@ -1340,14 +1293,14 @@ abstract final class BackupSerializer {
       if (endDate != null) {
         if (endDate < startDate) {
           throw BackupValidationException(
-            'End date cannot be before start date',
+            AppText.errorEndDateBeforeStart,
             transactionId: txId,
             field: 'endDate',
           );
         }
         if (getMonthsBetween(startDate, endDate) > LedgerCaps.maxLoanMonths) {
           throw BackupValidationException(
-            'Span cannot exceed 600 months',
+            AppText.errorSpanExceeds600Months,
             transactionId: txId,
             field: 'endDate',
           );

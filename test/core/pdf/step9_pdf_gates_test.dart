@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/domain/app_settings.dart';
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/domain/enums.dart';
+import 'package:money_lending/core/domain/exceptions.dart';
 import 'package:money_lending/core/domain/ledger_item.dart';
 import 'package:money_lending/core/domain/ledger_record.dart';
 import 'package:money_lending/core/domain/party.dart';
@@ -627,6 +628,96 @@ void main() {
           tempDir.deleteSync(recursive: true);
         }
       }
+    });
+
+    test('D70 Settlement Receipt view-model & isolate PDF handle Borrower/Lender, write-off visibility, and empty items', () async {
+      // 1. Rejects ACTIVE record
+      expect(
+        () => buildSettlementReceiptViewModel(
+          record: activeBorrowerRec,
+          businessInfo: businessWithPhone,
+          today: today,
+          borrower: borrowerMarathi,
+        ),
+        throwsA(isA<RecordStatusException>()),
+      );
+
+      // 2. Settled Borrower record WITH items and write-off (totalDue > 0)
+      final withWriteOff = buildSettlementReceiptViewModel(
+        record: settledBorrowerRec.copyWith(
+          items: activeBorrowerRec.items,
+        ),
+        businessInfo: businessWithPhone,
+        today: today,
+        borrower: borrowerMarathi,
+      );
+      expect(withWriteOff.documentTitle, equals(AppText.pdfBorrowerReceiptTitle));
+      expect(withWriteOff.writtenOffLabel, equals(AppText.badgeWrittenOffAtSettlement));
+      expect(withWriteOff.writtenOffValue, isNotNull);
+      expect(withWriteOff.items.length, equals(1));
+      expect(withWriteOff.partySignatureLabel, equals(AppText.pdfSignatureBorrower));
+
+      // 3. Settled Lender record WITHOUT items and zero write-off -> omits write-off row & item table clause
+      final settledLenderRec = activeLenderRec1.copyWith(
+        status: RecordStatus.settled,
+        settledDate: today,
+        payments: const [
+          Payment(
+            id: 'pay-l-settle',
+            recordId: 'rec-l-1',
+            paymentId: 'PAY0099',
+            date: today,
+            amount: Money(2120000), // ₹20,000 + ₹1,200 (4 mos @ 1.5%)
+            interestPaid: Money(120000),
+            principalPaid: Money(2000000),
+          ),
+        ],
+      );
+      final lenderNoItems = buildSettlementReceiptViewModel(
+        record: settledLenderRec,
+        businessInfo: businessBlankPhone,
+        today: today,
+        lender: lenderInstitution,
+      );
+      expect(lenderNoItems.documentTitle, equals(AppText.pdfLenderReceiptTitle));
+      expect(lenderNoItems.writtenOffLabel, isNull);
+      expect(lenderNoItems.writtenOffValue, isNull);
+      expect(lenderNoItems.items, isEmpty);
+      expect(lenderNoItems.partySignatureLabel, equals(AppText.pdfSignatureLender));
+
+      // 4. Render valid PDFs in compute() for both Borrower & Lender receipts
+      final fonts = await PdfFontLoader.loadWithDevanagari(
+        candidateTexts: [
+          ...collectSettlementReceiptCandidateTexts(
+            businessInfo: businessWithPhone,
+            record: settledBorrowerRec.copyWith(items: activeBorrowerRec.items),
+            borrower: borrowerMarathi,
+          ),
+        ],
+      );
+      final receiptPdf = await compute(
+        generateSettlementReceiptInIsolate,
+        SettlementReceiptPdfJob(
+          record: settledBorrowerRec.copyWith(items: activeBorrowerRec.items),
+          borrower: borrowerMarathi,
+          items: activeBorrowerRec.items,
+          businessInfo: businessWithPhone,
+          fonts: fonts,
+          generatedDate: today,
+        ),
+      );
+      expect(String.fromCharCodes(receiptPdf.take(5)), equals('%PDF-'));
+      expect(receiptPdf.length, greaterThan(1500));
+
+      const PdfGenerator gen = PackagePdfGenerator();
+      final lenderReceiptPdf = await gen.generateSettlementReceipt(
+        settledLenderRec,
+        businessBlankPhone,
+        fonts,
+        lender: lenderInstitution,
+        generatedDate: today,
+      );
+      expect(String.fromCharCodes(lenderReceiptPdf.take(5)), equals('%PDF-'));
     });
   });
 }

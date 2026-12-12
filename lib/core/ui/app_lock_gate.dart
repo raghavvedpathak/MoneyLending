@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../clock/clock.dart';
-import '../data/providers/repository_providers.dart';
 import '../security/app_lock_controller.dart';
 import '../security/pin_hasher.dart';
 import 'app_ui.dart';
@@ -128,12 +127,9 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
       _errorText = null;
     });
     try {
-      await ref.read(backupCoordinatorProvider).runExclusive(
-            () => ref.read(settingsRepositoryProvider).resetApp(),
-          );
-      await ref.read(appLockControllerProvider.notifier).initializeOnStartup();
+      await ref.read(appLockControllerProvider.notifier).resetAppFromLockGate();
       _pinController.clear();
-    } catch (e) {
+    } on Object catch (e) {
       if (mounted) {
         setState(() => _errorText = 'Reset app failed: $e');
       }

@@ -1,27 +1,50 @@
 import 'dart:async';
+import 'dart:ui' show Size;
 
 import 'package:window_manager/window_manager.dart';
 
-/// Windows desktop close hook waiting at most 10 seconds for the final automatic
-/// backup to complete before closing the window (D42, §Step 10).
+/// Windows desktop window lifecycle hook:
+/// - Enforces minimum logical window size 800x480 dp (D45, §1.4)
+/// - Runs final automatic backup on close (max 10 s timeout, D42)
+/// - Notifies Step 11B alert checks on window focus / restore
 class WindowsCloseBackupHook with WindowListener {
-  final Future<void> Function() onBeforeCloseBackup;
-  bool _isClosing = false;
+  WindowsCloseBackupHook({
+    required this.onBeforeCloseBackup,
+    this.onWindowFocused,
+  });
 
-  WindowsCloseBackupHook({required this.onBeforeCloseBackup});
+  static const Size minLogicalWindowSize = Size(800, 480);
+
+  final Future<void> Function() onBeforeCloseBackup;
+  final Future<void> Function()? onWindowFocused;
+  bool _isClosing = false;
 
   Future<void> attach() async {
     try {
       await windowManager.ensureInitialized();
+      await windowManager.setMinimumSize(minLogicalWindowSize);
       await windowManager.setPreventClose(true);
       windowManager.addListener(this);
-    } catch (_) {
+    } on Object {
       // Non-fatal in headless test bindings where window_manager channel is absent.
     }
   }
 
   void detach() {
     windowManager.removeListener(this);
+  }
+
+  @override
+  void onWindowFocus() {
+    final cb = onWindowFocused;
+    if (cb != null) {
+      unawaited(cb().catchError((Object _) {}));
+    }
+  }
+
+  @override
+  void onWindowRestore() {
+    onWindowFocus();
   }
 
   @override
@@ -33,7 +56,7 @@ class WindowsCloseBackupHook with WindowListener {
         const Duration(seconds: 10),
         onTimeout: () {},
       );
-    } catch (_) {
+    } on Object {
       // Failure never blocks closing the window.
     } finally {
       await windowManager.destroy();
