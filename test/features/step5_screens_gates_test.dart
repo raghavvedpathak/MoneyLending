@@ -22,6 +22,7 @@ import 'package:money_lending/core/domain/risk.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -170,9 +171,10 @@ void main() {
       (tester) async {
         final (container, router) = await pumpApp(tester);
         try {
-          // Initially empty -> both sides show Active records: 0 & ₹0.00; All records safe today
+          // Initially empty -> both sides show Active records: 0 & ₹0.00; no D80 alert summary / no overdue banner
         expect(find.text('Active records: 0'), findsNWidgets(2));
-        expect(find.text(AppText.allRecordsSafeToday), findsOneWidget);
+        expect(find.text(AppText.allRecordsSafeToday), findsNothing);
+        expect(find.byKey(const Key('dash_overdue_banner')), findsNothing);
 
         // Seed 1 borrower record + 1 lender record such that netInterest > 0
         final b = await container
@@ -330,15 +332,16 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
         await _pumpUntilSettled(tester);
 
-        // Safe record gets NO alert card; Risk Summary green; Stale-rate banner visible with 10 September 2026; NO Overdue banner!
+        // Safe record: D80 removed Collection Alerts cards/Risk Summary; Stale-rate banner visible; NO Overdue banner!
         expect(find.byKey(ValueKey('alert_card_${rec.id}')), findsNothing);
-        expect(find.text(AppText.allRecordsSafeToday), findsOneWidget);
+        expect(find.text(AppText.allRecordsSafeToday), findsNothing);
+        expect(find.text(AppText.dashboardCollectionsTitle), findsNothing);
         expect(
           find.text(
               AppText.formatStaleRatesBanner(const DateOnly(2026, 9, 10))),
           findsOneWidget,
         );
-        expect(find.textContaining('overdue'), findsNothing);
+        expect(find.byKey(const Key('dash_overdue_banner')), findsNothing);
 
         // Tap Stale-rate banner -> scrolls cleanly to Rate Management Card
         await tester.tap(
@@ -347,45 +350,25 @@ void main() {
         );
         await _pumpUntilSettled(tester);
 
-        // D50 / D68 Add Category row + Manage button + Gold row are visible on Dashboard
-        expect(find.byKey(const Key('dash_add_category_btn')), findsOneWidget);
-        expect(find.byKey(const Key('dash_add_category_name')), findsOneWidget);
+        // D81: Dashboard has NO Add category row; lists Gold first, Silver second ("Rate not set") + Manage button
+        expect(find.byKey(const Key('dash_add_category_btn')), findsNothing);
+        expect(find.byKey(const Key('dash_add_category_name')), findsNothing);
         expect(find.byKey(const Key('dash_manage_rates_btn')), findsOneWidget);
         expect(find.byKey(const ValueKey('dash_rate_Gold')), findsOneWidget);
-
-        // D50 Add Category validations inline on Dashboard
-        await tester.ensureVisible(find.byKey(const Key('dash_add_category_btn')));
-        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
-        await _pumpUntilSettled(tester);
-        expect(find.text(AppText.errorCategoryNameBlank), findsOneWidget);
-
-        await tester.enterText(
-            find.byKey(const Key('dash_add_category_name')), 'gOlD');
-        await tester.enterText(
-            find.byKey(const Key('dash_add_category_rate')), '100');
-        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
-        await _pumpUntilSettled(tester);
-        expect(find.text(AppText.errorCategoryAlreadyExists), findsOneWidget);
-
-        await tester.enterText(
-            find.byKey(const Key('dash_add_category_name')), 'Bronze');
-        await tester.enterText(
-            find.byKey(const Key('dash_add_category_rate')), '0');
-        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
-        await _pumpUntilSettled(tester);
-        expect(find.text(AppText.errorRateMustBePositive), findsOneWidget);
-
-        await tester.enterText(
-            find.byKey(const Key('dash_add_category_rate')), '100001');
-        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
-        await _pumpUntilSettled(tester);
-        expect(find.text(AppText.errorItemRateExceedsCap), findsOneWidget);
-
-        await tester.enterText(
-            find.byKey(const Key('dash_add_category_rate')), '500');
-        await tester.tap(find.byKey(const Key('dash_add_category_btn')));
-        await _pumpUntilSettled(tester);
-        expect(find.byKey(const ValueKey('dash_rate_Bronze')), findsOneWidget);
+        expect(find.byKey(const ValueKey('dash_rate_Silver')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('dash_rate_Silver')),
+            matching: find.text(AppText.rateNotSet),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey('dash_rate_Gold'))).dy,
+          lessThan(
+            tester.getTopLeft(find.byKey(const ValueKey('dash_rate_Silver'))).dy,
+          ),
+        );
 
         // Zero-rate & over-cap (> ₹1,00,000/g, D68) updates are rejected inline on Dashboard
         await tester.enterText(
@@ -401,30 +384,18 @@ void main() {
         await _pumpUntilSettled(tester);
         expect(find.text(AppText.errorItemRateExceedsCap), findsOneWidget);
 
-        // Update Gold rate to ₹4,000/g (< ₹5,100 totalDue -> triggers collateralDrop!)
-        // Must debounce alert refresh by 300ms: NOT updated at 100ms, updated after 350ms!
+        // Update Gold rate to ₹4,000/g (< ₹5,100 totalDue -> triggers collateral breach overdue!)
+        // Must debounce overdue banner refresh by 300ms: NOT updated at 100ms, updated after 350ms!
         await tester.enterText(
             find.byKey(const Key('dash_rate_input_Gold')), '4000');
         await tester.ensureVisible(find.byKey(const Key('dash_rate_update_Gold')));
         await tester.tap(find.byKey(const Key('dash_rate_update_Gold')));
         await tester.pump(const Duration(milliseconds: 100));
-        expect(find.byKey(ValueKey('alert_card_${rec.id}')), findsNothing);
+        expect(find.byKey(const Key('dash_overdue_banner')), findsNothing);
 
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pumpAndSettle();
-        expect(find.byKey(ValueKey('alert_card_${rec.id}')), findsOneWidget);
-
-        // Verify R67-5 bold red action line + red-tinted card + 1 overdue banner
-        final contactText = tester.widget<Text>(find.text(AppText.contactBorrowerNow));
-        expect(contactText.style?.fontWeight, equals(FontWeight.bold));
-        expect(contactText.style?.color, equals(AppTokens.semanticRed));
-        final alertCard = tester.widget<AppCard>(
-          find.descendant(
-            of: find.byKey(ValueKey('alert_card_${rec.id}')),
-            matching: find.byType(AppCard),
-          ),
-        );
-        expect(alertCard.backgroundColor, equals(AppTokens.semanticRedContainer));
+        expect(find.byKey(const Key('dash_overdue_banner')), findsOneWidget);
 
         // Overdue banner shows "1 overdue record · View Overdue report" and opens Overdue sub-tab + Back returns to Dashboard
         final overdueFinder =
@@ -491,17 +462,6 @@ void main() {
             );
         await _pumpUntilSettled(tester);
         expect(find.text('3 overdue records · View Overdue report'), findsOneWidget);
-        final diamondBadgeFinder = find.ancestor(
-          of: find.text(AppText.formatRateMissingChip('Diamond')),
-          matching: find.byWidgetPredicate(
-            (w) =>
-                w is Container &&
-                w.decoration is BoxDecoration &&
-                (w.decoration! as BoxDecoration).color ==
-                    AppTokens.semanticYellowContainer,
-          ),
-        );
-        expect(diamondBadgeFinder, findsOneWidget);
         } finally {
           await cleanupApp(tester, container, router);
         }
@@ -726,17 +686,37 @@ void main() {
         );
         try {
 
-        // No pre-seeded categories
-        expect(find.text(AppText.emptyItemCategories), findsOneWidget);
+        // D81: Built-in Gold & Silver always appear first with "Rate not set", plus Default category selector
+        expect(find.byKey(const Key('item_rates_default_category')), findsOneWidget);
+        expect(find.byKey(const ValueKey('item_rates_row_Gold')), findsOneWidget);
+        expect(find.byKey(const ValueKey('item_rates_row_Silver')), findsOneWidget);
+        expect(find.text(AppText.rateNotSet), findsNWidgets(2));
+        expect(find.text(AppText.emptyItemCategories), findsNothing);
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey('item_rates_row_Gold'))).dy,
+          lessThan(
+            tester.getTopLeft(find.byKey(const ValueKey('item_rates_row_Silver'))).dy,
+          ),
+        );
 
         // Blank name rejected
+        await tester.ensureVisible(find.byKey(const Key('item_rates_add_btn')));
         await tester.tap(find.byKey(const Key('item_rates_add_btn')));
         await _pumpUntilSettled(tester);
         expect(find.text(AppText.errorCategoryNameBlank), findsOneWidget);
 
-        // 0 rate and over-cap (> ₹1,00,000/g, D68) rejected
+        // Built-in category duplicate (case-insensitive, even before setting its rate) rejected (D81)
         await tester.enterText(
-            find.byKey(const Key('item_rates_add_name')), 'Silver');
+            find.byKey(const Key('item_rates_add_name')), 'sIlVeR');
+        await tester.enterText(
+            find.byKey(const Key('item_rates_add_rate')), '100');
+        await tester.tap(find.byKey(const Key('item_rates_add_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.errorCategoryAlreadyExists), findsOneWidget);
+
+        // 0 rate and over-cap (> ₹1,00,000/g, D68) rejected on new custom category
+        await tester.enterText(
+            find.byKey(const Key('item_rates_add_name')), 'Platinum');
         await tester.enterText(find.byKey(const Key('item_rates_add_rate')), '0');
         await tester.tap(find.byKey(const Key('item_rates_add_btn')));
         await _pumpUntilSettled(tester);
@@ -754,20 +734,41 @@ void main() {
         await tester.tap(find.byKey(const Key('item_rates_add_btn')));
         await _pumpUntilSettled(tester);
         expect(
-          find.byKey(const ValueKey('item_rates_row_Silver')),
+          find.byKey(const ValueKey('item_rates_row_Platinum')),
           findsOneWidget,
         );
+        // Gold & Silver stay ahead of Platinum (D81)
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey('item_rates_row_Silver'))).dy,
+          lessThan(
+            tester.getTopLeft(find.byKey(const ValueKey('item_rates_row_Platinum'))).dy,
+          ),
+        );
 
-        // Duplicate (case-insensitive) rejected
+        // Duplicate (case-insensitive) custom category rejected
         await tester.enterText(
-            find.byKey(const Key('item_rates_add_name')), 'sIlVeR');
+            find.byKey(const Key('item_rates_add_name')), 'pLaTiNuM');
         await tester.enterText(
             find.byKey(const Key('item_rates_add_rate')), '100');
         await tester.tap(find.byKey(const Key('item_rates_add_btn')));
         await _pumpUntilSettled(tester);
         expect(find.text(AppText.errorCategoryAlreadyExists), findsOneWidget);
 
-        // Existing row Update button opens modal dialog, rejects over-cap (D68), and saves updated rate
+        // Default category selector switches to Silver and persists in settings (D81)
+        await tester.ensureVisible(
+            find.byKey(const Key('item_rates_default_category')));
+        await tester.tap(find.byKey(const Key('item_rates_default_category')));
+        await _pumpUntilSettled(tester);
+        await tester.tap(find.text('Silver').last);
+        await _pumpUntilSettled(tester);
+        expect(
+          await container.read(settingsRepositoryProvider).getDefaultItemCategory(),
+          equals('Silver'),
+        );
+
+        // Existing row Update button opens modal dialog, rejects over-cap (D68), and sets Silver's first rate!
+        await tester.ensureVisible(
+            find.byKey(const ValueKey('item_rates_update_Silver')));
         await tester.tap(find.byKey(const ValueKey('item_rates_update_Silver')));
         await _pumpUntilSettled(tester);
         await tester.enterText(
@@ -831,56 +832,67 @@ void main() {
           await cleanupApp(tester, container, router);
         }
 
-        // Empty ItemCategoryPicker (no usable rates on fresh DB) links to ItemRatesRoute
+        // Fresh DB (no rates yet) still shows Gold & Silver with "Rate not set" + helper hint (D81)
         final emptyDb = AppDatabase.inMemory();
+        addTearDown(emptyDb.close);
         final emptyContainer = ProviderContainer(
           overrides: [appDatabaseProvider.overrideWith((ref) => emptyDb)],
         );
-        final emptyRouter = GoRouter(
-          initialLocation: '/picker',
-          routes: [
-            GoRoute(
-              path: '/picker',
-              builder: (_, _) => Scaffold(
-                body: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Consumer(
-                    builder: (_, ref, _) {
-                      final ratesAsync = ref.watch(currentRatesProvider);
-                      return ItemCategoryPicker(
-                        rates: ratesAsync.asData?.value ?? const [],
-                        isLoading: ratesAsync.isLoading && !ratesAsync.hasValue,
-                      );
-                    },
+        try {
+          String? pickedCat;
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: emptyContainer,
+              child: MaterialApp(
+                theme: AppTheme.lightTheme,
+                home: StatefulBuilder(
+                  builder: (_, setLocalState) => Scaffold(
+                    body: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Consumer(
+                        builder: (_, ref, _) {
+                          final catsAsync = ref.watch(itemCategoriesProvider);
+                          return ItemCategoryPicker(
+                            categories: catsAsync.asData?.value,
+                            selectedCategory: pickedCat,
+                            isLoading:
+                                catsAsync.isLoading && !catsAsync.hasValue,
+                            onCategorySelected: (c) =>
+                                setLocalState(() => pickedCat = c?.category),
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-            GoRoute(
-              path: '/settings/item-rates',
-              builder: (_, _) => const Scaffold(
-                body: Center(child: Text('Item Rates Target')),
-              ),
-            ),
-          ],
-        );
-        try {
-          await tester.pumpWidget(
-            UncontrolledProviderScope(
-              container: emptyContainer,
-              child: MaterialApp.router(
-                theme: AppTheme.lightTheme,
-                routerConfig: emptyRouter,
-              ),
-            ),
           );
+          for (int i = 0; i < 40; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 20)),
+            );
+            await tester.pump(const Duration(milliseconds: 20));
+            if (find.byType(AppSelect<String>).evaluate().isNotEmpty) {
+              break;
+            }
+          }
           await _pumpUntilSettled(tester);
-          await tester.tap(find.text(AppText.addFirstRatePrompt));
+          await tester.tap(find.byType(AppSelect<String>));
           await _pumpUntilSettled(tester);
-          expect(find.text('Item Rates Target'), findsOneWidget);
+          expect(find.text('Gold (Rate not set)'), findsOneWidget);
+          expect(find.text('Silver (Rate not set)'), findsOneWidget);
+          await tester.tap(find.text('Gold (Rate not set)').last);
+          await _pumpUntilSettled(tester);
+          expect(
+            find.text(AppText.formatNoRateForCategoryHint('Gold')),
+            findsOneWidget,
+          );
         } finally {
-          await cleanupApp(tester, emptyContainer, emptyRouter);
-          await emptyDb.close();
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          emptyContainer.dispose();
+          await tester.pump(const Duration(milliseconds: 50));
         }
       },
     );

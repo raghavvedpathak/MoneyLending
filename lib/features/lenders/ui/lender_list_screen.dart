@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/domain/enums.dart';
-import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/lender_list_provider.dart';
 import 'add_edit_lender_dialog.dart';
 
-/// Lenders list segment inside Borrowers & Lenders tab (Step 5, D56, D63).
+/// Lenders list segment inside Borrowers & Lenders tab (Step 5, D56, D63, D82).
 class LenderListScreen extends ConsumerStatefulWidget {
   const LenderListScreen({
     super.key,
@@ -67,11 +67,11 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: AppInput(
+                      child: AppTextField(
                         key: const Key('lender_search_field'),
                         controller: _searchController,
-                        placeholder:
-                            const Text('Search lenders or LEND ID'),
+                        hintText: AppText.lenderSearchHint,
+                        isLastField: true,
                         leading: const Icon(
                           AppIcons.search,
                           size: AppTokens.iconSizeSmall,
@@ -79,10 +79,13 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                         trailing: filter.searchQuery.isNotEmpty
                             ? ExcludeFocus(
                                 child: AppIconButton.ghost(
-                                  width: 28,
-                                  height: 28,
+                                  width: AppTokens.space32,
+                                  height: AppTokens.space32,
                                   padding: EdgeInsets.zero,
-                                  icon: const Icon(AppIcons.close, size: 16),
+                                  icon: const Icon(
+                                    AppIcons.close,
+                                    size: AppTokens.iconSizeSmall,
+                                  ),
                                   onPressed: () {
                                     _searchController.clear();
                                     filterNotifier.setSearchQuery('');
@@ -97,9 +100,12 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                     AppButton.tonal(
                       key: const Key('lenders_new_btn'),
                       size: AppButtonSize.sm,
-                      leading: const Icon(AppIcons.add, size: 16),
+                      leading: const Icon(
+                        AppIcons.add,
+                        size: AppTokens.iconSizeSmall,
+                      ),
                       onPressed: () => AddEditLenderDialog.show(context),
-                      child: const Text('New'),
+                      child: const Text(AppText.actionNew),
                     ),
                   ],
                 ),
@@ -112,11 +118,14 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                   children: [
                     FilterChip(
                       key: const Key('lenders_sort_toggle_chip'),
-                      avatar: const Icon(AppIcons.history, size: 14),
+                      avatar: const Icon(
+                        AppIcons.history,
+                        size: AppTokens.iconSizeSmall,
+                      ),
                       label: Text(
                         filter.newestFirst
-                            ? 'Newest → Oldest'
-                            : 'Oldest → Newest',
+                            ? AppText.sortNewestToOldest
+                            : AppText.sortOldestToNewest,
                       ),
                       selected: false,
                       onSelected: (_) => filterNotifier.toggleSortOrder(),
@@ -124,16 +133,17 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                       visualDensity: VisualDensity.compact,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
+                        horizontal: AppTokens.space6,
+                        vertical: AppTokens.space2,
                       ),
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      labelPadding: const EdgeInsets.symmetric(
+                        horizontal: AppTokens.space4,
+                      ),
                     ),
                     Text(
-                      '$totalCount ${totalCount == 1 ? 'lender' : 'lenders'}',
-                      style: theme.textTheme.labelSmall?.copyWith(
+                      AppText.formatLenderCount(totalCount),
+                      style: theme.textTheme.labelMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -155,8 +165,10 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                     icon: AppIcons.lenders,
                     title: AppText.emptyLenders,
                     subtitle: filter.searchQuery.trim().isEmpty
-                        ? 'Add an individual or institution lender to track money borrowed.'
-                        : 'No lenders matched "${filter.searchQuery.trim()}".',
+                        ? AppText.emptyLendersSubtitle
+                        : AppText.formatNoLendersMatched(
+                            filter.searchQuery.trim(),
+                          ),
                   )
                 : ListView.separated(
                     padding: EdgeInsets.fromLTRB(
@@ -178,10 +190,14 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                       final String dateSpanLabel;
                       if (row.latestDate != null && row.firstDate != null) {
                         dateSpanLabel = row.latestDate == row.firstDate
-                            ? 'Date: ${formatDate(row.latestDate!)}'
-                            : 'Newest: ${formatDate(row.latestDate!)} · First: ${formatDate(row.firstDate!)}';
+                            ? AppText.formatPartyDateSingle(row.latestDate!)
+                            : AppText.formatPartyDateRange(
+                                row.latestDate!,
+                                row.firstDate!,
+                              );
                       } else {
-                        dateSpanLabel = 'Added: ${formatDate(row.createdDate)}';
+                        dateSpanLabel =
+                            AppText.formatPartyAddedDate(row.createdDate);
                       }
 
                       return RepaintBoundary(
@@ -210,9 +226,7 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                               children: [
                                 Text(
                                   l.name,
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                  style: theme.textTheme.titleSmall,
                                 ),
                                 AppBadge.secondary(
                                   key: ValueKey('lender_type_badge_${l.id}'),
@@ -224,9 +238,10 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  l.phone == null || l.phone!.trim().isEmpty
-                                      ? l.displayId
-                                      : '${l.displayId} · ${l.phone}',
+                                  AppText.formatPartyIdWithPhone(
+                                    l.displayId,
+                                    l.phone,
+                                  ),
                                 ),
                                 Text(
                                   dateSpanLabel,
@@ -236,10 +251,10 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                                   ),
                                 ),
                                 if (row.activeCount > 0) ...[
-                                  const Gap(4),
+                                  const Gap(AppTokens.space4),
                                   Wrap(
                                     spacing: AppTokens.space6,
-                                    runSpacing: 4,
+                                    runSpacing: AppTokens.space4,
                                     crossAxisAlignment:
                                         WrapCrossAlignment.center,
                                     children: [
@@ -248,11 +263,16 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                                             semantic.lenderContainer,
                                         foregroundColor: semantic.lenderAccent,
                                         child: Text(
-                                          '${row.activeCount} active · ${formatCurrency(row.activeDue)}',
+                                          AppText.formatPartyActiveDue(
+                                            row.activeCount,
+                                            row.activeDue,
+                                          ),
                                         ),
                                       ),
                                       Text(
-                                        'Interest payable: ${formatCurrency(row.activeInterest)}',
+                                        AppText.formatLenderActiveInterest(
+                                          row.activeInterest,
+                                        ),
                                         key: ValueKey(
                                           'lender_row_interest_${l.id}',
                                         ),
@@ -270,10 +290,14 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                               ],
                             ),
                             trailing: AppTooltip(
-                              builder: (_) => const Text('Edit Lender'),
+                              builder: (_) =>
+                                  const Text(AppText.tooltipEditLender),
                               child: AppIconButton.ghost(
                                 key: ValueKey('lender_edit_${l.id}'),
-                                icon: const Icon(AppIcons.edit, size: 18),
+                                icon: const Icon(
+                                  AppIcons.edit,
+                                  size: AppTokens.iconSizeSmall,
+                                ),
                                 onPressed: () => AddEditLenderDialog.show(
                                   context,
                                   lender: l,

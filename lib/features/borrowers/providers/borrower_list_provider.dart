@@ -88,12 +88,13 @@ class BorrowerListViewData {
   final List<BorrowerRowViewData> rows;
 }
 
-final borrowerListProvider = Provider<UiState<BorrowerListViewData>>((ref) {
+/// Pre-aggregates per-borrower financials once per data/today change so search
+/// typing does not recompute financials across thousands of records (§4.3).
+final _allBorrowerRowsProvider =
+    Provider<UiState<List<BorrowerRowViewData>>>((ref) {
   final borrowersAsync = ref.watch(borrowersProvider);
   final activeRecordsAsync = ref.watch(allActiveRecordsProvider);
-  final allRecordsAsync = ref.watch(allRecordsProvider);
   final today = ref.watch(todayProvider);
-  final filter = ref.watch(borrowerListFilterProvider);
 
   if (borrowersAsync.hasError) {
     return UiState.error(borrowersAsync.error.toString());
@@ -105,7 +106,6 @@ final borrowerListProvider = Provider<UiState<BorrowerListViewData>>((ref) {
 
   final activeRecords =
       activeRecordsAsync.asData?.value ?? const <LedgerRecord>[];
-  final allRecords = allRecordsAsync.asData?.value ?? activeRecords;
 
   final activeCountByBorrower = <String, int>{};
   final activeInterestByBorrower = <String, Money>{};
@@ -122,68 +122,75 @@ final borrowerListProvider = Provider<UiState<BorrowerListViewData>>((ref) {
           (activeInterestByBorrower[bid] ?? Money.zero) + fin.totalInterest;
       activeDueByBorrower[bid] =
           (activeDueByBorrower[bid] ?? Money.zero) + fin.totalDue;
-    }
-  }
 
-  for (final rec in allRecords) {
-    if (rec.type.isBorrower && rec.borrowerId != null) {
-      final bid = rec.borrowerId!;
       final existingFirst = firstDateByBorrower[bid];
       if (existingFirst == null || rec.startDate < existingFirst) {
         firstDateByBorrower[bid] = rec.startDate;
       }
-      final recLatest =
-          rec.settledDate != null && rec.settledDate! > rec.startDate
-              ? rec.settledDate!
-              : rec.startDate;
       final existingLatest = latestDateByBorrower[bid];
-      if (existingLatest == null || recLatest > existingLatest) {
-        latestDateByBorrower[bid] = recLatest;
+      if (existingLatest == null || rec.startDate > existingLatest) {
+        latestDateByBorrower[bid] = rec.startDate;
       }
     }
   }
 
-  final query = filter.searchQuery.trim().toLowerCase();
-  final rows = <BorrowerRowViewData>[];
-  for (final b in borrowers) {
-    if (query.isNotEmpty) {
-      final matches = b.name.toLowerCase().contains(query) ||
-          b.displayId.toLowerCase().contains(query) ||
-          (b.phone?.toLowerCase().contains(query) ?? false);
-      if (!matches) continue;
-    }
-    final createdDate = DateOnly.fromDateTime(
-      DateTime.fromMillisecondsSinceEpoch(b.createdAt, isUtc: true).toLocal(),
-    );
-    rows.add(
+  final rows = [
+    for (final b in borrowers)
       BorrowerRowViewData(
         borrower: b,
         activeCount: activeCountByBorrower[b.id] ?? 0,
         activeInterest: activeInterestByBorrower[b.id] ?? Money.zero,
         activeDue: activeDueByBorrower[b.id] ?? Money.zero,
-        createdDate: createdDate,
+        createdDate: DateOnly.fromDateTime(
+          DateTime.fromMillisecondsSinceEpoch(b.createdAt, isUtc: true)
+              .toLocal(),
+        ),
         firstDate: firstDateByBorrower[b.id],
         latestDate: latestDateByBorrower[b.id],
       ),
-    );
-  }
+  ];
 
-  DateOnly activityDateFor(BorrowerRowViewData r) =>
-      r.latestDate ?? r.createdDate;
+  return UiState.success(rows);
+});
 
-  rows.sort((a, b) {
-    final dateCmp = filter.newestFirst
-        ? activityDateFor(b).compareTo(activityDateFor(a))
-        : activityDateFor(a).compareTo(activityDateFor(b));
-    if (dateCmp != 0) return dateCmp;
-    return filter.newestFirst
-        ? b.borrower.createdAt.compareTo(a.borrower.createdAt)
-        : a.borrower.createdAt.compareTo(b.borrower.createdAt);
-  });
+final borrowerListProvider = Provider<UiState<BorrowerListViewData>>((ref) {
+  final allRowsState = ref.watch(_allBorrowerRowsProvider);
+  final filter = ref.watch(borrowerListFilterProvider);
 
-  return UiState.success(
-    BorrowerListViewData(totalCount: borrowers.length, rows: rows),
-  );
+  return switch (allRowsState) {
+    UiLoading<List<BorrowerRowViewData>>() => const UiState.loading(),
+    UiError<List<BorrowerRowViewData>>(:final message) => UiState.error(message),
+    UiSuccess<List<BorrowerRowViewData>>(data: final allRows) => () {
+        final query = filter.searchQuery.trim().toLowerCase();
+        final filtered = query.isEmpty
+            ? List<BorrowerRowViewData>.from(allRows)
+            : [
+                for (final row in allRows)
+                  if (row.borrower.name.toLowerCase().contains(query) ||
+                      row.borrower.displayId.toLowerCase().contains(query) ||
+                      (row.borrower.phone?.toLowerCase().contains(query) ??
+                          false))
+                    row,
+              ];
+
+        DateOnly activityDateFor(BorrowerRowViewData r) =>
+            r.latestDate ?? r.createdDate;
+
+        filtered.sort((a, b) {
+          final dateCmp = filter.newestFirst
+              ? activityDateFor(b).compareTo(activityDateFor(a))
+              : activityDateFor(a).compareTo(activityDateFor(b));
+          if (dateCmp != 0) return dateCmp;
+          return filter.newestFirst
+              ? b.borrower.createdAt.compareTo(a.borrower.createdAt)
+              : a.borrower.createdAt.compareTo(b.borrower.createdAt);
+        });
+
+        return UiState.success(
+          BorrowerListViewData(totalCount: allRows.length, rows: filtered),
+        );
+      }(),
+  };
 });
 
 /// Encapsulates Borrower photo acquisition and persistence writes for `AddEditBorrowerDialog`.

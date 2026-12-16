@@ -20,42 +20,72 @@ List<File> _handwrittenDartFiles(String rootPath) {
       .toList();
 }
 
-/// Strips single-line comments, block comment lines, and quoted string literals
-/// so token checks match Dart code only (Step 1 scan rule).
-String _stripCommentsAndStrings(String line) {
-  final noBlock = line.replaceAll(RegExp(r'/\*.*?\*/'), ' ');
-  final buf = StringBuffer();
-  var inSingle = false;
-  var inDouble = false;
-  for (var i = 0; i < noBlock.length; i++) {
-    final ch = noBlock[i];
-    final next = i + 1 < noBlock.length ? noBlock[i + 1] : '';
-    if (!inSingle && !inDouble && ch == '/' && next == '/') {
-      break;
-    }
-    if (ch == r'\' && (inSingle || inDouble)) {
+/// Strips single-line comments, multi-line block comments, and quoted string literals
+/// across all lines of a file so token checks match Dart code only (Step 1 scan rule).
+List<String> _stripCommentsAndStringsPerLine(List<String> lines) {
+  final result = <String>[];
+  var inBlockComment = false;
+
+  for (final line in lines) {
+    final buf = StringBuffer();
+    var inSingle = false;
+    var inDouble = false;
+    var i = 0;
+    while (i < line.length) {
+      final ch = line[i];
+      final next = i + 1 < line.length ? line[i + 1] : '';
+
+      if (inBlockComment) {
+        if (ch == '*' && next == '/') {
+          inBlockComment = false;
+          i += 2;
+          buf.write(' ');
+        } else {
+          i++;
+        }
+        continue;
+      }
+
+      if (!inSingle && !inDouble) {
+        if (ch == '/' && next == '/') {
+          break;
+        }
+        if (ch == '/' && next == '*') {
+          inBlockComment = true;
+          i += 2;
+          buf.write(' ');
+          continue;
+        }
+      }
+
+      if (ch == r'\' && (inSingle || inDouble)) {
+        i += 2;
+        continue;
+      }
+      if (ch == "'" && !inDouble) {
+        inSingle = !inSingle;
+        buf.write(' ');
+        i++;
+        continue;
+      }
+      if (ch == '"' && !inSingle) {
+        inDouble = !inDouble;
+        buf.write(' ');
+        i++;
+        continue;
+      }
+      if (!inSingle && !inDouble) {
+        buf.write(ch);
+      }
       i++;
-      continue;
     }
-    if (ch == "'" && !inDouble) {
-      inSingle = !inSingle;
-      buf.write(' ');
-      continue;
-    }
-    if (ch == '"' && !inSingle) {
-      inDouble = !inDouble;
-      buf.write(' ');
-      continue;
-    }
-    if (!inSingle && !inDouble) {
-      buf.write(ch);
-    }
+    result.add(buf.toString());
   }
-  return buf.toString();
+  return result;
 }
 
 void main() {
-  group('Master Architecture & Spec Boundary Suite (Step 1, 5, 12)', () {
+  group('Master Architecture & Spec Boundary Suite (Rev 6.30)', () {
     test('1. Clock rule: Nothing outside core/clock calls DateTime.now()', () {
       final violations = <String>[];
       for (final file in _handwrittenDartFiles('lib')) {
@@ -63,9 +93,9 @@ void main() {
         if (path.startsWith('lib/core/clock/')) continue;
 
         final lines = file.readAsLinesSync();
-        for (var i = 0; i < lines.length; i++) {
-          final code = _stripCommentsAndStrings(lines[i]);
-          if (code.contains('DateTime.now(')) {
+        final stripped = _stripCommentsAndStringsPerLine(lines);
+        for (var i = 0; i < stripped.length; i++) {
+          if (stripped[i].contains('DateTime.now(')) {
             violations.add('$path:${i + 1} -> ${lines[i].trim()}');
           }
         }
@@ -104,22 +134,78 @@ void main() {
       expect(violations, isEmpty, reason: violations.join('\n'));
     });
 
-    test('4. Engine import boundary: UI, format, navigation, and router may not import engine', () {
+    test('4. Engine import boundary & no duplicate engine function declarations', () {
       final violations = <String>[];
+      const engineFunctionNames = <String>[
+        'mulDivRound',
+        'addMonths',
+        'daysInMonth',
+        'daysBetween',
+        'getMonthsBetween',
+        'accrualEndDate',
+        'calculateItemValue',
+        'calculateLendable',
+        'calculateTotalItemValue',
+        'liveItemValue',
+        'calculateInterestForPeriod',
+        'allocatePayment',
+        'reallocatePayments',
+        'checkPaymentInsert',
+        'checkPaymentDelete',
+        'legacyRuleTotalDue',
+        'calculateRecordFinancials',
+        'usableRate',
+        'computeCollateralOverdue',
+        'lastActivityDate',
+        'getOverdue',
+        'mergeOverdueRecords',
+        'categoriesMissingRates',
+        'getDashboard',
+        'getBorrowerReports',
+        'getLenderReports',
+        'getMonthlyInterest',
+        'getProfitReport',
+        'borrowerIdPrefix',
+        'lenderIdPrefix',
+        'transactionIdPrefix',
+        'paymentIdPrefix',
+        'formatDisplayId',
+        'nextSequence',
+        'shouldNotify',
+      ];
+      final declRegex = RegExp(
+        r'^\s*(?:static\s+)?(?:Future<[^>]+>|List<[^>]+>|Map<[^>]+>|Set<[^>]+>|\([^)]+\)|[A-Za-z_][A-Za-z0-9_]*(?:<[^>]+>)?\??)\s+(' +
+            engineFunctionNames.join('|') +
+            r')\s*\(',
+      );
+      final callKeywordPrefix = RegExp(
+        r'^\s*(?:return|await|yield|throw|else|case|new|const|final|var|assert)\b',
+      );
+
       for (final file in _handwrittenDartFiles('lib')) {
         final path = file.path.replaceAll('\\', '/');
-        final forbiddenImporter = path.contains('/ui/') && path.startsWith('lib/features/') ||
-            path.startsWith('lib/core/ui/') ||
-            path.startsWith('lib/core/format/') ||
-            path.startsWith('lib/core/navigation/') ||
-            path == 'lib/app/router.dart';
-        if (!forbiddenImporter) continue;
-
         final lines = file.readAsLinesSync();
+        final stripped = _stripCommentsAndStringsPerLine(lines);
+
+        final forbiddenImporter =
+            (path.contains('/ui/') && path.startsWith('lib/features/')) ||
+                path.startsWith('lib/core/ui/') ||
+                path.startsWith('lib/core/format/') ||
+                path.startsWith('lib/core/navigation/') ||
+                path == 'lib/app/router.dart';
+
         for (var i = 0; i < lines.length; i++) {
           final trimmed = lines[i].trim();
-          if (trimmed.startsWith('import ') && trimmed.contains('ledger_engine.dart')) {
-            violations.add('$path:${i + 1} -> $trimmed');
+          if (forbiddenImporter &&
+              trimmed.startsWith('import ') &&
+              trimmed.contains('ledger_engine.dart')) {
+            violations.add('$path:${i + 1} -> forbidden engine import: $trimmed');
+          }
+          if (path != 'lib/core/engine/ledger_engine.dart' &&
+              !trimmed.startsWith('import ') &&
+              !callKeywordPrefix.hasMatch(stripped[i]) &&
+              declRegex.hasMatch(stripped[i])) {
+            violations.add('$path:${i + 1} -> duplicate engine function: $trimmed');
           }
         }
       }
@@ -134,9 +220,9 @@ void main() {
         if (path == 'lib/core/engine/ledger_engine.dart') continue;
 
         final lines = file.readAsLinesSync();
-        for (var i = 0; i < lines.length; i++) {
-          final code = _stripCommentsAndStrings(lines[i]);
-          if (regex.hasMatch(code)) {
+        final stripped = _stripCommentsAndStringsPerLine(lines);
+        for (var i = 0; i < stripped.length; i++) {
+          if (regex.hasMatch(stripped[i])) {
             violations.add('$path:${i + 1} -> ${lines[i].trim()}');
           }
         }
@@ -155,6 +241,7 @@ void main() {
           if (path == 'lib/core/data/backup/backup_decode.dart') continue;
 
           final lines = file.readAsLinesSync();
+          final stripped = _stripCommentsAndStringsPerLine(lines);
           var inRegion = false;
 
           for (var i = 0; i < lines.length; i++) {
@@ -172,8 +259,7 @@ void main() {
             }
             if (inRegion && path == 'lib/core/engine/ledger_engine.dart') continue;
 
-            final code = _stripCommentsAndStrings(lines[i]);
-            if (doubleRegex.hasMatch(code)) {
+            if (doubleRegex.hasMatch(stripped[i])) {
               violations.add('$path:${i + 1} -> $trimmed');
             }
           }
@@ -188,7 +274,7 @@ void main() {
       expect(violations, isEmpty, reason: violations.join('\n'));
     });
 
-    test('7. Feature, core, and platform import isolation', () {
+    test('7. Feature, core, and platform import isolation (including Windows Android-plugin exclusion)', () {
       final violations = <String>[];
       final featuresDir = Directory('lib/features');
       final featureNames = featuresDir.existsSync()
@@ -198,6 +284,12 @@ void main() {
               .map((d) => d.path.replaceAll('\\', '/').split('/').last)
               .toList()
           : <String>[];
+
+      const androidOnlyPlugins = [
+        'package:android_alarm_manager_plus/',
+        'package:share_plus/',
+        'package:image_picker/',
+      ];
 
       for (final feature in featureNames) {
         for (final file in _handwrittenDartFiles('lib/features/$feature')) {
@@ -234,6 +326,28 @@ void main() {
               line.contains('platform/windows/')) {
             violations.add('$path:${i + 1} -> core forbidden import: $line');
           }
+          for (final plugin in androidOnlyPlugins) {
+            if (line.contains(plugin)) {
+              violations.add('$path:${i + 1} -> core imports Android-only plugin: $line');
+            }
+          }
+          if (line.contains('package:flutter_local_notifications/')) {
+            violations.add('$path:${i + 1} -> core imports notification plugin directly (D69): $line');
+          }
+        }
+      }
+
+      for (final file in _handwrittenDartFiles('lib/platform/windows')) {
+        final path = file.path.replaceAll('\\', '/');
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final line = lines[i].trim();
+          if (!line.startsWith('import ')) continue;
+          for (final plugin in androidOnlyPlugins) {
+            if (line.contains(plugin)) {
+              violations.add('$path:${i + 1} -> Windows imports Android-only plugin: $line');
+            }
+          }
         }
       }
 
@@ -254,7 +368,7 @@ void main() {
       expect(violations, isEmpty, reason: violations.join('\n'));
     });
 
-    test('9. D61 app_text.dart purity: Pure Dart wording only (no Flutter/widgets/theme)', () {
+    test('9. D61 app_text.dart purity & app_ui.dart no re-export', () {
       final appTextFile = File('lib/core/ui/app_text.dart');
       if (!appTextFile.existsSync()) return;
 
@@ -265,9 +379,19 @@ void main() {
         final allowed = trimmed.contains('domain/') ||
             trimmed.contains('format/') ||
             trimmed.contains('dart:core');
-        if (!allowed) violations.add(trimmed);
+        if (!allowed) violations.add('app_text.dart: $trimmed');
       }
-      expect(violations, isEmpty, reason: 'app_text.dart may import only core/domain and core/format:\n${violations.join('\n')}');
+
+      final appUiFile = File('lib/core/ui/app_ui.dart');
+      if (appUiFile.existsSync()) {
+        for (final line in appUiFile.readAsLinesSync()) {
+          final trimmed = line.trim();
+          if (trimmed.startsWith('export ') && trimmed.contains('app_text.dart')) {
+            violations.add('app_ui.dart must not re-export app_text.dart (D61): $trimmed');
+          }
+        }
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
     });
 
     test('10. No emojis in AppText.messageTable (Step 5 Gate)', () {
@@ -313,9 +437,18 @@ void main() {
       expect(violations, isEmpty, reason: violations.join('\n'));
     });
 
-    test('12. UI boundary rules: No ThemeData, raw unit accessors, or forbidden layer imports in UI files', () {
+    test('12. UI boundary rules (Step 1 & D57): tokens, styles, sizes, layout numbers, literals, imports', () {
       final violations = <String>[];
       final rawUnitRegex = RegExp(r'\.(paise|mg|bp)\b');
+      final hexColorRegex = RegExp(r'\b0x[0-9a-fA-F]{8}\b');
+      final styleTokensRegex = RegExp(r'\b(TextStyle\s*\(|FontWeight\b|fontSize\s*:|fontFamily\s*:)');
+      final numericUiRegex = RegExp(
+        r'\b(EdgeInsets|SizedBox|Radius|BorderRadius|Duration)\s*[.(][^;\n]*\b\d+(\.\d+)?\b',
+      );
+      final layoutNumbersRegex = RegExp(r'\b(320|380|600|640|840|1200|1_200)\b');
+      final uiStringLiteralRegex = RegExp(
+        r'''\b(Text\s*\(|(?:label|labelText|hint|hintText|errorText|tooltip|title|semanticsLabel)\s*:\s*)\s*['"][^'"]+['"]''',
+      );
 
       for (final file in _handwrittenDartFiles('lib')) {
         final path = file.path.replaceAll('\\', '/');
@@ -326,59 +459,110 @@ void main() {
         if (!isUiTarget) continue;
 
         final lines = file.readAsLinesSync();
+        final stripped = _stripCommentsAndStringsPerLine(lines);
         for (var i = 0; i < lines.length; i++) {
           final trimmed = lines[i].trim();
           if (trimmed.startsWith('import ')) {
             if (trimmed.contains('core/data/') ||
                 trimmed.contains('core/pdf/') ||
                 trimmed.contains('core/engine/') ||
+                trimmed.contains('core/domain/repositories.dart') ||
                 trimmed.contains('platform/')) {
               violations.add('$path:${i + 1} -> UI forbidden import: $trimmed');
             }
             continue;
           }
 
-          final code = _stripCommentsAndStrings(lines[i]);
+          final code = stripped[i];
           if (code.contains('ThemeData(')) {
             violations.add('$path:${i + 1} -> ThemeData allowed only in app_ui.dart');
           }
           if (rawUnitRegex.hasMatch(code)) {
             violations.add('$path:${i + 1} -> raw unit accessor (.paise/.mg/.bp) in UI');
           }
-          if (code.contains('Colors.') || RegExp(r'\bColor\s*\(').hasMatch(code)) {
+          if (code.contains('Colors.') ||
+              RegExp(r'\bColor\s*\(').hasMatch(code) ||
+              hexColorRegex.hasMatch(code)) {
             violations.add('$path:${i + 1} -> hardcoded Color in UI (use app_ui.dart)');
+          }
+          if (styleTokensRegex.hasMatch(code)) {
+            violations.add('$path:${i + 1} -> hardcoded TextStyle/FontWeight/fontSize/fontFamily in UI');
+          }
+          if (numericUiRegex.hasMatch(code)) {
+            violations.add('$path:${i + 1} -> numeric literal in EdgeInsets/SizedBox/Radius/BorderRadius/Duration');
           }
           if (RegExp(r'\bIcons\.').hasMatch(code)) {
             violations.add('$path:${i + 1} -> Icons. in UI (use AppIcons in app_ui.dart)');
+          }
+          if (layoutNumbersRegex.hasMatch(code)) {
+            violations.add('$path:${i + 1} -> layout breakpoint/size literal in UI (use app_ui.dart)');
+          }
+          if (!trimmed.startsWith('//') && uiStringLiteralRegex.hasMatch(lines[i])) {
+            violations.add('$path:${i + 1} -> hardcoded user-visible string literal in UI (use AppText)');
           }
         }
       }
       expect(violations, isEmpty, reason: violations.join('\n'));
     });
 
-    test('13. Forbidden legacy strings, packages, and APIs (Step 1 & Step 12 Gates)', () {
+    test('13. D82 soft-keyboard source scan: No TextField/TextFormField/keyboard submit props outside lib/core/ui', () {
+      final violations = <String>[];
+      final bannedD82Regex = RegExp(
+        r'\b(TextField|TextFormField|textInputAction|onSubmitted|onFieldSubmitted|onEditingComplete)\b',
+      );
+
+      for (final file in _handwrittenDartFiles('lib')) {
+        final path = file.path.replaceAll('\\', '/');
+        if (path.startsWith('lib/core/ui/')) continue;
+
+        final lines = file.readAsLinesSync();
+        final stripped = _stripCommentsAndStringsPerLine(lines);
+        for (var i = 0; i < stripped.length; i++) {
+          final match = bannedD82Regex.firstMatch(stripped[i]);
+          if (match != null) {
+            violations.add('$path:${i + 1} -> forbidden D82 token "${match.group(0)}" outside lib/core/ui');
+          }
+        }
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    });
+
+    test('14. Forbidden legacy strings, packages, SQL ID sorts, and APIs (Step 1, 10, 12, D71)', () {
       final violations = <String>[];
       final legacyBrand = RegExp(r'byajbook|vjbilling|com\.example', caseSensitive: false);
+      final sqlIdSort = RegExp(
+        r'(MAX\s*\(|ORDER\s+BY)[^;]*\b(display_id|transaction_id|payment_id)\b',
+        caseSensitive: false,
+      );
 
       final pubspec = File('pubspec.yaml').readAsStringSync();
       if (legacyBrand.hasMatch(pubspec)) violations.add('pubspec.yaml contains legacy brand');
-      if (RegExp(r'^\s*(intl|workmanager)\s*:', multiLine: true).hasMatch(pubspec)) {
-        violations.add('pubspec.yaml contains forbidden package (intl or workmanager)');
+      if (RegExp(
+        r'^\s*(intl|workmanager|sqlite3_flutter_libs|sqlcipher_flutter_libs)\s*:',
+        multiLine: true,
+      ).hasMatch(pubspec)) {
+        violations.add('pubspec.yaml contains forbidden package (intl, workmanager, sqlite3_flutter_libs, sqlcipher_flutter_libs)');
       }
 
       for (final file in _handwrittenDartFiles('lib')) {
         final path = file.path.replaceAll('\\', '/');
         final lines = file.readAsLinesSync();
+        final stripped = _stripCommentsAndStringsPerLine(lines);
         for (var i = 0; i < lines.length; i++) {
-          final code = _stripCommentsAndStrings(lines[i]);
           if (legacyBrand.hasMatch(lines[i])) {
             violations.add('$path:${i + 1} -> legacy brand string');
           }
-          if (code.contains('WillPopScope')) {
+          if (stripped[i].contains('WillPopScope')) {
             violations.add('$path:${i + 1} -> WillPopScope forbidden (use PopScope)');
           }
+          if (sqlIdSort.hasMatch(lines[i])) {
+            violations.add('$path:${i + 1} -> MAX()/ORDER BY on display/transaction/payment ID text');
+          }
           if (lines[i].trim().startsWith('import ') &&
-              (lines[i].contains('package:intl/') || lines[i].contains('package:workmanager/'))) {
+              (lines[i].contains('package:intl/') ||
+                  lines[i].contains('package:workmanager/') ||
+                  lines[i].contains('package:sqlite3_flutter_libs/') ||
+                  lines[i].contains('package:sqlcipher_flutter_libs/'))) {
             violations.add('$path:${i + 1} -> forbidden package import');
           }
         }

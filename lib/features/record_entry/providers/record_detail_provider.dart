@@ -94,12 +94,24 @@ class RecordDetailViewData {
   final List<AuditRowViewData> auditRows;
 
   Financials get financials => summary.financials;
+  bool get showRefundBanner => financials.overpaymentAmount > Money.zero;
+  bool get showFullySettledBanner => summary.isFullySettledByExistingPayments;
+  bool get showWrittenOffRow => summary.writtenOffAmount != null;
 }
+
+/// Loads Lender records linked to [borrowerRecordId] via `records_linked_record_id_idx`
+/// without scanning unrelated or settled records (D88).
+final linkedLenderRecordsProvider =
+    FutureProvider.family<List<LedgerRecord>, String>((ref, borrowerRecordId) {
+  ref.watch(appSettingsProvider.select((s) => s.asData?.value.dataRevision));
+  return ref
+      .watch(recordRepositoryProvider)
+      .getLinkedLenderRecords(borrowerRecordId);
+});
 
 final recordDetailViewProvider =
     Provider.family<UiState<RecordDetailViewData?>, String>((ref, recordId) {
   final recordAsync = ref.watch(recordByIdProvider(recordId));
-  final allRecordsAsync = ref.watch(allRecordsProvider);
   final auditAsync = ref.watch(auditForRecordProvider(recordId));
   final borrowersAsync = ref.watch(borrowersProvider);
   final lendersAsync = ref.watch(lendersProvider);
@@ -157,21 +169,21 @@ final recordDetailViewProvider =
   final lenders = {
     for (final l in (lendersAsync.asData?.value ?? const <Lender>[])) l.id: l,
   };
-  final allRecords = allRecordsAsync.asData?.value ?? const <LedgerRecord>[];
-  final allRecordsById = {for (final r in allRecords) r.id: r};
 
   LedgerRecord? linkedBorrowerRec;
   Borrower? linkedBorrower;
-  if (record.type.isLender && record.linkedRecordId != null) {
-    linkedBorrowerRec = allRecordsById[record.linkedRecordId!];
+  if (record.type.isLender &&
+      record.linkedRecordId != null &&
+      record.linkedRecordId!.isNotEmpty) {
+    linkedBorrowerRec =
+        ref.watch(recordByIdProvider(record.linkedRecordId!)).asData?.value;
     if (linkedBorrowerRec?.borrowerId != null) {
       linkedBorrower = borrowers[linkedBorrowerRec!.borrowerId!];
     }
   }
   final linkedLenderRecords = record.type.isBorrower
-      ? allRecords
-          .where((r) => r.type.isLender && r.linkedRecordId == record.id)
-          .toList()
+      ? (ref.watch(linkedLenderRecordsProvider(record.id)).asData?.value ??
+          const <LedgerRecord>[])
       : const <LedgerRecord>[];
 
   Borrower? borrower;
@@ -252,6 +264,7 @@ AuditRowViewData _buildAuditRow(AuditEntry entry) {
     AuditAction.party_create => 'Party Created',
     AuditAction.party_edit => 'Party Updated',
     AuditAction.party_delete => 'Party Deleted',
+    AuditAction.rate_change => AppText.auditActionRateChange,
     AuditAction.restore => 'Restored',
   };
   final dateStr = formatDate(
@@ -352,11 +365,13 @@ class SettlePreviewData {
     required this.minSettleDate,
     required this.financials,
     required this.hasRefundDue,
+    required this.hasUnpaidBalance,
   });
 
   final DateOnly minSettleDate;
   final Financials financials;
   final bool hasRefundDue;
+  final bool hasUnpaidBalance;
 }
 
 /// Pure engine evaluator & repository gateway for PaymentModal, PaymentDelete, and SettleDialog.
@@ -397,10 +412,8 @@ class RecordActionController {
     if (paymentDate != null) {
       final dateOnlyCheck = checkPaymentInsert(
         record: record,
-        enteredAmount: candidateAmount != null && candidateAmount > Money.zero
-            ? candidateAmount
-            : const Money(1),
-        isRefund: isRefund,
+        enteredAmount: const Money(1),
+        isRefund: false,
         date: paymentDate,
         today: today,
       );
@@ -552,6 +565,7 @@ class RecordActionController {
       minSettleDate: lastActivityDate(record),
       financials: fin,
       hasRefundDue: fin.overpaymentAmount > Money.zero,
+      hasUnpaidBalance: fin.totalDue > Money.zero,
     );
   }
 

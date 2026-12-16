@@ -1,10 +1,10 @@
 import 'money.dart';
 import 'party.dart';
 
-/// §3 Collateral item domain model.
+/// §3 Collateral item domain model (D56, D75).
 ///
-/// Note: No arithmetic on the model itself; the engine computes fine weight,
-/// item value, lendable amount, etc. (R618-5).
+/// No arithmetic on the model itself; the engine computes fine weight,
+/// item value, lendable amount, etc.
 class LedgerItem {
   final String id;
   final String recordId;
@@ -18,6 +18,7 @@ class LedgerItem {
   final int lendPercentageBp;
   final Money lendableAmount;
   final String? sourceItemId;
+  final int sortOrder;
   final List<ItemImage> images;
 
   const LedgerItem({
@@ -33,6 +34,7 @@ class LedgerItem {
     required this.lendPercentageBp,
     required this.lendableAmount,
     this.sourceItemId,
+    this.sortOrder = 0,
     this.images = const [],
   });
 
@@ -42,6 +44,7 @@ class LedgerItem {
     String? name,
     String? itemCategory,
     String? description,
+    bool clearDescription = false,
     int? weightMg,
     int? purityBp,
     Money? rate,
@@ -49,6 +52,8 @@ class LedgerItem {
     int? lendPercentageBp,
     Money? lendableAmount,
     String? sourceItemId,
+    bool clearSourceItemId = false,
+    int? sortOrder,
     List<ItemImage>? images,
   }) {
     return LedgerItem(
@@ -56,14 +61,16 @@ class LedgerItem {
       recordId: recordId ?? this.recordId,
       name: name ?? this.name,
       itemCategory: itemCategory ?? this.itemCategory,
-      description: description ?? this.description,
+      description: clearDescription ? null : (description ?? this.description),
       weightMg: weightMg ?? this.weightMg,
       purityBp: purityBp ?? this.purityBp,
       rate: rate ?? this.rate,
       itemValue: itemValue ?? this.itemValue,
       lendPercentageBp: lendPercentageBp ?? this.lendPercentageBp,
       lendableAmount: lendableAmount ?? this.lendableAmount,
-      sourceItemId: sourceItemId ?? this.sourceItemId,
+      sourceItemId:
+          clearSourceItemId ? null : (sourceItemId ?? this.sourceItemId),
+      sortOrder: sortOrder ?? this.sortOrder,
       images: images ?? this.images,
     );
   }

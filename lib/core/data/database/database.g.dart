@@ -1064,6 +1064,16 @@ class $RecordsTable extends Records with TableInfo<$RecordsTable, Record> {
     requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
   );
+  static const VerificationMeta _txnSeqMeta = const VerificationMeta('txnSeq');
+  @override
+  late final GeneratedColumn<int> txnSeq = GeneratedColumn<int>(
+    'txn_seq',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   late final GeneratedColumnWithTypeConverter<RecordType, String> type =
       GeneratedColumn<String>(
@@ -1206,6 +1216,7 @@ class $RecordsTable extends Records with TableInfo<$RecordsTable, Record> {
   List<GeneratedColumn> get $columns => [
     id,
     transactionId,
+    txnSeq,
     type,
     borrowerId,
     lenderId,
@@ -1247,6 +1258,12 @@ class $RecordsTable extends Records with TableInfo<$RecordsTable, Record> {
       );
     } else if (isInserting) {
       context.missing(_transactionIdMeta);
+    }
+    if (data.containsKey('txn_seq')) {
+      context.handle(
+        _txnSeqMeta,
+        txnSeq.isAcceptableOrUnknown(data['txn_seq']!, _txnSeqMeta),
+      );
     }
     if (data.containsKey('borrower_id')) {
       context.handle(
@@ -1312,6 +1329,10 @@ class $RecordsTable extends Records with TableInfo<$RecordsTable, Record> {
       transactionId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}transaction_id'],
+      )!,
+      txnSeq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}txn_seq'],
       )!,
       type: $RecordsTable.$convertertype.fromSql(
         attachedDatabase.typeMapping.read(
@@ -1412,6 +1433,7 @@ class $RecordsTable extends Records with TableInfo<$RecordsTable, Record> {
 class Record extends DataClass implements Insertable<Record> {
   final String id;
   final String transactionId;
+  final int txnSeq;
   final RecordType type;
   final String? borrowerId;
   final String? lenderId;
@@ -1428,6 +1450,7 @@ class Record extends DataClass implements Insertable<Record> {
   const Record({
     required this.id,
     required this.transactionId,
+    required this.txnSeq,
     required this.type,
     this.borrowerId,
     this.lenderId,
@@ -1447,6 +1470,7 @@ class Record extends DataClass implements Insertable<Record> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['transaction_id'] = Variable<String>(transactionId);
+    map['txn_seq'] = Variable<int>(txnSeq);
     {
       map['type'] = Variable<String>($RecordsTable.$convertertype.toSql(type));
     }
@@ -1499,6 +1523,7 @@ class Record extends DataClass implements Insertable<Record> {
     return RecordsCompanion(
       id: Value(id),
       transactionId: Value(transactionId),
+      txnSeq: Value(txnSeq),
       type: Value(type),
       borrowerId: borrowerId == null && nullToAbsent
           ? const Value.absent()
@@ -1535,6 +1560,7 @@ class Record extends DataClass implements Insertable<Record> {
     return Record(
       id: serializer.fromJson<String>(json['id']),
       transactionId: serializer.fromJson<String>(json['transactionId']),
+      txnSeq: serializer.fromJson<int>(json['txnSeq']),
       type: $RecordsTable.$convertertype.fromJson(
         serializer.fromJson<String>(json['type']),
       ),
@@ -1562,6 +1588,7 @@ class Record extends DataClass implements Insertable<Record> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'transactionId': serializer.toJson<String>(transactionId),
+      'txnSeq': serializer.toJson<int>(txnSeq),
       'type': serializer.toJson<String>(
         $RecordsTable.$convertertype.toJson(type),
       ),
@@ -1585,6 +1612,7 @@ class Record extends DataClass implements Insertable<Record> {
   Record copyWith({
     String? id,
     String? transactionId,
+    int? txnSeq,
     RecordType? type,
     Value<String?> borrowerId = const Value.absent(),
     Value<String?> lenderId = const Value.absent(),
@@ -1601,6 +1629,7 @@ class Record extends DataClass implements Insertable<Record> {
   }) => Record(
     id: id ?? this.id,
     transactionId: transactionId ?? this.transactionId,
+    txnSeq: txnSeq ?? this.txnSeq,
     type: type ?? this.type,
     borrowerId: borrowerId.present ? borrowerId.value : this.borrowerId,
     lenderId: lenderId.present ? lenderId.value : this.lenderId,
@@ -1625,6 +1654,7 @@ class Record extends DataClass implements Insertable<Record> {
       transactionId: data.transactionId.present
           ? data.transactionId.value
           : this.transactionId,
+      txnSeq: data.txnSeq.present ? data.txnSeq.value : this.txnSeq,
       type: data.type.present ? data.type.value : this.type,
       borrowerId: data.borrowerId.present
           ? data.borrowerId.value
@@ -1658,6 +1688,7 @@ class Record extends DataClass implements Insertable<Record> {
     return (StringBuffer('Record(')
           ..write('id: $id, ')
           ..write('transactionId: $transactionId, ')
+          ..write('txnSeq: $txnSeq, ')
           ..write('type: $type, ')
           ..write('borrowerId: $borrowerId, ')
           ..write('lenderId: $lenderId, ')
@@ -1679,6 +1710,7 @@ class Record extends DataClass implements Insertable<Record> {
   int get hashCode => Object.hash(
     id,
     transactionId,
+    txnSeq,
     type,
     borrowerId,
     lenderId,
@@ -1699,6 +1731,7 @@ class Record extends DataClass implements Insertable<Record> {
       (other is Record &&
           other.id == this.id &&
           other.transactionId == this.transactionId &&
+          other.txnSeq == this.txnSeq &&
           other.type == this.type &&
           other.borrowerId == this.borrowerId &&
           other.lenderId == this.lenderId &&
@@ -1717,6 +1750,7 @@ class Record extends DataClass implements Insertable<Record> {
 class RecordsCompanion extends UpdateCompanion<Record> {
   final Value<String> id;
   final Value<String> transactionId;
+  final Value<int> txnSeq;
   final Value<RecordType> type;
   final Value<String?> borrowerId;
   final Value<String?> lenderId;
@@ -1734,6 +1768,7 @@ class RecordsCompanion extends UpdateCompanion<Record> {
   const RecordsCompanion({
     this.id = const Value.absent(),
     this.transactionId = const Value.absent(),
+    this.txnSeq = const Value.absent(),
     this.type = const Value.absent(),
     this.borrowerId = const Value.absent(),
     this.lenderId = const Value.absent(),
@@ -1752,6 +1787,7 @@ class RecordsCompanion extends UpdateCompanion<Record> {
   RecordsCompanion.insert({
     required String id,
     required String transactionId,
+    this.txnSeq = const Value.absent(),
     required RecordType type,
     this.borrowerId = const Value.absent(),
     this.lenderId = const Value.absent(),
@@ -1778,6 +1814,7 @@ class RecordsCompanion extends UpdateCompanion<Record> {
   static Insertable<Record> custom({
     Expression<String>? id,
     Expression<String>? transactionId,
+    Expression<int>? txnSeq,
     Expression<String>? type,
     Expression<String>? borrowerId,
     Expression<String>? lenderId,
@@ -1796,6 +1833,7 @@ class RecordsCompanion extends UpdateCompanion<Record> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (transactionId != null) 'transaction_id': transactionId,
+      if (txnSeq != null) 'txn_seq': txnSeq,
       if (type != null) 'type': type,
       if (borrowerId != null) 'borrower_id': borrowerId,
       if (lenderId != null) 'lender_id': lenderId,
@@ -1816,6 +1854,7 @@ class RecordsCompanion extends UpdateCompanion<Record> {
   RecordsCompanion copyWith({
     Value<String>? id,
     Value<String>? transactionId,
+    Value<int>? txnSeq,
     Value<RecordType>? type,
     Value<String?>? borrowerId,
     Value<String?>? lenderId,
@@ -1834,6 +1873,7 @@ class RecordsCompanion extends UpdateCompanion<Record> {
     return RecordsCompanion(
       id: id ?? this.id,
       transactionId: transactionId ?? this.transactionId,
+      txnSeq: txnSeq ?? this.txnSeq,
       type: type ?? this.type,
       borrowerId: borrowerId ?? this.borrowerId,
       lenderId: lenderId ?? this.lenderId,
@@ -1859,6 +1899,9 @@ class RecordsCompanion extends UpdateCompanion<Record> {
     }
     if (transactionId.present) {
       map['transaction_id'] = Variable<String>(transactionId.value);
+    }
+    if (txnSeq.present) {
+      map['txn_seq'] = Variable<int>(txnSeq.value);
     }
     if (type.present) {
       map['type'] = Variable<String>(
@@ -1926,6 +1969,7 @@ class RecordsCompanion extends UpdateCompanion<Record> {
     return (StringBuffer('RecordsCompanion(')
           ..write('id: $id, ')
           ..write('transactionId: $transactionId, ')
+          ..write('txnSeq: $txnSeq, ')
           ..write('type: $type, ')
           ..write('borrowerId: $borrowerId, ')
           ..write('lenderId: $lenderId, ')
@@ -2075,6 +2119,18 @@ class $LedgerItemsTable extends LedgerItems
       'REFERENCES ledger_items (id) ON DELETE SET NULL',
     ),
   );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2089,6 +2145,7 @@ class $LedgerItemsTable extends LedgerItems
     lendPercentage,
     lendableAmount,
     sourceItemId,
+    sortOrder,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2179,6 +2236,12 @@ class $LedgerItemsTable extends LedgerItems
         ),
       );
     }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
     return context;
   }
 
@@ -2242,6 +2305,10 @@ class $LedgerItemsTable extends LedgerItems
         DriftSqlType.string,
         data['${effectivePrefix}source_item_id'],
       ),
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
     );
   }
 
@@ -2269,6 +2336,7 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
   final int lendPercentage;
   final Money lendableAmount;
   final String? sourceItemId;
+  final int sortOrder;
   const LedgerItem({
     required this.id,
     required this.recordId,
@@ -2282,6 +2350,7 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
     required this.lendPercentage,
     required this.lendableAmount,
     this.sourceItemId,
+    required this.sortOrder,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2312,6 +2381,7 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
     if (!nullToAbsent || sourceItemId != null) {
       map['source_item_id'] = Variable<String>(sourceItemId);
     }
+    map['sort_order'] = Variable<int>(sortOrder);
     return map;
   }
 
@@ -2333,6 +2403,7 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
       sourceItemId: sourceItemId == null && nullToAbsent
           ? const Value.absent()
           : Value(sourceItemId),
+      sortOrder: Value(sortOrder),
     );
   }
 
@@ -2354,6 +2425,7 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
       lendPercentage: serializer.fromJson<int>(json['lendPercentage']),
       lendableAmount: serializer.fromJson<Money>(json['lendableAmount']),
       sourceItemId: serializer.fromJson<String?>(json['sourceItemId']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
     );
   }
   @override
@@ -2372,6 +2444,7 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
       'lendPercentage': serializer.toJson<int>(lendPercentage),
       'lendableAmount': serializer.toJson<Money>(lendableAmount),
       'sourceItemId': serializer.toJson<String?>(sourceItemId),
+      'sortOrder': serializer.toJson<int>(sortOrder),
     };
   }
 
@@ -2388,6 +2461,7 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
     int? lendPercentage,
     Money? lendableAmount,
     Value<String?> sourceItemId = const Value.absent(),
+    int? sortOrder,
   }) => LedgerItem(
     id: id ?? this.id,
     recordId: recordId ?? this.recordId,
@@ -2401,6 +2475,7 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
     lendPercentage: lendPercentage ?? this.lendPercentage,
     lendableAmount: lendableAmount ?? this.lendableAmount,
     sourceItemId: sourceItemId.present ? sourceItemId.value : this.sourceItemId,
+    sortOrder: sortOrder ?? this.sortOrder,
   );
   LedgerItem copyWithCompanion(LedgerItemsCompanion data) {
     return LedgerItem(
@@ -2426,6 +2501,7 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
       sourceItemId: data.sourceItemId.present
           ? data.sourceItemId.value
           : this.sourceItemId,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
     );
   }
 
@@ -2443,7 +2519,8 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
           ..write('itemValue: $itemValue, ')
           ..write('lendPercentage: $lendPercentage, ')
           ..write('lendableAmount: $lendableAmount, ')
-          ..write('sourceItemId: $sourceItemId')
+          ..write('sourceItemId: $sourceItemId, ')
+          ..write('sortOrder: $sortOrder')
           ..write(')'))
         .toString();
   }
@@ -2462,6 +2539,7 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
     lendPercentage,
     lendableAmount,
     sourceItemId,
+    sortOrder,
   );
   @override
   bool operator ==(Object other) =>
@@ -2478,7 +2556,8 @@ class LedgerItem extends DataClass implements Insertable<LedgerItem> {
           other.itemValue == this.itemValue &&
           other.lendPercentage == this.lendPercentage &&
           other.lendableAmount == this.lendableAmount &&
-          other.sourceItemId == this.sourceItemId);
+          other.sourceItemId == this.sourceItemId &&
+          other.sortOrder == this.sortOrder);
 }
 
 class LedgerItemsCompanion extends UpdateCompanion<LedgerItem> {
@@ -2494,6 +2573,7 @@ class LedgerItemsCompanion extends UpdateCompanion<LedgerItem> {
   final Value<int> lendPercentage;
   final Value<Money> lendableAmount;
   final Value<String?> sourceItemId;
+  final Value<int> sortOrder;
   final Value<int> rowid;
   const LedgerItemsCompanion({
     this.id = const Value.absent(),
@@ -2508,6 +2588,7 @@ class LedgerItemsCompanion extends UpdateCompanion<LedgerItem> {
     this.lendPercentage = const Value.absent(),
     this.lendableAmount = const Value.absent(),
     this.sourceItemId = const Value.absent(),
+    this.sortOrder = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LedgerItemsCompanion.insert({
@@ -2523,6 +2604,7 @@ class LedgerItemsCompanion extends UpdateCompanion<LedgerItem> {
     required int lendPercentage,
     required Money lendableAmount,
     this.sourceItemId = const Value.absent(),
+    this.sortOrder = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        recordId = Value(recordId),
@@ -2547,6 +2629,7 @@ class LedgerItemsCompanion extends UpdateCompanion<LedgerItem> {
     Expression<int>? lendPercentage,
     Expression<int>? lendableAmount,
     Expression<String>? sourceItemId,
+    Expression<int>? sortOrder,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2562,6 +2645,7 @@ class LedgerItemsCompanion extends UpdateCompanion<LedgerItem> {
       if (lendPercentage != null) 'lend_percentage': lendPercentage,
       if (lendableAmount != null) 'lendable_amount': lendableAmount,
       if (sourceItemId != null) 'source_item_id': sourceItemId,
+      if (sortOrder != null) 'sort_order': sortOrder,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2579,6 +2663,7 @@ class LedgerItemsCompanion extends UpdateCompanion<LedgerItem> {
     Value<int>? lendPercentage,
     Value<Money>? lendableAmount,
     Value<String?>? sourceItemId,
+    Value<int>? sortOrder,
     Value<int>? rowid,
   }) {
     return LedgerItemsCompanion(
@@ -2594,6 +2679,7 @@ class LedgerItemsCompanion extends UpdateCompanion<LedgerItem> {
       lendPercentage: lendPercentage ?? this.lendPercentage,
       lendableAmount: lendableAmount ?? this.lendableAmount,
       sourceItemId: sourceItemId ?? this.sourceItemId,
+      sortOrder: sortOrder ?? this.sortOrder,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2643,6 +2729,9 @@ class LedgerItemsCompanion extends UpdateCompanion<LedgerItem> {
     if (sourceItemId.present) {
       map['source_item_id'] = Variable<String>(sourceItemId.value);
     }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2664,6 +2753,7 @@ class LedgerItemsCompanion extends UpdateCompanion<LedgerItem> {
           ..write('lendPercentage: $lendPercentage, ')
           ..write('lendableAmount: $lendableAmount, ')
           ..write('sourceItemId: $sourceItemId, ')
+          ..write('sortOrder: $sortOrder, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3604,6 +3694,18 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _defaultItemCategoryMeta =
+      const VerificationMeta('defaultItemCategory');
+  @override
+  late final GeneratedColumn<String> defaultItemCategory =
+      GeneratedColumn<String>(
+        'default_item_category',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(defaultBuiltInItemCategory),
+      );
   static const VerificationMeta _lastBackupAtMeta = const VerificationMeta(
     'lastBackupAt',
   );
@@ -3687,6 +3789,18 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _deviceTagMeta = const VerificationMeta(
+    'deviceTag',
+  );
+  @override
+  late final GeneratedColumn<String> deviceTag = GeneratedColumn<String>(
+    'device_tag',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _backupFolderMeta = const VerificationMeta(
     'backupFolder',
   );
@@ -3738,6 +3852,71 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _dbSuspectMeta = const VerificationMeta(
+    'dbSuspect',
+  );
+  @override
+  late final GeneratedColumn<bool> dbSuspect = GeneratedColumn<bool>(
+    'db_suspect',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("db_suspect" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _lastDataCheckAtMeta = const VerificationMeta(
+    'lastDataCheckAt',
+  );
+  @override
+  late final GeneratedColumn<int> lastDataCheckAt = GeneratedColumn<int>(
+    'last_data_check_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastDataCheckIssuesMeta =
+      const VerificationMeta('lastDataCheckIssues');
+  @override
+  late final GeneratedColumn<int> lastDataCheckIssues = GeneratedColumn<int>(
+    'last_data_check_issues',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _backupEncryptionEnabledMeta =
+      const VerificationMeta('backupEncryptionEnabled');
+  @override
+  late final GeneratedColumn<bool> backupEncryptionEnabled =
+      GeneratedColumn<bool>(
+        'backup_encryption_enabled',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("backup_encryption_enabled" IN (0, 1))',
+        ),
+        defaultValue: const Constant(true),
+      );
+  static const VerificationMeta _lockPromptDismissedMeta =
+      const VerificationMeta('lockPromptDismissed');
+  @override
+  late final GeneratedColumn<bool> lockPromptDismissed = GeneratedColumn<bool>(
+    'lock_prompt_dismissed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("lock_prompt_dismissed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3745,6 +3924,7 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     phone,
     address,
     defaultInterestRate,
+    defaultItemCategory,
     lastBackupAt,
     dataRevision,
     backedUpRevision,
@@ -3752,10 +3932,16 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     autoBackupEnabled,
     restoreToken,
     lastDataBackupFile,
+    deviceTag,
     backupFolder,
     appLockEnabled,
     lockTimeoutMinutes,
     notificationDetail,
+    dbSuspect,
+    lastDataCheckAt,
+    lastDataCheckIssues,
+    backupEncryptionEnabled,
+    lockPromptDismissed,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3796,6 +3982,15 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         defaultInterestRate.isAcceptableOrUnknown(
           data['default_interest_rate']!,
           _defaultInterestRateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('default_item_category')) {
+      context.handle(
+        _defaultItemCategoryMeta,
+        defaultItemCategory.isAcceptableOrUnknown(
+          data['default_item_category']!,
+          _defaultItemCategoryMeta,
         ),
       );
     }
@@ -3862,6 +4057,12 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         ),
       );
     }
+    if (data.containsKey('device_tag')) {
+      context.handle(
+        _deviceTagMeta,
+        deviceTag.isAcceptableOrUnknown(data['device_tag']!, _deviceTagMeta),
+      );
+    }
     if (data.containsKey('backup_folder')) {
       context.handle(
         _backupFolderMeta,
@@ -3898,6 +4099,48 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         ),
       );
     }
+    if (data.containsKey('db_suspect')) {
+      context.handle(
+        _dbSuspectMeta,
+        dbSuspect.isAcceptableOrUnknown(data['db_suspect']!, _dbSuspectMeta),
+      );
+    }
+    if (data.containsKey('last_data_check_at')) {
+      context.handle(
+        _lastDataCheckAtMeta,
+        lastDataCheckAt.isAcceptableOrUnknown(
+          data['last_data_check_at']!,
+          _lastDataCheckAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_data_check_issues')) {
+      context.handle(
+        _lastDataCheckIssuesMeta,
+        lastDataCheckIssues.isAcceptableOrUnknown(
+          data['last_data_check_issues']!,
+          _lastDataCheckIssuesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('backup_encryption_enabled')) {
+      context.handle(
+        _backupEncryptionEnabledMeta,
+        backupEncryptionEnabled.isAcceptableOrUnknown(
+          data['backup_encryption_enabled']!,
+          _backupEncryptionEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('lock_prompt_dismissed')) {
+      context.handle(
+        _lockPromptDismissedMeta,
+        lockPromptDismissed.isAcceptableOrUnknown(
+          data['lock_prompt_dismissed']!,
+          _lockPromptDismissedMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3927,6 +4170,10 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         DriftSqlType.int,
         data['${effectivePrefix}default_interest_rate'],
       )!,
+      defaultItemCategory: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}default_item_category'],
+      )!,
       lastBackupAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}last_backup_at'],
@@ -3955,6 +4202,10 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         DriftSqlType.string,
         data['${effectivePrefix}last_data_backup_file'],
       ),
+      deviceTag: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_tag'],
+      )!,
       backupFolder: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}backup_folder'],
@@ -3971,6 +4222,26 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         DriftSqlType.bool,
         data['${effectivePrefix}notification_detail'],
       )!,
+      dbSuspect: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}db_suspect'],
+      )!,
+      lastDataCheckAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_data_check_at'],
+      ),
+      lastDataCheckIssues: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_data_check_issues'],
+      ),
+      backupEncryptionEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}backup_encryption_enabled'],
+      )!,
+      lockPromptDismissed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}lock_prompt_dismissed'],
+      )!,
     );
   }
 
@@ -3986,6 +4257,7 @@ class Setting extends DataClass implements Insertable<Setting> {
   final String? phone;
   final String address;
   final int defaultInterestRate;
+  final String defaultItemCategory;
   final int? lastBackupAt;
   final int dataRevision;
   final int backedUpRevision;
@@ -3993,16 +4265,23 @@ class Setting extends DataClass implements Insertable<Setting> {
   final bool autoBackupEnabled;
   final String? restoreToken;
   final String? lastDataBackupFile;
+  final String deviceTag;
   final String? backupFolder;
   final bool appLockEnabled;
   final int lockTimeoutMinutes;
   final bool notificationDetail;
+  final bool dbSuspect;
+  final int? lastDataCheckAt;
+  final int? lastDataCheckIssues;
+  final bool backupEncryptionEnabled;
+  final bool lockPromptDismissed;
   const Setting({
     required this.id,
     required this.name,
     this.phone,
     required this.address,
     required this.defaultInterestRate,
+    required this.defaultItemCategory,
     this.lastBackupAt,
     required this.dataRevision,
     required this.backedUpRevision,
@@ -4010,10 +4289,16 @@ class Setting extends DataClass implements Insertable<Setting> {
     required this.autoBackupEnabled,
     this.restoreToken,
     this.lastDataBackupFile,
+    required this.deviceTag,
     this.backupFolder,
     required this.appLockEnabled,
     required this.lockTimeoutMinutes,
     required this.notificationDetail,
+    required this.dbSuspect,
+    this.lastDataCheckAt,
+    this.lastDataCheckIssues,
+    required this.backupEncryptionEnabled,
+    required this.lockPromptDismissed,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4025,6 +4310,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     }
     map['address'] = Variable<String>(address);
     map['default_interest_rate'] = Variable<int>(defaultInterestRate);
+    map['default_item_category'] = Variable<String>(defaultItemCategory);
     if (!nullToAbsent || lastBackupAt != null) {
       map['last_backup_at'] = Variable<int>(lastBackupAt);
     }
@@ -4040,12 +4326,22 @@ class Setting extends DataClass implements Insertable<Setting> {
     if (!nullToAbsent || lastDataBackupFile != null) {
       map['last_data_backup_file'] = Variable<String>(lastDataBackupFile);
     }
+    map['device_tag'] = Variable<String>(deviceTag);
     if (!nullToAbsent || backupFolder != null) {
       map['backup_folder'] = Variable<String>(backupFolder);
     }
     map['app_lock_enabled'] = Variable<bool>(appLockEnabled);
     map['lock_timeout_minutes'] = Variable<int>(lockTimeoutMinutes);
     map['notification_detail'] = Variable<bool>(notificationDetail);
+    map['db_suspect'] = Variable<bool>(dbSuspect);
+    if (!nullToAbsent || lastDataCheckAt != null) {
+      map['last_data_check_at'] = Variable<int>(lastDataCheckAt);
+    }
+    if (!nullToAbsent || lastDataCheckIssues != null) {
+      map['last_data_check_issues'] = Variable<int>(lastDataCheckIssues);
+    }
+    map['backup_encryption_enabled'] = Variable<bool>(backupEncryptionEnabled);
+    map['lock_prompt_dismissed'] = Variable<bool>(lockPromptDismissed);
     return map;
   }
 
@@ -4058,6 +4354,7 @@ class Setting extends DataClass implements Insertable<Setting> {
           : Value(phone),
       address: Value(address),
       defaultInterestRate: Value(defaultInterestRate),
+      defaultItemCategory: Value(defaultItemCategory),
       lastBackupAt: lastBackupAt == null && nullToAbsent
           ? const Value.absent()
           : Value(lastBackupAt),
@@ -4073,12 +4370,22 @@ class Setting extends DataClass implements Insertable<Setting> {
       lastDataBackupFile: lastDataBackupFile == null && nullToAbsent
           ? const Value.absent()
           : Value(lastDataBackupFile),
+      deviceTag: Value(deviceTag),
       backupFolder: backupFolder == null && nullToAbsent
           ? const Value.absent()
           : Value(backupFolder),
       appLockEnabled: Value(appLockEnabled),
       lockTimeoutMinutes: Value(lockTimeoutMinutes),
       notificationDetail: Value(notificationDetail),
+      dbSuspect: Value(dbSuspect),
+      lastDataCheckAt: lastDataCheckAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastDataCheckAt),
+      lastDataCheckIssues: lastDataCheckIssues == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastDataCheckIssues),
+      backupEncryptionEnabled: Value(backupEncryptionEnabled),
+      lockPromptDismissed: Value(lockPromptDismissed),
     );
   }
 
@@ -4095,6 +4402,9 @@ class Setting extends DataClass implements Insertable<Setting> {
       defaultInterestRate: serializer.fromJson<int>(
         json['defaultInterestRate'],
       ),
+      defaultItemCategory: serializer.fromJson<String>(
+        json['defaultItemCategory'],
+      ),
       lastBackupAt: serializer.fromJson<int?>(json['lastBackupAt']),
       dataRevision: serializer.fromJson<int>(json['dataRevision']),
       backedUpRevision: serializer.fromJson<int>(json['backedUpRevision']),
@@ -4104,10 +4414,22 @@ class Setting extends DataClass implements Insertable<Setting> {
       lastDataBackupFile: serializer.fromJson<String?>(
         json['lastDataBackupFile'],
       ),
+      deviceTag: serializer.fromJson<String>(json['deviceTag']),
       backupFolder: serializer.fromJson<String?>(json['backupFolder']),
       appLockEnabled: serializer.fromJson<bool>(json['appLockEnabled']),
       lockTimeoutMinutes: serializer.fromJson<int>(json['lockTimeoutMinutes']),
       notificationDetail: serializer.fromJson<bool>(json['notificationDetail']),
+      dbSuspect: serializer.fromJson<bool>(json['dbSuspect']),
+      lastDataCheckAt: serializer.fromJson<int?>(json['lastDataCheckAt']),
+      lastDataCheckIssues: serializer.fromJson<int?>(
+        json['lastDataCheckIssues'],
+      ),
+      backupEncryptionEnabled: serializer.fromJson<bool>(
+        json['backupEncryptionEnabled'],
+      ),
+      lockPromptDismissed: serializer.fromJson<bool>(
+        json['lockPromptDismissed'],
+      ),
     );
   }
   @override
@@ -4119,6 +4441,7 @@ class Setting extends DataClass implements Insertable<Setting> {
       'phone': serializer.toJson<String?>(phone),
       'address': serializer.toJson<String>(address),
       'defaultInterestRate': serializer.toJson<int>(defaultInterestRate),
+      'defaultItemCategory': serializer.toJson<String>(defaultItemCategory),
       'lastBackupAt': serializer.toJson<int?>(lastBackupAt),
       'dataRevision': serializer.toJson<int>(dataRevision),
       'backedUpRevision': serializer.toJson<int>(backedUpRevision),
@@ -4126,10 +4449,18 @@ class Setting extends DataClass implements Insertable<Setting> {
       'autoBackupEnabled': serializer.toJson<bool>(autoBackupEnabled),
       'restoreToken': serializer.toJson<String?>(restoreToken),
       'lastDataBackupFile': serializer.toJson<String?>(lastDataBackupFile),
+      'deviceTag': serializer.toJson<String>(deviceTag),
       'backupFolder': serializer.toJson<String?>(backupFolder),
       'appLockEnabled': serializer.toJson<bool>(appLockEnabled),
       'lockTimeoutMinutes': serializer.toJson<int>(lockTimeoutMinutes),
       'notificationDetail': serializer.toJson<bool>(notificationDetail),
+      'dbSuspect': serializer.toJson<bool>(dbSuspect),
+      'lastDataCheckAt': serializer.toJson<int?>(lastDataCheckAt),
+      'lastDataCheckIssues': serializer.toJson<int?>(lastDataCheckIssues),
+      'backupEncryptionEnabled': serializer.toJson<bool>(
+        backupEncryptionEnabled,
+      ),
+      'lockPromptDismissed': serializer.toJson<bool>(lockPromptDismissed),
     };
   }
 
@@ -4139,6 +4470,7 @@ class Setting extends DataClass implements Insertable<Setting> {
     Value<String?> phone = const Value.absent(),
     String? address,
     int? defaultInterestRate,
+    String? defaultItemCategory,
     Value<int?> lastBackupAt = const Value.absent(),
     int? dataRevision,
     int? backedUpRevision,
@@ -4146,16 +4478,23 @@ class Setting extends DataClass implements Insertable<Setting> {
     bool? autoBackupEnabled,
     Value<String?> restoreToken = const Value.absent(),
     Value<String?> lastDataBackupFile = const Value.absent(),
+    String? deviceTag,
     Value<String?> backupFolder = const Value.absent(),
     bool? appLockEnabled,
     int? lockTimeoutMinutes,
     bool? notificationDetail,
+    bool? dbSuspect,
+    Value<int?> lastDataCheckAt = const Value.absent(),
+    Value<int?> lastDataCheckIssues = const Value.absent(),
+    bool? backupEncryptionEnabled,
+    bool? lockPromptDismissed,
   }) => Setting(
     id: id ?? this.id,
     name: name ?? this.name,
     phone: phone.present ? phone.value : this.phone,
     address: address ?? this.address,
     defaultInterestRate: defaultInterestRate ?? this.defaultInterestRate,
+    defaultItemCategory: defaultItemCategory ?? this.defaultItemCategory,
     lastBackupAt: lastBackupAt.present ? lastBackupAt.value : this.lastBackupAt,
     dataRevision: dataRevision ?? this.dataRevision,
     backedUpRevision: backedUpRevision ?? this.backedUpRevision,
@@ -4167,10 +4506,21 @@ class Setting extends DataClass implements Insertable<Setting> {
     lastDataBackupFile: lastDataBackupFile.present
         ? lastDataBackupFile.value
         : this.lastDataBackupFile,
+    deviceTag: deviceTag ?? this.deviceTag,
     backupFolder: backupFolder.present ? backupFolder.value : this.backupFolder,
     appLockEnabled: appLockEnabled ?? this.appLockEnabled,
     lockTimeoutMinutes: lockTimeoutMinutes ?? this.lockTimeoutMinutes,
     notificationDetail: notificationDetail ?? this.notificationDetail,
+    dbSuspect: dbSuspect ?? this.dbSuspect,
+    lastDataCheckAt: lastDataCheckAt.present
+        ? lastDataCheckAt.value
+        : this.lastDataCheckAt,
+    lastDataCheckIssues: lastDataCheckIssues.present
+        ? lastDataCheckIssues.value
+        : this.lastDataCheckIssues,
+    backupEncryptionEnabled:
+        backupEncryptionEnabled ?? this.backupEncryptionEnabled,
+    lockPromptDismissed: lockPromptDismissed ?? this.lockPromptDismissed,
   );
   Setting copyWithCompanion(SettingsCompanion data) {
     return Setting(
@@ -4181,6 +4531,9 @@ class Setting extends DataClass implements Insertable<Setting> {
       defaultInterestRate: data.defaultInterestRate.present
           ? data.defaultInterestRate.value
           : this.defaultInterestRate,
+      defaultItemCategory: data.defaultItemCategory.present
+          ? data.defaultItemCategory.value
+          : this.defaultItemCategory,
       lastBackupAt: data.lastBackupAt.present
           ? data.lastBackupAt.value
           : this.lastBackupAt,
@@ -4202,6 +4555,7 @@ class Setting extends DataClass implements Insertable<Setting> {
       lastDataBackupFile: data.lastDataBackupFile.present
           ? data.lastDataBackupFile.value
           : this.lastDataBackupFile,
+      deviceTag: data.deviceTag.present ? data.deviceTag.value : this.deviceTag,
       backupFolder: data.backupFolder.present
           ? data.backupFolder.value
           : this.backupFolder,
@@ -4214,6 +4568,19 @@ class Setting extends DataClass implements Insertable<Setting> {
       notificationDetail: data.notificationDetail.present
           ? data.notificationDetail.value
           : this.notificationDetail,
+      dbSuspect: data.dbSuspect.present ? data.dbSuspect.value : this.dbSuspect,
+      lastDataCheckAt: data.lastDataCheckAt.present
+          ? data.lastDataCheckAt.value
+          : this.lastDataCheckAt,
+      lastDataCheckIssues: data.lastDataCheckIssues.present
+          ? data.lastDataCheckIssues.value
+          : this.lastDataCheckIssues,
+      backupEncryptionEnabled: data.backupEncryptionEnabled.present
+          ? data.backupEncryptionEnabled.value
+          : this.backupEncryptionEnabled,
+      lockPromptDismissed: data.lockPromptDismissed.present
+          ? data.lockPromptDismissed.value
+          : this.lockPromptDismissed,
     );
   }
 
@@ -4225,6 +4592,7 @@ class Setting extends DataClass implements Insertable<Setting> {
           ..write('phone: $phone, ')
           ..write('address: $address, ')
           ..write('defaultInterestRate: $defaultInterestRate, ')
+          ..write('defaultItemCategory: $defaultItemCategory, ')
           ..write('lastBackupAt: $lastBackupAt, ')
           ..write('dataRevision: $dataRevision, ')
           ..write('backedUpRevision: $backedUpRevision, ')
@@ -4232,21 +4600,28 @@ class Setting extends DataClass implements Insertable<Setting> {
           ..write('autoBackupEnabled: $autoBackupEnabled, ')
           ..write('restoreToken: $restoreToken, ')
           ..write('lastDataBackupFile: $lastDataBackupFile, ')
+          ..write('deviceTag: $deviceTag, ')
           ..write('backupFolder: $backupFolder, ')
           ..write('appLockEnabled: $appLockEnabled, ')
           ..write('lockTimeoutMinutes: $lockTimeoutMinutes, ')
-          ..write('notificationDetail: $notificationDetail')
+          ..write('notificationDetail: $notificationDetail, ')
+          ..write('dbSuspect: $dbSuspect, ')
+          ..write('lastDataCheckAt: $lastDataCheckAt, ')
+          ..write('lastDataCheckIssues: $lastDataCheckIssues, ')
+          ..write('backupEncryptionEnabled: $backupEncryptionEnabled, ')
+          ..write('lockPromptDismissed: $lockPromptDismissed')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     name,
     phone,
     address,
     defaultInterestRate,
+    defaultItemCategory,
     lastBackupAt,
     dataRevision,
     backedUpRevision,
@@ -4254,11 +4629,17 @@ class Setting extends DataClass implements Insertable<Setting> {
     autoBackupEnabled,
     restoreToken,
     lastDataBackupFile,
+    deviceTag,
     backupFolder,
     appLockEnabled,
     lockTimeoutMinutes,
     notificationDetail,
-  );
+    dbSuspect,
+    lastDataCheckAt,
+    lastDataCheckIssues,
+    backupEncryptionEnabled,
+    lockPromptDismissed,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -4268,6 +4649,7 @@ class Setting extends DataClass implements Insertable<Setting> {
           other.phone == this.phone &&
           other.address == this.address &&
           other.defaultInterestRate == this.defaultInterestRate &&
+          other.defaultItemCategory == this.defaultItemCategory &&
           other.lastBackupAt == this.lastBackupAt &&
           other.dataRevision == this.dataRevision &&
           other.backedUpRevision == this.backedUpRevision &&
@@ -4275,10 +4657,16 @@ class Setting extends DataClass implements Insertable<Setting> {
           other.autoBackupEnabled == this.autoBackupEnabled &&
           other.restoreToken == this.restoreToken &&
           other.lastDataBackupFile == this.lastDataBackupFile &&
+          other.deviceTag == this.deviceTag &&
           other.backupFolder == this.backupFolder &&
           other.appLockEnabled == this.appLockEnabled &&
           other.lockTimeoutMinutes == this.lockTimeoutMinutes &&
-          other.notificationDetail == this.notificationDetail);
+          other.notificationDetail == this.notificationDetail &&
+          other.dbSuspect == this.dbSuspect &&
+          other.lastDataCheckAt == this.lastDataCheckAt &&
+          other.lastDataCheckIssues == this.lastDataCheckIssues &&
+          other.backupEncryptionEnabled == this.backupEncryptionEnabled &&
+          other.lockPromptDismissed == this.lockPromptDismissed);
 }
 
 class SettingsCompanion extends UpdateCompanion<Setting> {
@@ -4287,6 +4675,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
   final Value<String?> phone;
   final Value<String> address;
   final Value<int> defaultInterestRate;
+  final Value<String> defaultItemCategory;
   final Value<int?> lastBackupAt;
   final Value<int> dataRevision;
   final Value<int> backedUpRevision;
@@ -4294,16 +4683,23 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
   final Value<bool> autoBackupEnabled;
   final Value<String?> restoreToken;
   final Value<String?> lastDataBackupFile;
+  final Value<String> deviceTag;
   final Value<String?> backupFolder;
   final Value<bool> appLockEnabled;
   final Value<int> lockTimeoutMinutes;
   final Value<bool> notificationDetail;
+  final Value<bool> dbSuspect;
+  final Value<int?> lastDataCheckAt;
+  final Value<int?> lastDataCheckIssues;
+  final Value<bool> backupEncryptionEnabled;
+  final Value<bool> lockPromptDismissed;
   const SettingsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.phone = const Value.absent(),
     this.address = const Value.absent(),
     this.defaultInterestRate = const Value.absent(),
+    this.defaultItemCategory = const Value.absent(),
     this.lastBackupAt = const Value.absent(),
     this.dataRevision = const Value.absent(),
     this.backedUpRevision = const Value.absent(),
@@ -4311,10 +4707,16 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     this.autoBackupEnabled = const Value.absent(),
     this.restoreToken = const Value.absent(),
     this.lastDataBackupFile = const Value.absent(),
+    this.deviceTag = const Value.absent(),
     this.backupFolder = const Value.absent(),
     this.appLockEnabled = const Value.absent(),
     this.lockTimeoutMinutes = const Value.absent(),
     this.notificationDetail = const Value.absent(),
+    this.dbSuspect = const Value.absent(),
+    this.lastDataCheckAt = const Value.absent(),
+    this.lastDataCheckIssues = const Value.absent(),
+    this.backupEncryptionEnabled = const Value.absent(),
+    this.lockPromptDismissed = const Value.absent(),
   });
   SettingsCompanion.insert({
     this.id = const Value.absent(),
@@ -4322,6 +4724,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     this.phone = const Value.absent(),
     this.address = const Value.absent(),
     this.defaultInterestRate = const Value.absent(),
+    this.defaultItemCategory = const Value.absent(),
     this.lastBackupAt = const Value.absent(),
     this.dataRevision = const Value.absent(),
     this.backedUpRevision = const Value.absent(),
@@ -4329,10 +4732,16 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     this.autoBackupEnabled = const Value.absent(),
     this.restoreToken = const Value.absent(),
     this.lastDataBackupFile = const Value.absent(),
+    this.deviceTag = const Value.absent(),
     this.backupFolder = const Value.absent(),
     this.appLockEnabled = const Value.absent(),
     this.lockTimeoutMinutes = const Value.absent(),
     this.notificationDetail = const Value.absent(),
+    this.dbSuspect = const Value.absent(),
+    this.lastDataCheckAt = const Value.absent(),
+    this.lastDataCheckIssues = const Value.absent(),
+    this.backupEncryptionEnabled = const Value.absent(),
+    this.lockPromptDismissed = const Value.absent(),
   });
   static Insertable<Setting> custom({
     Expression<int>? id,
@@ -4340,6 +4749,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Expression<String>? phone,
     Expression<String>? address,
     Expression<int>? defaultInterestRate,
+    Expression<String>? defaultItemCategory,
     Expression<int>? lastBackupAt,
     Expression<int>? dataRevision,
     Expression<int>? backedUpRevision,
@@ -4347,10 +4757,16 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Expression<bool>? autoBackupEnabled,
     Expression<String>? restoreToken,
     Expression<String>? lastDataBackupFile,
+    Expression<String>? deviceTag,
     Expression<String>? backupFolder,
     Expression<bool>? appLockEnabled,
     Expression<int>? lockTimeoutMinutes,
     Expression<bool>? notificationDetail,
+    Expression<bool>? dbSuspect,
+    Expression<int>? lastDataCheckAt,
+    Expression<int>? lastDataCheckIssues,
+    Expression<bool>? backupEncryptionEnabled,
+    Expression<bool>? lockPromptDismissed,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -4359,6 +4775,8 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
       if (address != null) 'address': address,
       if (defaultInterestRate != null)
         'default_interest_rate': defaultInterestRate,
+      if (defaultItemCategory != null)
+        'default_item_category': defaultItemCategory,
       if (lastBackupAt != null) 'last_backup_at': lastBackupAt,
       if (dataRevision != null) 'data_revision': dataRevision,
       if (backedUpRevision != null) 'backed_up_revision': backedUpRevision,
@@ -4367,11 +4785,20 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
       if (restoreToken != null) 'restore_token': restoreToken,
       if (lastDataBackupFile != null)
         'last_data_backup_file': lastDataBackupFile,
+      if (deviceTag != null) 'device_tag': deviceTag,
       if (backupFolder != null) 'backup_folder': backupFolder,
       if (appLockEnabled != null) 'app_lock_enabled': appLockEnabled,
       if (lockTimeoutMinutes != null)
         'lock_timeout_minutes': lockTimeoutMinutes,
       if (notificationDetail != null) 'notification_detail': notificationDetail,
+      if (dbSuspect != null) 'db_suspect': dbSuspect,
+      if (lastDataCheckAt != null) 'last_data_check_at': lastDataCheckAt,
+      if (lastDataCheckIssues != null)
+        'last_data_check_issues': lastDataCheckIssues,
+      if (backupEncryptionEnabled != null)
+        'backup_encryption_enabled': backupEncryptionEnabled,
+      if (lockPromptDismissed != null)
+        'lock_prompt_dismissed': lockPromptDismissed,
     });
   }
 
@@ -4381,6 +4808,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Value<String?>? phone,
     Value<String>? address,
     Value<int>? defaultInterestRate,
+    Value<String>? defaultItemCategory,
     Value<int?>? lastBackupAt,
     Value<int>? dataRevision,
     Value<int>? backedUpRevision,
@@ -4388,10 +4816,16 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Value<bool>? autoBackupEnabled,
     Value<String?>? restoreToken,
     Value<String?>? lastDataBackupFile,
+    Value<String>? deviceTag,
     Value<String?>? backupFolder,
     Value<bool>? appLockEnabled,
     Value<int>? lockTimeoutMinutes,
     Value<bool>? notificationDetail,
+    Value<bool>? dbSuspect,
+    Value<int?>? lastDataCheckAt,
+    Value<int?>? lastDataCheckIssues,
+    Value<bool>? backupEncryptionEnabled,
+    Value<bool>? lockPromptDismissed,
   }) {
     return SettingsCompanion(
       id: id ?? this.id,
@@ -4399,6 +4833,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
       phone: phone ?? this.phone,
       address: address ?? this.address,
       defaultInterestRate: defaultInterestRate ?? this.defaultInterestRate,
+      defaultItemCategory: defaultItemCategory ?? this.defaultItemCategory,
       lastBackupAt: lastBackupAt ?? this.lastBackupAt,
       dataRevision: dataRevision ?? this.dataRevision,
       backedUpRevision: backedUpRevision ?? this.backedUpRevision,
@@ -4406,10 +4841,17 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
       autoBackupEnabled: autoBackupEnabled ?? this.autoBackupEnabled,
       restoreToken: restoreToken ?? this.restoreToken,
       lastDataBackupFile: lastDataBackupFile ?? this.lastDataBackupFile,
+      deviceTag: deviceTag ?? this.deviceTag,
       backupFolder: backupFolder ?? this.backupFolder,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
       lockTimeoutMinutes: lockTimeoutMinutes ?? this.lockTimeoutMinutes,
       notificationDetail: notificationDetail ?? this.notificationDetail,
+      dbSuspect: dbSuspect ?? this.dbSuspect,
+      lastDataCheckAt: lastDataCheckAt ?? this.lastDataCheckAt,
+      lastDataCheckIssues: lastDataCheckIssues ?? this.lastDataCheckIssues,
+      backupEncryptionEnabled:
+          backupEncryptionEnabled ?? this.backupEncryptionEnabled,
+      lockPromptDismissed: lockPromptDismissed ?? this.lockPromptDismissed,
     );
   }
 
@@ -4430,6 +4872,11 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     }
     if (defaultInterestRate.present) {
       map['default_interest_rate'] = Variable<int>(defaultInterestRate.value);
+    }
+    if (defaultItemCategory.present) {
+      map['default_item_category'] = Variable<String>(
+        defaultItemCategory.value,
+      );
     }
     if (lastBackupAt.present) {
       map['last_backup_at'] = Variable<int>(lastBackupAt.value);
@@ -4452,6 +4899,9 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     if (lastDataBackupFile.present) {
       map['last_data_backup_file'] = Variable<String>(lastDataBackupFile.value);
     }
+    if (deviceTag.present) {
+      map['device_tag'] = Variable<String>(deviceTag.value);
+    }
     if (backupFolder.present) {
       map['backup_folder'] = Variable<String>(backupFolder.value);
     }
@@ -4464,6 +4914,23 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     if (notificationDetail.present) {
       map['notification_detail'] = Variable<bool>(notificationDetail.value);
     }
+    if (dbSuspect.present) {
+      map['db_suspect'] = Variable<bool>(dbSuspect.value);
+    }
+    if (lastDataCheckAt.present) {
+      map['last_data_check_at'] = Variable<int>(lastDataCheckAt.value);
+    }
+    if (lastDataCheckIssues.present) {
+      map['last_data_check_issues'] = Variable<int>(lastDataCheckIssues.value);
+    }
+    if (backupEncryptionEnabled.present) {
+      map['backup_encryption_enabled'] = Variable<bool>(
+        backupEncryptionEnabled.value,
+      );
+    }
+    if (lockPromptDismissed.present) {
+      map['lock_prompt_dismissed'] = Variable<bool>(lockPromptDismissed.value);
+    }
     return map;
   }
 
@@ -4475,6 +4942,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
           ..write('phone: $phone, ')
           ..write('address: $address, ')
           ..write('defaultInterestRate: $defaultInterestRate, ')
+          ..write('defaultItemCategory: $defaultItemCategory, ')
           ..write('lastBackupAt: $lastBackupAt, ')
           ..write('dataRevision: $dataRevision, ')
           ..write('backedUpRevision: $backedUpRevision, ')
@@ -4482,10 +4950,16 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
           ..write('autoBackupEnabled: $autoBackupEnabled, ')
           ..write('restoreToken: $restoreToken, ')
           ..write('lastDataBackupFile: $lastDataBackupFile, ')
+          ..write('deviceTag: $deviceTag, ')
           ..write('backupFolder: $backupFolder, ')
           ..write('appLockEnabled: $appLockEnabled, ')
           ..write('lockTimeoutMinutes: $lockTimeoutMinutes, ')
-          ..write('notificationDetail: $notificationDetail')
+          ..write('notificationDetail: $notificationDetail, ')
+          ..write('dbSuspect: $dbSuspect, ')
+          ..write('lastDataCheckAt: $lastDataCheckAt, ')
+          ..write('lastDataCheckIssues: $lastDataCheckIssues, ')
+          ..write('backupEncryptionEnabled: $backupEncryptionEnabled, ')
+          ..write('lockPromptDismissed: $lockPromptDismissed')
           ..write(')'))
         .toString();
   }
@@ -5224,6 +5698,27 @@ class $RecordAuditTable extends RecordAudit
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _prevHashMeta = const VerificationMeta(
+    'prevHash',
+  );
+  @override
+  late final GeneratedColumn<String> prevHash = GeneratedColumn<String>(
+    'prev_hash',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _hashMeta = const VerificationMeta('hash');
+  @override
+  late final GeneratedColumn<String> hash = GeneratedColumn<String>(
+    'hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -5234,6 +5729,8 @@ class $RecordAuditTable extends RecordAudit
     changedAt,
     oldValue,
     newValue,
+    prevHash,
+    hash,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5291,6 +5788,18 @@ class $RecordAuditTable extends RecordAudit
         newValue.isAcceptableOrUnknown(data['new_value']!, _newValueMeta),
       );
     }
+    if (data.containsKey('prev_hash')) {
+      context.handle(
+        _prevHashMeta,
+        prevHash.isAcceptableOrUnknown(data['prev_hash']!, _prevHashMeta),
+      );
+    }
+    if (data.containsKey('hash')) {
+      context.handle(
+        _hashMeta,
+        hash.isAcceptableOrUnknown(data['hash']!, _hashMeta),
+      );
+    }
     return context;
   }
 
@@ -5336,6 +5845,14 @@ class $RecordAuditTable extends RecordAudit
         DriftSqlType.string,
         data['${effectivePrefix}new_value'],
       ),
+      prevHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}prev_hash'],
+      ),
+      hash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}hash'],
+      )!,
     );
   }
 
@@ -5361,6 +5878,8 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
   final int changedAt;
   final String? oldValue;
   final String? newValue;
+  final String? prevHash;
+  final String hash;
   const RecordAuditData({
     required this.id,
     required this.entityKind,
@@ -5370,6 +5889,8 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
     required this.changedAt,
     this.oldValue,
     this.newValue,
+    this.prevHash,
+    required this.hash,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5394,6 +5915,10 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
     if (!nullToAbsent || newValue != null) {
       map['new_value'] = Variable<String>(newValue);
     }
+    if (!nullToAbsent || prevHash != null) {
+      map['prev_hash'] = Variable<String>(prevHash);
+    }
+    map['hash'] = Variable<String>(hash);
     return map;
   }
 
@@ -5411,6 +5936,10 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
       newValue: newValue == null && nullToAbsent
           ? const Value.absent()
           : Value(newValue),
+      prevHash: prevHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(prevHash),
+      hash: Value(hash),
     );
   }
 
@@ -5432,6 +5961,8 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
       changedAt: serializer.fromJson<int>(json['changedAt']),
       oldValue: serializer.fromJson<String?>(json['oldValue']),
       newValue: serializer.fromJson<String?>(json['newValue']),
+      prevHash: serializer.fromJson<String?>(json['prevHash']),
+      hash: serializer.fromJson<String>(json['hash']),
     );
   }
   @override
@@ -5450,6 +5981,8 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
       'changedAt': serializer.toJson<int>(changedAt),
       'oldValue': serializer.toJson<String?>(oldValue),
       'newValue': serializer.toJson<String?>(newValue),
+      'prevHash': serializer.toJson<String?>(prevHash),
+      'hash': serializer.toJson<String>(hash),
     };
   }
 
@@ -5462,6 +5995,8 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
     int? changedAt,
     Value<String?> oldValue = const Value.absent(),
     Value<String?> newValue = const Value.absent(),
+    Value<String?> prevHash = const Value.absent(),
+    String? hash,
   }) => RecordAuditData(
     id: id ?? this.id,
     entityKind: entityKind ?? this.entityKind,
@@ -5471,6 +6006,8 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
     changedAt: changedAt ?? this.changedAt,
     oldValue: oldValue.present ? oldValue.value : this.oldValue,
     newValue: newValue.present ? newValue.value : this.newValue,
+    prevHash: prevHash.present ? prevHash.value : this.prevHash,
+    hash: hash ?? this.hash,
   );
   RecordAuditData copyWithCompanion(RecordAuditCompanion data) {
     return RecordAuditData(
@@ -5486,6 +6023,8 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
       changedAt: data.changedAt.present ? data.changedAt.value : this.changedAt,
       oldValue: data.oldValue.present ? data.oldValue.value : this.oldValue,
       newValue: data.newValue.present ? data.newValue.value : this.newValue,
+      prevHash: data.prevHash.present ? data.prevHash.value : this.prevHash,
+      hash: data.hash.present ? data.hash.value : this.hash,
     );
   }
 
@@ -5499,7 +6038,9 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
           ..write('action: $action, ')
           ..write('changedAt: $changedAt, ')
           ..write('oldValue: $oldValue, ')
-          ..write('newValue: $newValue')
+          ..write('newValue: $newValue, ')
+          ..write('prevHash: $prevHash, ')
+          ..write('hash: $hash')
           ..write(')'))
         .toString();
   }
@@ -5514,6 +6055,8 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
     changedAt,
     oldValue,
     newValue,
+    prevHash,
+    hash,
   );
   @override
   bool operator ==(Object other) =>
@@ -5526,7 +6069,9 @@ class RecordAuditData extends DataClass implements Insertable<RecordAuditData> {
           other.action == this.action &&
           other.changedAt == this.changedAt &&
           other.oldValue == this.oldValue &&
-          other.newValue == this.newValue);
+          other.newValue == this.newValue &&
+          other.prevHash == this.prevHash &&
+          other.hash == this.hash);
 }
 
 class RecordAuditCompanion extends UpdateCompanion<RecordAuditData> {
@@ -5538,6 +6083,8 @@ class RecordAuditCompanion extends UpdateCompanion<RecordAuditData> {
   final Value<int> changedAt;
   final Value<String?> oldValue;
   final Value<String?> newValue;
+  final Value<String?> prevHash;
+  final Value<String> hash;
   final Value<int> rowid;
   const RecordAuditCompanion({
     this.id = const Value.absent(),
@@ -5548,6 +6095,8 @@ class RecordAuditCompanion extends UpdateCompanion<RecordAuditData> {
     this.changedAt = const Value.absent(),
     this.oldValue = const Value.absent(),
     this.newValue = const Value.absent(),
+    this.prevHash = const Value.absent(),
+    this.hash = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RecordAuditCompanion.insert({
@@ -5559,6 +6108,8 @@ class RecordAuditCompanion extends UpdateCompanion<RecordAuditData> {
     required int changedAt,
     this.oldValue = const Value.absent(),
     this.newValue = const Value.absent(),
+    this.prevHash = const Value.absent(),
+    this.hash = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        entityKind = Value(entityKind),
@@ -5575,6 +6126,8 @@ class RecordAuditCompanion extends UpdateCompanion<RecordAuditData> {
     Expression<int>? changedAt,
     Expression<String>? oldValue,
     Expression<String>? newValue,
+    Expression<String>? prevHash,
+    Expression<String>? hash,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -5586,6 +6139,8 @@ class RecordAuditCompanion extends UpdateCompanion<RecordAuditData> {
       if (changedAt != null) 'changed_at': changedAt,
       if (oldValue != null) 'old_value': oldValue,
       if (newValue != null) 'new_value': newValue,
+      if (prevHash != null) 'prev_hash': prevHash,
+      if (hash != null) 'hash': hash,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -5599,6 +6154,8 @@ class RecordAuditCompanion extends UpdateCompanion<RecordAuditData> {
     Value<int>? changedAt,
     Value<String?>? oldValue,
     Value<String?>? newValue,
+    Value<String?>? prevHash,
+    Value<String>? hash,
     Value<int>? rowid,
   }) {
     return RecordAuditCompanion(
@@ -5610,6 +6167,8 @@ class RecordAuditCompanion extends UpdateCompanion<RecordAuditData> {
       changedAt: changedAt ?? this.changedAt,
       oldValue: oldValue ?? this.oldValue,
       newValue: newValue ?? this.newValue,
+      prevHash: prevHash ?? this.prevHash,
+      hash: hash ?? this.hash,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -5645,6 +6204,12 @@ class RecordAuditCompanion extends UpdateCompanion<RecordAuditData> {
     if (newValue.present) {
       map['new_value'] = Variable<String>(newValue.value);
     }
+    if (prevHash.present) {
+      map['prev_hash'] = Variable<String>(prevHash.value);
+    }
+    if (hash.present) {
+      map['hash'] = Variable<String>(hash.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -5662,6 +6227,225 @@ class RecordAuditCompanion extends UpdateCompanion<RecordAuditData> {
           ..write('changedAt: $changedAt, ')
           ..write('oldValue: $oldValue, ')
           ..write('newValue: $newValue, ')
+          ..write('prevHash: $prevHash, ')
+          ..write('hash: $hash, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PhotoBackupStateTable extends PhotoBackupState
+    with TableInfo<$PhotoBackupStateTable, PhotoBackupStateData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PhotoBackupStateTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _fileMeta = const VerificationMeta('file');
+  @override
+  late final GeneratedColumn<String> file = GeneratedColumn<String>(
+    'file',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _copiedAtMeta = const VerificationMeta(
+    'copiedAt',
+  );
+  @override
+  late final GeneratedColumn<int> copiedAt = GeneratedColumn<int>(
+    'copied_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [file, copiedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'photo_backup_state';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PhotoBackupStateData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('file')) {
+      context.handle(
+        _fileMeta,
+        file.isAcceptableOrUnknown(data['file']!, _fileMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fileMeta);
+    }
+    if (data.containsKey('copied_at')) {
+      context.handle(
+        _copiedAtMeta,
+        copiedAt.isAcceptableOrUnknown(data['copied_at']!, _copiedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_copiedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {file};
+  @override
+  PhotoBackupStateData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PhotoBackupStateData(
+      file: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file'],
+      )!,
+      copiedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}copied_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PhotoBackupStateTable createAlias(String alias) {
+    return $PhotoBackupStateTable(attachedDatabase, alias);
+  }
+}
+
+class PhotoBackupStateData extends DataClass
+    implements Insertable<PhotoBackupStateData> {
+  final String file;
+  final int copiedAt;
+  const PhotoBackupStateData({required this.file, required this.copiedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['file'] = Variable<String>(file);
+    map['copied_at'] = Variable<int>(copiedAt);
+    return map;
+  }
+
+  PhotoBackupStateCompanion toCompanion(bool nullToAbsent) {
+    return PhotoBackupStateCompanion(
+      file: Value(file),
+      copiedAt: Value(copiedAt),
+    );
+  }
+
+  factory PhotoBackupStateData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PhotoBackupStateData(
+      file: serializer.fromJson<String>(json['file']),
+      copiedAt: serializer.fromJson<int>(json['copiedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'file': serializer.toJson<String>(file),
+      'copiedAt': serializer.toJson<int>(copiedAt),
+    };
+  }
+
+  PhotoBackupStateData copyWith({String? file, int? copiedAt}) =>
+      PhotoBackupStateData(
+        file: file ?? this.file,
+        copiedAt: copiedAt ?? this.copiedAt,
+      );
+  PhotoBackupStateData copyWithCompanion(PhotoBackupStateCompanion data) {
+    return PhotoBackupStateData(
+      file: data.file.present ? data.file.value : this.file,
+      copiedAt: data.copiedAt.present ? data.copiedAt.value : this.copiedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PhotoBackupStateData(')
+          ..write('file: $file, ')
+          ..write('copiedAt: $copiedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(file, copiedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PhotoBackupStateData &&
+          other.file == this.file &&
+          other.copiedAt == this.copiedAt);
+}
+
+class PhotoBackupStateCompanion extends UpdateCompanion<PhotoBackupStateData> {
+  final Value<String> file;
+  final Value<int> copiedAt;
+  final Value<int> rowid;
+  const PhotoBackupStateCompanion({
+    this.file = const Value.absent(),
+    this.copiedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PhotoBackupStateCompanion.insert({
+    required String file,
+    required int copiedAt,
+    this.rowid = const Value.absent(),
+  }) : file = Value(file),
+       copiedAt = Value(copiedAt);
+  static Insertable<PhotoBackupStateData> custom({
+    Expression<String>? file,
+    Expression<int>? copiedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (file != null) 'file': file,
+      if (copiedAt != null) 'copied_at': copiedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PhotoBackupStateCompanion copyWith({
+    Value<String>? file,
+    Value<int>? copiedAt,
+    Value<int>? rowid,
+  }) {
+    return PhotoBackupStateCompanion(
+      file: file ?? this.file,
+      copiedAt: copiedAt ?? this.copiedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (file.present) {
+      map['file'] = Variable<String>(file.value);
+    }
+    if (copiedAt.present) {
+      map['copied_at'] = Variable<int>(copiedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PhotoBackupStateCompanion(')
+          ..write('file: $file, ')
+          ..write('copiedAt: $copiedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5681,25 +6465,40 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ItemRatesTable itemRates = $ItemRatesTable(this);
   late final $RetiredIdsTable retiredIds = $RetiredIdsTable(this);
   late final $RecordAuditTable recordAudit = $RecordAuditTable(this);
-  late final Index recordsStatusTypeIdx = Index(
-    'records_status_type_idx',
-    'CREATE INDEX records_status_type_idx ON records (status, type)',
+  late final $PhotoBackupStateTable photoBackupState = $PhotoBackupStateTable(
+    this,
   );
-  late final Index recordsBorrowerIdIdx = Index(
-    'records_borrower_id_idx',
-    'CREATE INDEX records_borrower_id_idx ON records (borrower_id)',
+  late final Index borrowersNameNocaseIdx = Index(
+    'borrowers_name_nocase_idx',
+    'CREATE INDEX borrowers_name_nocase_idx ON borrowers (name COLLATE NOCASE)',
   );
-  late final Index recordsLenderIdIdx = Index(
-    'records_lender_id_idx',
-    'CREATE INDEX records_lender_id_idx ON records (lender_id)',
+  late final Index lendersNameNocaseIdx = Index(
+    'lenders_name_nocase_idx',
+    'CREATE INDEX lenders_name_nocase_idx ON lenders (name COLLATE NOCASE)',
+  );
+  late final Index recordsStartDateTxnSeqIdx = Index(
+    'records_start_date_txn_seq_idx',
+    'CREATE INDEX records_start_date_txn_seq_idx ON records (start_date DESC, txn_seq DESC)',
+  );
+  late final Index recordsStatusStartDateTxnSeqIdx = Index(
+    'records_status_start_date_txn_seq_idx',
+    'CREATE INDEX records_status_start_date_txn_seq_idx ON records (status, start_date DESC, txn_seq DESC)',
+  );
+  late final Index recordsBorrowerIdStartDateIdx = Index(
+    'records_borrower_id_start_date_idx',
+    'CREATE INDEX records_borrower_id_start_date_idx ON records (borrower_id, start_date)',
+  );
+  late final Index recordsLenderIdStartDateIdx = Index(
+    'records_lender_id_start_date_idx',
+    'CREATE INDEX records_lender_id_start_date_idx ON records (lender_id, start_date)',
   );
   late final Index recordsLinkedRecordIdIdx = Index(
     'records_linked_record_id_idx',
     'CREATE INDEX records_linked_record_id_idx ON records (linked_record_id)',
   );
-  late final Index ledgerItemsRecordIdIdx = Index(
-    'ledger_items_record_id_idx',
-    'CREATE INDEX ledger_items_record_id_idx ON ledger_items (record_id)',
+  late final Index ledgerItemsRecordIdSortOrderIdx = Index(
+    'ledger_items_record_id_sort_order_idx',
+    'CREATE INDEX ledger_items_record_id_sort_order_idx ON ledger_items (record_id, sort_order)',
   );
   late final Index ledgerItemsSourceItemIdIdx = Index(
     'ledger_items_source_item_id_idx',
@@ -5709,17 +6508,21 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'item_images_item_id_idx',
     'CREATE INDEX item_images_item_id_idx ON item_images (item_id)',
   );
-  late final Index paymentsRecordIdIdx = Index(
-    'payments_record_id_idx',
-    'CREATE INDEX payments_record_id_idx ON payments (record_id)',
+  late final Index paymentsRecordIdDateIdx = Index(
+    'payments_record_id_date_idx',
+    'CREATE INDEX payments_record_id_date_idx ON payments (record_id, date)',
+  );
+  late final Index paymentsDateRecordIdInterestPaidIdx = Index(
+    'payments_date_record_id_interest_paid_idx',
+    'CREATE INDEX payments_date_record_id_interest_paid_idx ON payments (date, record_id, interest_paid)',
   );
   late final Index recordAuditEntityIdx = Index(
     'record_audit_entity_idx',
     'CREATE INDEX record_audit_entity_idx ON record_audit (entity_kind, entity_id)',
   );
-  late final Index recordAuditChangedAtIdx = Index(
-    'record_audit_changed_at_idx',
-    'CREATE INDEX record_audit_changed_at_idx ON record_audit (changed_at)',
+  late final Index recordAuditChangedAtIdDescIdx = Index(
+    'record_audit_changed_at_id_desc_idx',
+    'CREATE INDEX record_audit_changed_at_id_desc_idx ON record_audit (changed_at DESC, id DESC)',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -5736,16 +6539,21 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     itemRates,
     retiredIds,
     recordAudit,
-    recordsStatusTypeIdx,
-    recordsBorrowerIdIdx,
-    recordsLenderIdIdx,
+    photoBackupState,
+    borrowersNameNocaseIdx,
+    lendersNameNocaseIdx,
+    recordsStartDateTxnSeqIdx,
+    recordsStatusStartDateTxnSeqIdx,
+    recordsBorrowerIdStartDateIdx,
+    recordsLenderIdStartDateIdx,
     recordsLinkedRecordIdIdx,
-    ledgerItemsRecordIdIdx,
+    ledgerItemsRecordIdSortOrderIdx,
     ledgerItemsSourceItemIdIdx,
     itemImagesItemIdIdx,
-    paymentsRecordIdIdx,
+    paymentsRecordIdDateIdx,
+    paymentsDateRecordIdInterestPaidIdx,
     recordAuditEntityIdx,
-    recordAuditChangedAtIdx,
+    recordAuditChangedAtIdDescIdx,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -6512,6 +7320,7 @@ typedef $$RecordsTableCreateCompanionBuilder =
     RecordsCompanion Function({
       required String id,
       required String transactionId,
+      Value<int> txnSeq,
       required RecordType type,
       Value<String?> borrowerId,
       Value<String?> lenderId,
@@ -6531,6 +7340,7 @@ typedef $$RecordsTableUpdateCompanionBuilder =
     RecordsCompanion Function({
       Value<String> id,
       Value<String> transactionId,
+      Value<int> txnSeq,
       Value<RecordType> type,
       Value<String?> borrowerId,
       Value<String?> lenderId,
@@ -6656,6 +7466,11 @@ class $$RecordsTableFilterComposer
 
   ColumnFilters<String> get transactionId => $composableBuilder(
     column: $table.transactionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get txnSeq => $composableBuilder(
+    column: $table.txnSeq,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6855,6 +7670,11 @@ class $$RecordsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get txnSeq => $composableBuilder(
+    column: $table.txnSeq,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get type => $composableBuilder(
     column: $table.type,
     builder: (column) => ColumnOrderings(column),
@@ -6991,6 +7811,9 @@ class $$RecordsTableAnnotationComposer
     column: $table.transactionId,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get txnSeq =>
+      $composableBuilder(column: $table.txnSeq, builder: (column) => column);
 
   GeneratedColumnWithTypeConverter<RecordType, String> get type =>
       $composableBuilder(column: $table.type, builder: (column) => column);
@@ -7189,6 +8012,7 @@ class $$RecordsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> transactionId = const Value.absent(),
+                Value<int> txnSeq = const Value.absent(),
                 Value<RecordType> type = const Value.absent(),
                 Value<String?> borrowerId = const Value.absent(),
                 Value<String?> lenderId = const Value.absent(),
@@ -7206,6 +8030,7 @@ class $$RecordsTableTableManager
               }) => RecordsCompanion(
                 id: id,
                 transactionId: transactionId,
+                txnSeq: txnSeq,
                 type: type,
                 borrowerId: borrowerId,
                 lenderId: lenderId,
@@ -7225,6 +8050,7 @@ class $$RecordsTableTableManager
               ({
                 required String id,
                 required String transactionId,
+                Value<int> txnSeq = const Value.absent(),
                 required RecordType type,
                 Value<String?> borrowerId = const Value.absent(),
                 Value<String?> lenderId = const Value.absent(),
@@ -7242,6 +8068,7 @@ class $$RecordsTableTableManager
               }) => RecordsCompanion.insert(
                 id: id,
                 transactionId: transactionId,
+                txnSeq: txnSeq,
                 type: type,
                 borrowerId: borrowerId,
                 lenderId: lenderId,
@@ -7421,6 +8248,7 @@ typedef $$LedgerItemsTableCreateCompanionBuilder =
       required int lendPercentage,
       required Money lendableAmount,
       Value<String?> sourceItemId,
+      Value<int> sortOrder,
       Value<int> rowid,
     });
 typedef $$LedgerItemsTableUpdateCompanionBuilder =
@@ -7437,6 +8265,7 @@ typedef $$LedgerItemsTableUpdateCompanionBuilder =
       Value<int> lendPercentage,
       Value<Money> lendableAmount,
       Value<String?> sourceItemId,
+      Value<int> sortOrder,
       Value<int> rowid,
     });
 
@@ -7559,6 +8388,11 @@ class $$LedgerItemsTableFilterComposer
         column: $table.lendableAmount,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
 
   $$RecordsTableFilterComposer get recordId {
     final $$RecordsTableFilterComposer composer = $composerBuilder(
@@ -7691,6 +8525,11 @@ class $$LedgerItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$RecordsTableOrderingComposer get recordId {
     final $$RecordsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -7785,6 +8624,9 @@ class $$LedgerItemsTableAnnotationComposer
         column: $table.lendableAmount,
         builder: (column) => column,
       );
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 
   $$RecordsTableAnnotationComposer get recordId {
     final $$RecordsTableAnnotationComposer composer = $composerBuilder(
@@ -7902,6 +8744,7 @@ class $$LedgerItemsTableTableManager
                 Value<int> lendPercentage = const Value.absent(),
                 Value<Money> lendableAmount = const Value.absent(),
                 Value<String?> sourceItemId = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LedgerItemsCompanion(
                 id: id,
@@ -7916,6 +8759,7 @@ class $$LedgerItemsTableTableManager
                 lendPercentage: lendPercentage,
                 lendableAmount: lendableAmount,
                 sourceItemId: sourceItemId,
+                sortOrder: sortOrder,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7932,6 +8776,7 @@ class $$LedgerItemsTableTableManager
                 required int lendPercentage,
                 required Money lendableAmount,
                 Value<String?> sourceItemId = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LedgerItemsCompanion.insert(
                 id: id,
@@ -7946,6 +8791,7 @@ class $$LedgerItemsTableTableManager
                 lendPercentage: lendPercentage,
                 lendableAmount: lendableAmount,
                 sourceItemId: sourceItemId,
+                sortOrder: sortOrder,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -8770,6 +9616,7 @@ typedef $$SettingsTableCreateCompanionBuilder =
       Value<String?> phone,
       Value<String> address,
       Value<int> defaultInterestRate,
+      Value<String> defaultItemCategory,
       Value<int?> lastBackupAt,
       Value<int> dataRevision,
       Value<int> backedUpRevision,
@@ -8777,10 +9624,16 @@ typedef $$SettingsTableCreateCompanionBuilder =
       Value<bool> autoBackupEnabled,
       Value<String?> restoreToken,
       Value<String?> lastDataBackupFile,
+      Value<String> deviceTag,
       Value<String?> backupFolder,
       Value<bool> appLockEnabled,
       Value<int> lockTimeoutMinutes,
       Value<bool> notificationDetail,
+      Value<bool> dbSuspect,
+      Value<int?> lastDataCheckAt,
+      Value<int?> lastDataCheckIssues,
+      Value<bool> backupEncryptionEnabled,
+      Value<bool> lockPromptDismissed,
     });
 typedef $$SettingsTableUpdateCompanionBuilder =
     SettingsCompanion Function({
@@ -8789,6 +9642,7 @@ typedef $$SettingsTableUpdateCompanionBuilder =
       Value<String?> phone,
       Value<String> address,
       Value<int> defaultInterestRate,
+      Value<String> defaultItemCategory,
       Value<int?> lastBackupAt,
       Value<int> dataRevision,
       Value<int> backedUpRevision,
@@ -8796,10 +9650,16 @@ typedef $$SettingsTableUpdateCompanionBuilder =
       Value<bool> autoBackupEnabled,
       Value<String?> restoreToken,
       Value<String?> lastDataBackupFile,
+      Value<String> deviceTag,
       Value<String?> backupFolder,
       Value<bool> appLockEnabled,
       Value<int> lockTimeoutMinutes,
       Value<bool> notificationDetail,
+      Value<bool> dbSuspect,
+      Value<int?> lastDataCheckAt,
+      Value<int?> lastDataCheckIssues,
+      Value<bool> backupEncryptionEnabled,
+      Value<bool> lockPromptDismissed,
     });
 
 class $$SettingsTableFilterComposer
@@ -8833,6 +9693,11 @@ class $$SettingsTableFilterComposer
 
   ColumnFilters<int> get defaultInterestRate => $composableBuilder(
     column: $table.defaultInterestRate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get defaultItemCategory => $composableBuilder(
+    column: $table.defaultItemCategory,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8871,6 +9736,11 @@ class $$SettingsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get deviceTag => $composableBuilder(
+    column: $table.deviceTag,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get backupFolder => $composableBuilder(
     column: $table.backupFolder,
     builder: (column) => ColumnFilters(column),
@@ -8888,6 +9758,31 @@ class $$SettingsTableFilterComposer
 
   ColumnFilters<bool> get notificationDetail => $composableBuilder(
     column: $table.notificationDetail,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dbSuspect => $composableBuilder(
+    column: $table.dbSuspect,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastDataCheckAt => $composableBuilder(
+    column: $table.lastDataCheckAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastDataCheckIssues => $composableBuilder(
+    column: $table.lastDataCheckIssues,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get backupEncryptionEnabled => $composableBuilder(
+    column: $table.backupEncryptionEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get lockPromptDismissed => $composableBuilder(
+    column: $table.lockPromptDismissed,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -8926,6 +9821,11 @@ class $$SettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get defaultItemCategory => $composableBuilder(
+    column: $table.defaultItemCategory,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get lastBackupAt => $composableBuilder(
     column: $table.lastBackupAt,
     builder: (column) => ColumnOrderings(column),
@@ -8961,6 +9861,11 @@ class $$SettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get deviceTag => $composableBuilder(
+    column: $table.deviceTag,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get backupFolder => $composableBuilder(
     column: $table.backupFolder,
     builder: (column) => ColumnOrderings(column),
@@ -8978,6 +9883,31 @@ class $$SettingsTableOrderingComposer
 
   ColumnOrderings<bool> get notificationDetail => $composableBuilder(
     column: $table.notificationDetail,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dbSuspect => $composableBuilder(
+    column: $table.dbSuspect,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastDataCheckAt => $composableBuilder(
+    column: $table.lastDataCheckAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastDataCheckIssues => $composableBuilder(
+    column: $table.lastDataCheckIssues,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get backupEncryptionEnabled => $composableBuilder(
+    column: $table.backupEncryptionEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get lockPromptDismissed => $composableBuilder(
+    column: $table.lockPromptDismissed,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -9005,6 +9935,11 @@ class $$SettingsTableAnnotationComposer
 
   GeneratedColumn<int> get defaultInterestRate => $composableBuilder(
     column: $table.defaultInterestRate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get defaultItemCategory => $composableBuilder(
+    column: $table.defaultItemCategory,
     builder: (column) => column,
   );
 
@@ -9043,6 +9978,9 @@ class $$SettingsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get deviceTag =>
+      $composableBuilder(column: $table.deviceTag, builder: (column) => column);
+
   GeneratedColumn<String> get backupFolder => $composableBuilder(
     column: $table.backupFolder,
     builder: (column) => column,
@@ -9060,6 +9998,29 @@ class $$SettingsTableAnnotationComposer
 
   GeneratedColumn<bool> get notificationDetail => $composableBuilder(
     column: $table.notificationDetail,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get dbSuspect =>
+      $composableBuilder(column: $table.dbSuspect, builder: (column) => column);
+
+  GeneratedColumn<int> get lastDataCheckAt => $composableBuilder(
+    column: $table.lastDataCheckAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lastDataCheckIssues => $composableBuilder(
+    column: $table.lastDataCheckIssues,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get backupEncryptionEnabled => $composableBuilder(
+    column: $table.backupEncryptionEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get lockPromptDismissed => $composableBuilder(
+    column: $table.lockPromptDismissed,
     builder: (column) => column,
   );
 }
@@ -9097,6 +10058,7 @@ class $$SettingsTableTableManager
                 Value<String?> phone = const Value.absent(),
                 Value<String> address = const Value.absent(),
                 Value<int> defaultInterestRate = const Value.absent(),
+                Value<String> defaultItemCategory = const Value.absent(),
                 Value<int?> lastBackupAt = const Value.absent(),
                 Value<int> dataRevision = const Value.absent(),
                 Value<int> backedUpRevision = const Value.absent(),
@@ -9104,16 +10066,23 @@ class $$SettingsTableTableManager
                 Value<bool> autoBackupEnabled = const Value.absent(),
                 Value<String?> restoreToken = const Value.absent(),
                 Value<String?> lastDataBackupFile = const Value.absent(),
+                Value<String> deviceTag = const Value.absent(),
                 Value<String?> backupFolder = const Value.absent(),
                 Value<bool> appLockEnabled = const Value.absent(),
                 Value<int> lockTimeoutMinutes = const Value.absent(),
                 Value<bool> notificationDetail = const Value.absent(),
+                Value<bool> dbSuspect = const Value.absent(),
+                Value<int?> lastDataCheckAt = const Value.absent(),
+                Value<int?> lastDataCheckIssues = const Value.absent(),
+                Value<bool> backupEncryptionEnabled = const Value.absent(),
+                Value<bool> lockPromptDismissed = const Value.absent(),
               }) => SettingsCompanion(
                 id: id,
                 name: name,
                 phone: phone,
                 address: address,
                 defaultInterestRate: defaultInterestRate,
+                defaultItemCategory: defaultItemCategory,
                 lastBackupAt: lastBackupAt,
                 dataRevision: dataRevision,
                 backedUpRevision: backedUpRevision,
@@ -9121,10 +10090,16 @@ class $$SettingsTableTableManager
                 autoBackupEnabled: autoBackupEnabled,
                 restoreToken: restoreToken,
                 lastDataBackupFile: lastDataBackupFile,
+                deviceTag: deviceTag,
                 backupFolder: backupFolder,
                 appLockEnabled: appLockEnabled,
                 lockTimeoutMinutes: lockTimeoutMinutes,
                 notificationDetail: notificationDetail,
+                dbSuspect: dbSuspect,
+                lastDataCheckAt: lastDataCheckAt,
+                lastDataCheckIssues: lastDataCheckIssues,
+                backupEncryptionEnabled: backupEncryptionEnabled,
+                lockPromptDismissed: lockPromptDismissed,
               ),
           createCompanionCallback:
               ({
@@ -9133,6 +10108,7 @@ class $$SettingsTableTableManager
                 Value<String?> phone = const Value.absent(),
                 Value<String> address = const Value.absent(),
                 Value<int> defaultInterestRate = const Value.absent(),
+                Value<String> defaultItemCategory = const Value.absent(),
                 Value<int?> lastBackupAt = const Value.absent(),
                 Value<int> dataRevision = const Value.absent(),
                 Value<int> backedUpRevision = const Value.absent(),
@@ -9140,16 +10116,23 @@ class $$SettingsTableTableManager
                 Value<bool> autoBackupEnabled = const Value.absent(),
                 Value<String?> restoreToken = const Value.absent(),
                 Value<String?> lastDataBackupFile = const Value.absent(),
+                Value<String> deviceTag = const Value.absent(),
                 Value<String?> backupFolder = const Value.absent(),
                 Value<bool> appLockEnabled = const Value.absent(),
                 Value<int> lockTimeoutMinutes = const Value.absent(),
                 Value<bool> notificationDetail = const Value.absent(),
+                Value<bool> dbSuspect = const Value.absent(),
+                Value<int?> lastDataCheckAt = const Value.absent(),
+                Value<int?> lastDataCheckIssues = const Value.absent(),
+                Value<bool> backupEncryptionEnabled = const Value.absent(),
+                Value<bool> lockPromptDismissed = const Value.absent(),
               }) => SettingsCompanion.insert(
                 id: id,
                 name: name,
                 phone: phone,
                 address: address,
                 defaultInterestRate: defaultInterestRate,
+                defaultItemCategory: defaultItemCategory,
                 lastBackupAt: lastBackupAt,
                 dataRevision: dataRevision,
                 backedUpRevision: backedUpRevision,
@@ -9157,10 +10140,16 @@ class $$SettingsTableTableManager
                 autoBackupEnabled: autoBackupEnabled,
                 restoreToken: restoreToken,
                 lastDataBackupFile: lastDataBackupFile,
+                deviceTag: deviceTag,
                 backupFolder: backupFolder,
                 appLockEnabled: appLockEnabled,
                 lockTimeoutMinutes: lockTimeoutMinutes,
                 notificationDetail: notificationDetail,
+                dbSuspect: dbSuspect,
+                lastDataCheckAt: lastDataCheckAt,
+                lastDataCheckIssues: lastDataCheckIssues,
+                backupEncryptionEnabled: backupEncryptionEnabled,
+                lockPromptDismissed: lockPromptDismissed,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -9585,6 +10574,8 @@ typedef $$RecordAuditTableCreateCompanionBuilder =
       required int changedAt,
       Value<String?> oldValue,
       Value<String?> newValue,
+      Value<String?> prevHash,
+      Value<String> hash,
       Value<int> rowid,
     });
 typedef $$RecordAuditTableUpdateCompanionBuilder =
@@ -9597,6 +10588,8 @@ typedef $$RecordAuditTableUpdateCompanionBuilder =
       Value<int> changedAt,
       Value<String?> oldValue,
       Value<String?> newValue,
+      Value<String?> prevHash,
+      Value<String> hash,
       Value<int> rowid,
     });
 
@@ -9650,6 +10643,16 @@ class $$RecordAuditTableFilterComposer
     column: $table.newValue,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnFilters<String> get prevHash => $composableBuilder(
+    column: $table.prevHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get hash => $composableBuilder(
+    column: $table.hash,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
 class $$RecordAuditTableOrderingComposer
@@ -9700,6 +10703,16 @@ class $$RecordAuditTableOrderingComposer
     column: $table.newValue,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get prevHash => $composableBuilder(
+    column: $table.prevHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get hash => $composableBuilder(
+    column: $table.hash,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RecordAuditTableAnnotationComposer
@@ -9739,6 +10752,12 @@ class $$RecordAuditTableAnnotationComposer
 
   GeneratedColumn<String> get newValue =>
       $composableBuilder(column: $table.newValue, builder: (column) => column);
+
+  GeneratedColumn<String> get prevHash =>
+      $composableBuilder(column: $table.prevHash, builder: (column) => column);
+
+  GeneratedColumn<String> get hash =>
+      $composableBuilder(column: $table.hash, builder: (column) => column);
 }
 
 class $$RecordAuditTableTableManager
@@ -9780,6 +10799,8 @@ class $$RecordAuditTableTableManager
                 Value<int> changedAt = const Value.absent(),
                 Value<String?> oldValue = const Value.absent(),
                 Value<String?> newValue = const Value.absent(),
+                Value<String?> prevHash = const Value.absent(),
+                Value<String> hash = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RecordAuditCompanion(
                 id: id,
@@ -9790,6 +10811,8 @@ class $$RecordAuditTableTableManager
                 changedAt: changedAt,
                 oldValue: oldValue,
                 newValue: newValue,
+                prevHash: prevHash,
+                hash: hash,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9802,6 +10825,8 @@ class $$RecordAuditTableTableManager
                 required int changedAt,
                 Value<String?> oldValue = const Value.absent(),
                 Value<String?> newValue = const Value.absent(),
+                Value<String?> prevHash = const Value.absent(),
+                Value<String> hash = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RecordAuditCompanion.insert(
                 id: id,
@@ -9812,6 +10837,8 @@ class $$RecordAuditTableTableManager
                 changedAt: changedAt,
                 oldValue: oldValue,
                 newValue: newValue,
+                prevHash: prevHash,
+                hash: hash,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -9848,6 +10875,170 @@ typedef $$RecordAuditTableProcessedTableManager =
       RecordAuditData,
       PrefetchHooks Function()
     >;
+typedef $$PhotoBackupStateTableCreateCompanionBuilder =
+    PhotoBackupStateCompanion Function({
+      required String file,
+      required int copiedAt,
+      Value<int> rowid,
+    });
+typedef $$PhotoBackupStateTableUpdateCompanionBuilder =
+    PhotoBackupStateCompanion Function({
+      Value<String> file,
+      Value<int> copiedAt,
+      Value<int> rowid,
+    });
+
+class $$PhotoBackupStateTableFilterComposer
+    extends Composer<_$AppDatabase, $PhotoBackupStateTable> {
+  $$PhotoBackupStateTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get file => $composableBuilder(
+    column: $table.file,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get copiedAt => $composableBuilder(
+    column: $table.copiedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PhotoBackupStateTableOrderingComposer
+    extends Composer<_$AppDatabase, $PhotoBackupStateTable> {
+  $$PhotoBackupStateTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get file => $composableBuilder(
+    column: $table.file,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get copiedAt => $composableBuilder(
+    column: $table.copiedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PhotoBackupStateTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PhotoBackupStateTable> {
+  $$PhotoBackupStateTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get file =>
+      $composableBuilder(column: $table.file, builder: (column) => column);
+
+  GeneratedColumn<int> get copiedAt =>
+      $composableBuilder(column: $table.copiedAt, builder: (column) => column);
+}
+
+class $$PhotoBackupStateTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PhotoBackupStateTable,
+          PhotoBackupStateData,
+          $$PhotoBackupStateTableFilterComposer,
+          $$PhotoBackupStateTableOrderingComposer,
+          $$PhotoBackupStateTableAnnotationComposer,
+          $$PhotoBackupStateTableCreateCompanionBuilder,
+          $$PhotoBackupStateTableUpdateCompanionBuilder,
+          (
+            PhotoBackupStateData,
+            BaseReferences<
+              _$AppDatabase,
+              $PhotoBackupStateTable,
+              PhotoBackupStateData
+            >,
+          ),
+          PhotoBackupStateData,
+          PrefetchHooks Function()
+        > {
+  $$PhotoBackupStateTableTableManager(
+    _$AppDatabase db,
+    $PhotoBackupStateTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PhotoBackupStateTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PhotoBackupStateTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PhotoBackupStateTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> file = const Value.absent(),
+                Value<int> copiedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PhotoBackupStateCompanion(
+                file: file,
+                copiedAt: copiedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String file,
+                required int copiedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PhotoBackupStateCompanion.insert(
+                file: file,
+                copiedAt: copiedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PhotoBackupStateTable, PhotoBackupStateData>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PhotoBackupStateTable,
+                    PhotoBackupStateData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PhotoBackupStateTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PhotoBackupStateTable,
+      PhotoBackupStateData,
+      $$PhotoBackupStateTableFilterComposer,
+      $$PhotoBackupStateTableOrderingComposer,
+      $$PhotoBackupStateTableAnnotationComposer,
+      $$PhotoBackupStateTableCreateCompanionBuilder,
+      $$PhotoBackupStateTableUpdateCompanionBuilder,
+      (
+        PhotoBackupStateData,
+        BaseReferences<
+          _$AppDatabase,
+          $PhotoBackupStateTable,
+          PhotoBackupStateData
+        >,
+      ),
+      PhotoBackupStateData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -9872,4 +11063,6 @@ class $AppDatabaseManager {
       $$RetiredIdsTableTableManager(_db, _db.retiredIds);
   $$RecordAuditTableTableManager get recordAudit =>
       $$RecordAuditTableTableManager(_db, _db.recordAudit);
+  $$PhotoBackupStateTableTableManager get photoBackupState =>
+      $$PhotoBackupStateTableTableManager(_db, _db.photoBackupState);
 }

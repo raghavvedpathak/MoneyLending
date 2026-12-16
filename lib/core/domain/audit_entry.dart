@@ -1,6 +1,6 @@
 import 'enums.dart';
 
-/// Append-only audit entry stored in `record_audit` (§2, §3, §4).
+/// Append-only hash-chained audit entry stored in `record_audit` (§2, §3, §4, D91).
 class AuditEntry {
   final String id;
   final AuditEntityKind entityKind;
@@ -10,6 +10,8 @@ class AuditEntry {
   final int changedAt; // UTC epoch ms
   final String? oldValue; // JSON text
   final String? newValue; // JSON text
+  final String? prevHash; // D91
+  final String hash; // D91
 
   const AuditEntry({
     required this.id,
@@ -20,5 +22,7 @@ class AuditEntry {
     required this.changedAt,
     this.oldValue,
     this.newValue,
+    this.prevHash,
+    this.hash = '',
   });
 }

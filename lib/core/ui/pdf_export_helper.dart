@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/app_settings.dart';
 import '../domain/date_only.dart';
 import '../pdf/pdf_export_service.dart';
+import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Shared progress-guarded PDF export runner (§Step 9).

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/photo_store.dart';
+import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Full-screen pinch/pan and multi-photo swipe viewer for item & borrower photos

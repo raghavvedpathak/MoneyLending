@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -7,7 +9,6 @@ import 'app_text.dart';
 export 'adaptive_card_grid.dart';
 export 'adaptive_list_detail.dart';
 export 'app_lock_gate.dart';
-export 'app_text.dart';
 export 'backup_reminder_banner.dart';
 export 'date_input_field.dart';
 export 'full_screen_photo_viewer.dart';
@@ -99,19 +100,25 @@ class _RenderGap extends RenderBox {
 
 abstract final class AppTokens {
   // Spacing
+  static const double space2 = 2.0;
   static const double space4 = 4.0;
   static const double space6 = 6.0;
   static const double space8 = 8.0;
+  static const double space10 = 10.0;
   static const double space12 = 12.0;
   static const double space16 = 16.0;
+  static const double space20 = 20.0;
   static const double space24 = 24.0;
   static const double space32 = 32.0;
+  static const double space40 = 40.0;
+  static const double space48 = 48.0;
 
   // Radii (Expressive Material 3 rounded hierarchy)
   static const double radius8 = 12.0;
   static const double radius12 = 18.0;
   static const double radius16 = 24.0;
   static const double radius24 = 28.0;
+  static const double radiusFull = 999.0;
 
   // Elevations
   static const double elevation0 = 0.0;
@@ -1343,7 +1350,150 @@ class AppIconButton extends StatelessWidget {
   }
 }
 
-/// Filled rounded Material 3 text input with optional leading & trailing slots.
+/// The ONLY text input widget for screens and composite inputs (D82).
+///
+/// Centralizes keyboard action and submit behavior once in `lib/core/ui`:
+/// - Non-Windows (Android): `Next` moves focus to the next field, `Done` on
+///   the last field only closes the keyboard, and multi-line fields insert a
+///   new line. Soft-keyboard Enter/Done/Next NEVER saves, submits, pops, or closes.
+/// - Windows (`defaultTargetPlatform == TargetPlatform.windows`): Enter on
+///   single-line fields invokes the enclosing [AppFormScope.onSubmit];
+///   multi-line fields insert a new line.
+class AppTextField extends StatelessWidget {
+  const AppTextField({
+    super.key,
+    this.controller,
+    this.focusNode,
+    this.placeholder,
+    this.hintText,
+    this.leading,
+    this.trailing,
+    this.enabled = true,
+    this.readOnly = false,
+    this.obscureText = false,
+    this.autofocus = false,
+    this.keyboardType,
+    this.textCapitalization = TextCapitalization.none,
+    this.inputFormatters,
+    this.maxLength,
+    this.maxLines = 1,
+    this.minLines,
+    this.isLastField = false,
+    this.multiline = false,
+    this.onChanged,
+    this.onTap,
+    this.padding,
+  });
+
+  final TextEditingController? controller;
+  final FocusNode? focusNode;
+  final Widget? placeholder;
+  final String? hintText;
+  final Widget? leading;
+  final Widget? trailing;
+  final bool enabled;
+  final bool readOnly;
+  final bool obscureText;
+  final bool autofocus;
+  final TextInputType? keyboardType;
+  final TextCapitalization textCapitalization;
+  final List<TextInputFormatter>? inputFormatters;
+  final int? maxLength;
+  final int? maxLines;
+  final int? minLines;
+  final bool isLastField;
+  final bool multiline;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry? padding;
+
+  String? _resolveHintText() {
+    if (hintText != null) return hintText;
+    final p = placeholder;
+    if (p is Text) return p.data;
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final resolvedHint = _resolveHintText();
+    final isMultiline =
+        !obscureText && (multiline || maxLines == null || maxLines! > 1);
+    final isWindows = defaultTargetPlatform == TargetPlatform.windows;
+
+    final resolvedAction = isMultiline
+        ? TextInputAction.newline
+        : (isLastField ? TextInputAction.done : TextInputAction.next);
+
+    final resolvedKeyboardType =
+        keyboardType ?? (isMultiline ? TextInputType.multiline : null);
+
+    void handleSubmitted(String _) {
+      if (isMultiline) return;
+      if (isWindows) {
+        AppFormScope.maybeSubmitOf(context);
+        return;
+      }
+      if (isLastField) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      } else {
+        FocusScope.of(context).nextFocus();
+      }
+    }
+
+    return TextField(
+      controller: controller,
+      focusNode: focusNode,
+      enabled: enabled,
+      readOnly: readOnly,
+      obscureText: obscureText,
+      autofocus: autofocus,
+      keyboardType: resolvedKeyboardType,
+      textInputAction: resolvedAction,
+      textCapitalization: textCapitalization,
+      inputFormatters: inputFormatters,
+      maxLength: maxLength,
+      buildCounter: maxLength != null
+          ? (_, {required currentLength, required isFocused, required maxLength}) =>
+              null
+          : null,
+      maxLines: obscureText ? 1 : (isMultiline ? maxLines : 1),
+      minLines: minLines,
+      onChanged: onChanged,
+      onSubmitted: isMultiline ? null : handleSubmitted,
+      onTap: onTap,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: enabled
+            ? theme.colorScheme.onSurface
+            : theme.colorScheme.onSurfaceVariant,
+      ),
+      decoration: InputDecoration(
+        hintText: resolvedHint,
+        hint: resolvedHint == null ? placeholder : null,
+        contentPadding: padding,
+        prefixIcon: leading != null
+            ? Padding(
+                padding: const EdgeInsets.only(left: 12, right: 8),
+                child: leading,
+              )
+            : null,
+        prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        suffixIcon: trailing != null
+            ? Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: trailing,
+              )
+            : null,
+        suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+      ),
+    );
+  }
+}
+
+/// Legacy alias kept temporarily during Phases 6–9 migration to [AppTextField] (D82).
+/// Already enforces D82 on Android (soft-keyboard Enter/Done/Next never submits).
+@Deprecated('Use AppTextField + AppFormScope (D82); remove after Phase 9 cleanup')
 class AppInput extends StatelessWidget {
   final TextEditingController? controller;
   final FocusNode? focusNode;
@@ -1388,60 +1538,44 @@ class AppInput extends StatelessWidget {
     this.padding,
   });
 
-  String? _extractHintText() {
-    final p = placeholder;
-    if (p is Text) return p.data;
-    return null;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final hintText = _extractHintText();
-    return TextField(
+    final isMultiline = !obscureText && (maxLines == null || maxLines! > 1);
+    final isLast = textInputAction == TextInputAction.done ||
+        textInputAction == TextInputAction.search ||
+        textInputAction == TextInputAction.go ||
+        textInputAction == TextInputAction.send;
+
+    final field = AppTextField(
       controller: controller,
       focusNode: focusNode,
+      placeholder: placeholder,
+      leading: leading,
+      trailing: trailing,
       enabled: enabled,
       readOnly: readOnly,
       obscureText: obscureText,
       autofocus: autofocus,
       keyboardType: keyboardType,
-      textInputAction: textInputAction,
       textCapitalization: textCapitalization,
       inputFormatters: inputFormatters,
-      maxLines: obscureText ? 1 : maxLines,
+      maxLines: maxLines,
       minLines: minLines,
+      isLastField: isLast,
+      multiline: isMultiline,
       onChanged: onChanged,
-      onSubmitted: onSubmitted ??
-          ((maxLines == 1)
-              ? (_) => FocusManager.instance.primaryFocus?.unfocus()
-              : null),
       onTap: onTap,
-      style: theme.textTheme.bodyMedium?.copyWith(
-        color: enabled
-            ? theme.colorScheme.onSurface
-            : theme.colorScheme.onSurfaceVariant,
-      ),
-      decoration: InputDecoration(
-        hintText: hintText,
-        hint: hintText == null ? placeholder : null,
-        contentPadding: padding,
-        prefixIcon: leading != null
-            ? Padding(
-                padding: const EdgeInsets.only(left: 12, right: 8),
-                child: leading,
-              )
-            : null,
-        prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-        suffixIcon: trailing != null
-            ? Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: trailing,
-              )
-            : null,
-        suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-      ),
+      padding: padding,
     );
+
+    if (onSubmitted != null && !isMultiline) {
+      return AppFormScope(
+        onSubmit: () => onSubmitted!(controller?.text ?? ''),
+        enablePopScope: false,
+        child: field,
+      );
+    }
+    return field;
   }
 }
 
@@ -2439,6 +2573,120 @@ class CloseModalIntent extends Intent {
   const CloseModalIntent();
 }
 
+class _AppFormScopeData extends InheritedWidget {
+  const _AppFormScopeData({
+    required this.onSubmit,
+    required super.child,
+  });
+
+  final VoidCallback? onSubmit;
+
+  @override
+  bool updateShouldNotify(_AppFormScopeData oldWidget) =>
+      onSubmit != oldWidget.onSubmit;
+}
+
+/// Central form keyboard scope (D82, Step 1, Step 5 Gate).
+///
+/// - Windows (`defaultTargetPlatform == TargetPlatform.windows`):
+///   - `Enter` / `NumpadEnter` invokes [onSubmit] (outside multi-line fields).
+///   - `Esc` runs cancel with the "Discard changes?" rule when [hasUnsavedChanges] is true.
+/// - Android / non-Windows:
+///   - Soft-keyboard Enter / Done / Next NEVER saves, submits, pops, or closes.
+///   - System Back respects [hasUnsavedChanges] via [UnsavedChangesPopScope].
+/// - Nested scopes (e.g. item entry sub-form with `enablePopScope: false`) intercept
+///   Windows `Enter` locally while letting `Esc` bubble to the outer dialog/sheet scope.
+class AppFormScope extends StatelessWidget {
+  const AppFormScope({
+    super.key,
+    required this.child,
+    this.onSubmit,
+    this.onCancel,
+    this.hasUnsavedChanges = false,
+    this.enablePopScope = true,
+  });
+
+  final Widget child;
+  final VoidCallback? onSubmit;
+  final VoidCallback? onCancel;
+  final bool hasUnsavedChanges;
+  final bool enablePopScope;
+
+  /// Invokes the nearest enclosing [AppFormScope.onSubmit] on Windows only (D82).
+  static void maybeSubmitOf(BuildContext context) {
+    if (defaultTargetPlatform != TargetPlatform.windows) return;
+    final scope =
+        context.getInheritedWidgetOfExactType<_AppFormScopeData>();
+    scope?.onSubmit?.call();
+  }
+
+  Future<void> _handleCancel(BuildContext context) async {
+    if (hasUnsavedChanges) {
+      final discard = await showDiscardChangesDialog(context);
+      if (!discard || !context.mounted) return;
+    }
+    if (onCancel != null) {
+      onCancel!();
+    } else if (context.mounted) {
+      await Navigator.of(context).maybePop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isWindows = defaultTargetPlatform == TargetPlatform.windows;
+    final handlesCancel = onCancel != null || enablePopScope;
+
+    final shortcuts = <ShortcutActivator, Intent>{
+      if (isWindows && onSubmit != null) ...{
+        const SingleActivator(LogicalKeyboardKey.enter):
+            const SubmitFormIntent(),
+        const SingleActivator(LogicalKeyboardKey.numpadEnter):
+            const SubmitFormIntent(),
+      },
+      if (handlesCancel)
+        const SingleActivator(LogicalKeyboardKey.escape):
+            const CloseModalIntent(),
+    };
+
+    Widget content = _AppFormScopeData(
+      onSubmit: onSubmit,
+      child: Shortcuts(
+        shortcuts: shortcuts,
+        child: Actions(
+          actions: <Type, Action<Intent>>{
+            if (isWindows && onSubmit != null)
+              SubmitFormIntent: CallbackAction<SubmitFormIntent>(
+                onInvoke: (_) {
+                  onSubmit?.call();
+                  return null;
+                },
+              ),
+            if (handlesCancel)
+              CloseModalIntent: CallbackAction<CloseModalIntent>(
+                onInvoke: (_) {
+                  _handleCancel(context);
+                  return null;
+                },
+              ),
+          },
+          child: child,
+        ),
+      ),
+    );
+
+    if (enablePopScope) {
+      content = UnsavedChangesPopScope(
+        hasUnsavedChanges: hasUnsavedChanges,
+        onDiscard: onCancel,
+        child: content,
+      );
+    }
+
+    return content;
+  }
+}
+
 /// Central keyboard shortcuts widget for desktop and web (§1.4).
 class AppShortcuts extends StatelessWidget {
   final Widget child;
@@ -2902,37 +3150,41 @@ class _TypedConfirmDialogState extends State<_TypedConfirmDialog> {
   @override
   Widget build(BuildContext context) {
     final matches = _controller.text.trim() == widget.requiredWord;
-    return AppDialog.alert(
-      title: Text(widget.title),
-      actions: [
-        AppButton.ghost(
-          onPressed: () => closeAppModal<bool>(context, false),
-          child: const Text(AppText.actionCancel),
-        ),
-        AppButton.destructive(
-          key: widget.confirmButtonKey ?? const Key('typed_confirm_button'),
-          enabled: matches,
-          onPressed: () => closeAppModal<bool>(context, true),
-          child: Text(widget.confirmLabel),
-        ),
-      ],
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(widget.message),
-            const Gap(AppTokens.space16),
-            AppFormField(
-              label: AppText.formatTypeWordToConfirm(widget.requiredWord),
-              child: AppInput(
-                key: widget.inputFieldKey ?? const Key('typed_confirm_input'),
-                controller: _controller,
-                autofocus: true,
-                onChanged: (_) => setState(() {}),
+    return AppFormScope(
+      onSubmit: matches ? () => closeAppModal<bool>(context, true) : null,
+      child: AppDialog.alert(
+        title: Text(widget.title),
+        actions: [
+          AppButton.ghost(
+            onPressed: () => closeAppModal<bool>(context, false),
+            child: const Text(AppText.actionCancel),
+          ),
+          AppButton.destructive(
+            key: widget.confirmButtonKey ?? const Key('typed_confirm_button'),
+            enabled: matches,
+            onPressed: () => closeAppModal<bool>(context, true),
+            child: Text(widget.confirmLabel),
+          ),
+        ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.message),
+              const Gap(AppTokens.space16),
+              AppFormField(
+                label: AppText.formatTypeWordToConfirm(widget.requiredWord),
+                child: AppTextField(
+                  key: widget.inputFieldKey ?? const Key('typed_confirm_input'),
+                  controller: _controller,
+                  autofocus: true,
+                  isLastField: true,
+                  onChanged: (_) => setState(() {}),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -3266,4 +3518,128 @@ Widget buildSmoothRouteTransition(
     position: animation.drive(_smoothSlideTween),
     child: child,
   );
+}
+
+/// Startup recovery screen shown when an existing encrypted database cannot be opened (Step 2, D71).
+/// Never deletes or modifies database files or photos unless the user completes typed `RESET`.
+class AppUnreadableDatabaseScreen extends StatefulWidget {
+  const AppUnreadableDatabaseScreen({
+    super.key,
+    required this.onTryAgain,
+    required this.onResetApp,
+  });
+
+  final Future<void> Function() onTryAgain;
+  final Future<void> Function() onResetApp;
+
+  @override
+  State<AppUnreadableDatabaseScreen> createState() =>
+      _AppUnreadableDatabaseScreenState();
+}
+
+class _AppUnreadableDatabaseScreenState
+    extends State<AppUnreadableDatabaseScreen> {
+  bool _busy = false;
+
+  Future<void> _handleTryAgain() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.onTryAgain();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _handleReset() async {
+    if (_busy) return;
+    final confirmed = await showTypedConfirmDialog(
+      context,
+      title: AppText.resetAppTitle,
+      message: AppText.resetAppConfirmMessage,
+      requiredWord: 'RESET',
+      confirmLabel: AppText.resetAppTitle,
+      useRootNavigator: false,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.onResetApp();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = context.appColors;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppTokens.space24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: LayoutBreakpoints.maxDialogWidth,
+              ),
+              child: AppCard(
+                padding: const EdgeInsets.all(AppTokens.space24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: AppIconBadge(
+                        icon: AppIcons.lock,
+                        size: AppTokens.space48,
+                        backgroundColor: semantic.redContainer,
+                        foregroundColor: semantic.red,
+                      ),
+                    ),
+                    const Gap(AppTokens.space16),
+                    Text(
+                      AppText.unreadableDatabaseTitle,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    const Gap(AppTokens.space12),
+                    Text(
+                      AppText.unreadableDatabaseDescription,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const Gap(AppTokens.space24),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: AppTokens.space12,
+                      runSpacing: AppTokens.space12,
+                      children: [
+                        AppButton(
+                          key: const Key('unreadable_db_try_again_button'),
+                          enabled: !_busy,
+                          onPressed: _handleTryAgain,
+                          child: const Text(AppText.actionTryAgain),
+                        ),
+                        AppButton.destructive(
+                          key: const Key('unreadable_db_reset_button'),
+                          enabled: !_busy,
+                          onPressed: _handleReset,
+                          child: const Text(AppText.resetAppTitle),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

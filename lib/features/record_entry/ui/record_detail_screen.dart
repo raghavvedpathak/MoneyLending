@@ -4,10 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/domain/enums.dart';
 import '../../../core/domain/ledger_record.dart';
-import '../../../core/domain/money.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/record_detail_provider.dart';
 import 'add_edit_record_sheet.dart';
@@ -46,7 +46,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
         actions: [
           AppButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
-            child: const Text('OK'),
+            child: const Text(AppText.actionOk),
           ),
         ],
       ),
@@ -85,7 +85,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
     if (err != null && context.mounted) {
       await _showMessageDialog(
         context,
-        title: 'Cannot reopen record',
+        title: AppText.cannotReopenRecordTitle,
         message: err,
       );
     }
@@ -106,7 +106,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
       case RecordDeleteFailure(:final message):
         await _showMessageDialog(
           context,
-          title: 'Cannot delete record',
+          title: AppText.cannotDeleteRecordTitle,
           message: message,
         );
       case RecordDeleteNeedsConfirmation(:final confirmation):
@@ -146,7 +146,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
           case RecordDeleteFailure(:final message):
             await _showMessageDialog(
               context,
-              title: 'Cannot delete record',
+              title: AppText.cannotDeleteRecordTitle,
               message: message,
             );
           case RecordDeleteNeedsConfirmation():
@@ -288,7 +288,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
               record: record,
               today: today,
             ),
-            leading: const Icon(AppIcons.add, size: 16),
+            leading: const Icon(AppIcons.add, size: AppTokens.iconSizeSmall),
             child: const Text(
               AppText.actionAddPayment,
               softWrap: true,
@@ -299,7 +299,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
             key: const Key('record_detail_settle_btn'),
             size: AppButtonSize.sm,
             onPressed: () => _handleSettle(context, viewData),
-            leading: const Icon(AppIcons.check, size: 16),
+            leading: const Icon(AppIcons.check, size: AppTokens.iconSizeSmall),
             child: const Text(
               AppText.actionSettle,
               softWrap: true,
@@ -311,7 +311,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
             key: const Key('record_detail_reopen_btn'),
             size: AppButtonSize.sm,
             onPressed: () => _handleReopen(context, record),
-            leading: const Icon(AppIcons.history, size: 16),
+            leading: const Icon(AppIcons.history, size: AppTokens.iconSizeSmall),
             child: const Text(
               AppText.actionReopen,
               softWrap: true,
@@ -328,7 +328,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                       record,
                       viewData: viewData,
                     ),
-            leading: const Icon(AppIcons.pdf, size: 16),
+            leading: const Icon(AppIcons.pdf, size: AppTokens.iconSizeSmall),
             child: const Text(
               AppText.actionSettlementReceiptPdf,
               softWrap: true,
@@ -366,7 +366,9 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
           return Center(child: Text(message));
         case UiSuccess(:final data):
           if (data == null) {
-            return Center(child: Text('Record: ${widget.recordId}'));
+            return Center(
+              child: Text(AppText.formatRecordPlaceholder(widget.recordId)),
+            );
           }
 
           final record = data.record;
@@ -408,10 +410,11 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          '${record.transactionId} · $partyLabel',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+                          AppText.formatPartyAndTransactionId(
+                            record.transactionId,
+                            partyLabel,
                           ),
+                          style: theme.textTheme.titleMedium,
                         ),
                       ),
                       if (canEdit)
@@ -422,8 +425,11 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                             context,
                             recordId: record.id,
                           ),
-                          leading: const Icon(AppIcons.edit, size: 16),
-                          child: const Text('Edit'),
+                          leading: const Icon(
+                            AppIcons.edit,
+                            size: AppTokens.iconSizeSmall,
+                          ),
+                          child: const Text(AppText.actionEdit),
                         ),
                       _buildOverflowMenu(context, data),
                     ],
@@ -446,8 +452,8 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                       children: [
                         AppFlowPill(
                           label: record.type.isBorrower
-                              ? 'COLLECT FROM BORROWER'
-                              : 'PAY TO LENDER',
+                              ? AppText.flowCollectFromBorrower
+                              : AppText.flowPayToLender,
                           icon: record.type.isBorrower
                               ? AppIcons.trendingUp
                               : AppIcons.trendingDown,
@@ -460,9 +466,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                         ),
                         Text(
                           record.transactionId,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: theme.textTheme.titleMedium,
                         ),
                         AppStatusBadge(isActive: isActive),
                       ],
@@ -479,7 +483,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                               record.type.isBorrower
                                   ? AppIcons.borrowers
                                   : AppIcons.lenders,
-                              size: 16,
+                              size: AppTokens.iconSizeSmall,
                               color: colors.partyAccent(
                                 isBorrower: record.type.isBorrower,
                               ),
@@ -488,15 +492,13 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                             Flexible(
                               child: Text(
                                 partyLabel,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                                style: theme.textTheme.titleSmall,
                               ),
                             ),
-                            const Gap(4),
+                            const Gap(AppTokens.space4),
                             Icon(
                               AppIcons.arrowForward,
-                              size: 16,
+                              size: AppTokens.iconSizeSmall,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ],
@@ -505,24 +507,21 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                     else
                       Text(
                         partyLabel,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: theme.textTheme.titleSmall,
                       ),
                     const Gap(AppTokens.space12),
                     Text(
                       record.status.isSettled
-                          ? 'Balance at Settlement'
-                          : 'Current Balance',
+                          ? AppText.balanceAtSettlementLabel
+                          : AppText.currentBalanceLabel,
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const Gap(2),
+                    const Gap(AppTokens.space2),
                     Text(
                       formatCurrency(fin.totalDue),
                       style: theme.textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
                         fontFeatures: AppTokens.tabularFigures,
                         color: colors.partyAccent(
                           isBorrower: record.type.isBorrower,
@@ -536,7 +535,10 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                       children: [
                         AppBadge.secondary(
                           child: Text(
-                            '${labels.dateLabel}: ${formatDate(record.startDate)}',
+                            AppText.formatLabelDate(
+                              labels.dateLabel,
+                              record.startDate,
+                            ),
                           ),
                         ),
                         if (summary.interestStopsOn case final stopsOn?)
@@ -552,7 +554,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                             backgroundColor: colors.greenContainer,
                             foregroundColor: colors.green,
                             child: Text(
-                              'Settled on ${formatDate(record.settledDate!)}',
+                              AppText.formatSettledOnDate(record.settledDate!),
                               key: const Key('record_detail_settled_date_text'),
                             ),
                           ),
@@ -563,7 +565,10 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                       AppButton.outline(
                         key: const Key('record_detail_linked_borrower_btn'),
                         size: AppButtonSize.sm,
-                        leading: const Icon(AppIcons.link, size: 16),
+                        leading: const Icon(
+                          AppIcons.link,
+                          size: AppTokens.iconSizeSmall,
+                        ),
                           onPressed: () {
                             final target = AppRoute.recordDetail(linkedBorrowerRec.id);
                             if (widget.showAppBar) {
@@ -573,7 +578,12 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                             }
                           },
                         child: Text(
-                          'Linked borrower: ${linkedBorrower?.name ?? AppText.emptyValueDash} · ${linkedBorrowerRec.transactionId}',
+                          AppText.formatLinkedBorrowerLine(
+                            AppText.formatPartyAndTransactionId(
+                              linkedBorrower?.name ?? AppText.emptyValueDash,
+                              linkedBorrowerRec.transactionId,
+                            ),
+                          ),
                           softWrap: true,
                         ),
                       ),
@@ -588,7 +598,10 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                             AppButton.outline(
                               key: ValueKey('record_detail_linked_lender_${lRec.id}'),
                               size: AppButtonSize.sm,
-                              leading: const Icon(AppIcons.link, size: 16),
+                              leading: const Icon(
+                                AppIcons.link,
+                                size: AppTokens.iconSizeSmall,
+                              ),
                               onPressed: () {
                                 final target = AppRoute.recordDetail(lRec.id);
                                 if (widget.showAppBar) {
@@ -598,7 +611,13 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                                 }
                               },
                               child: Text(
-                                'Linked lender: ${lenders[lRec.lenderId]?.name ?? AppText.emptyValueDash} · ${lRec.transactionId}',
+                                AppText.formatLinkedLenderLine(
+                                  AppText.formatPartyAndTransactionId(
+                                    lenders[lRec.lenderId]?.name ??
+                                        AppText.emptyValueDash,
+                                    lRec.transactionId,
+                                  ),
+                                ),
                                 softWrap: true,
                               ),
                             ),
@@ -609,7 +628,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                 ),
               ),
 
-              if (fin.overpaymentAmount > Money.zero) ...[
+              if (data.showRefundBanner) ...[
                 const Gap(AppTokens.space8),
                 AppGlassCard(
                   key: const Key('record_detail_refund_banner'),
@@ -626,18 +645,19 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                       const Gap(AppTokens.space8),
                       Expanded(
                         child: Text(
-                          '${labels.refundBannerLabel}: ${formatCurrency(fin.overpaymentAmount)}',
-                          style: theme.textTheme.bodyMedium?.copyWith(
+                          AppText.formatLabelAmount(
+                            labels.refundBannerLabel,
+                            fin.overpaymentAmount,
+                          ),
+                          style: theme.textTheme.labelLarge?.copyWith(
                             color: colors.red,
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ] else if (record.status.isActive &&
-                  fin.totalDue == Money.zero) ...[
+              ] else if (data.showFullySettledBanner) ...[
                 const Gap(AppTokens.space8),
                 AppGlassCard(
                   key: const Key('record_detail_fully_settled_banner'),
@@ -646,9 +666,8 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                   padding: const EdgeInsets.all(AppTokens.space12),
                   child: Text(
                     AppText.bannerFullySettled,
-                    style: theme.textTheme.bodyMedium?.copyWith(
+                    style: theme.textTheme.labelLarge?.copyWith(
                       color: colors.green,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -659,7 +678,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
               // Financials Summary Block (above collateral items; R67-2, R68-1, FIX-FINANCIALS-BREAKDOWN-1)
               AppGlassSection(
                 key: const Key('record_detail_financials_summary'),
-                title: 'Financials Summary',
+                title: AppText.financialsSummaryTitle,
                 icon: AppIcons.ledger,
                 iconBackgroundColor: colors.amberContainer,
                 iconForegroundColor: colors.amber,
@@ -676,7 +695,9 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                       value: formatCurrency(record.principalAmount),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppTokens.space2,
+                      ),
                       child: Text(
                         AppText.formatInterestPerMonth(
                           record.interestRate,
@@ -693,25 +714,28 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                     _SummaryRow(
                       label: labels.receivedLabel,
                       value: formatCurrency(fin.totalPaid),
-                      subtitle:
-                          'Interest ${formatCurrency(fin.interestPaid)} · Principal ${formatCurrency(fin.principalPaid)}',
+                      subtitle: AppText.formatInterestPrincipalSplit(
+                        fin.interestPaid,
+                        fin.principalPaid,
+                      ),
                     ),
                     _SummaryRow(
                       label: labels.totalDueLabel,
                       value: formatCurrency(fin.totalDue),
-                      subtitle:
-                          'Interest ${formatCurrency(fin.outstandingInterest)} · Principal ${formatCurrency(fin.outstandingPrincipal)}',
+                      subtitle: AppText.formatInterestPrincipalSplit(
+                        fin.outstandingInterest,
+                        fin.outstandingPrincipal,
+                      ),
                       emphasize: true,
                     ),
                     _SummaryRow(
                       label: AppText.financialsTotalLifetime,
                       value: formatCurrency(lifetimeTotal),
                     ),
-                    if (record.status == RecordStatus.settled &&
-                        fin.totalDue > Money.zero)
+                    if (data.showWrittenOffRow)
                       _SummaryRow(
                         label: AppText.badgeWrittenOffAtSettlement,
-                        value: formatCurrency(fin.totalDue),
+                        value: formatCurrency(summary.writtenOffAmount!),
                       ),
                   ],
                 ),
@@ -726,10 +750,8 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
               // Collateral Items (with live Value today & Total collateral value today)
               if (record.items.isNotEmpty) ...[
                 Text(
-                  'Collateral Items (${record.items.length})',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  AppText.formatCollateralItemsHeading(record.items.length),
+                  style: theme.textTheme.titleSmall,
                 ),
                 const Gap(AppTokens.space8),
                 for (final item in record.items) ...[
@@ -743,9 +765,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                             Expanded(
                               child: Text(
                                 item.name,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                                style: theme.textTheme.titleSmall,
                               ),
                             ),
                             const Gap(AppTokens.space8),
@@ -754,7 +774,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                         ),
                         if (item.description != null &&
                             item.description!.isNotEmpty) ...[
-                          const Gap(4),
+                          const Gap(AppTokens.space4),
                           Text(
                             item.description!,
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -768,37 +788,44 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                           runSpacing: AppTokens.space6,
                           children: [
                             AppBadge.secondary(
-                              child: Text('${formatWeight(item.weightMg)} g'),
-                            ),
-                            AppBadge.secondary(
-                              child: Text('${formatRate(item.purityBp)}%'),
-                            ),
-                            AppBadge.secondary(
                               child: Text(
-                                'At lending: ${formatCurrency(item.itemValue)}',
+                                AppText.formatWeightWithUnit(item.weightMg),
                               ),
                             ),
                             AppBadge.secondary(
                               child: Text(
-                                'Lendable: ${formatCurrency(item.lendableAmount)}',
+                                AppText.formatPercentWithSymbol(item.purityBp),
+                              ),
+                            ),
+                            AppBadge.secondary(
+                              child: Text(
+                                AppText.formatAtLendingValue(item.itemValue),
+                              ),
+                            ),
+                            AppBadge.secondary(
+                              child: Text(
+                                AppText.formatLendableValue(
+                                  item.lendableAmount,
+                                ),
                               ),
                             ),
                           ],
                         ),
                         const Gap(AppTokens.space8),
                         Text(
-                          'Value today: ${liveItemValues[item.id] != null ? formatCurrency(liveItemValues[item.id]!) : AppText.emptyValueDash}',
+                          AppText.formatValueToday(liveItemValues[item.id]),
                           key: ValueKey('item_live_value_${item.id}'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                          style: theme.textTheme.labelMedium?.copyWith(
                             fontFeatures: AppTokens.tabularFigures,
                           ),
                         ),
                         if (liveItemValues[item.id] == null)
                           Padding(
-                            padding: const EdgeInsets.only(top: 2),
+                            padding: const EdgeInsets.only(top: AppTokens.space2),
                             child: Text(
-                              AppText.formatRateMissingChip(item.itemCategory),
+                              AppText.formatItemLiveRateMissing(
+                                item.itemCategory,
+                              ),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.red,
                               ),
@@ -810,7 +837,10 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                           AppButton.outline(
                             key: ValueKey('out_on_pledge_${item.id}'),
                             size: AppButtonSize.sm,
-                            leading: const Icon(AppIcons.lock, size: 16),
+                            leading: const Icon(
+                              AppIcons.lock,
+                              size: AppTokens.iconSizeSmall,
+                            ),
                             onPressed: () {
                               final target = AppRoute.recordDetail(
                                 holding.holdingRecordId,
@@ -834,7 +864,10 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                           AppButton.outline(
                             key: ValueKey('repledged_from_${item.id}'),
                             size: AppButtonSize.sm,
-                            leading: const Icon(AppIcons.link, size: 16),
+                            leading: const Icon(
+                              AppIcons.link,
+                              size: AppTokens.iconSizeSmall,
+                            ),
                             onPressed: () {
                               final target = AppRoute.recordDetail(
                                 source.sourceRecordId,
@@ -884,14 +917,14 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                                   child: LazyPhotoThumbnail(
                                     relativePath: item.images[idx].file,
                                     photoStore: photoStore,
-                                    width: 48,
-                                    height: 48,
+                                    width: AppTokens.space48,
+                                    height: AppTokens.space48,
                                     borderRadius: BorderRadius.circular(
                                       AppTokens.radius8,
                                     ),
                                     placeholder: Container(
-                                      width: 48,
-                                      height: 48,
+                                      width: AppTokens.space48,
+                                      height: AppTokens.space48,
                                       color: theme
                                           .colorScheme.surfaceContainerHighest,
                                       child: const Icon(AppIcons.photo),
@@ -913,10 +946,9 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                     vertical: AppTokens.space8,
                   ),
                   child: Text(
-                    '${AppText.financialsTotalCollateralToday}: ${totalCollateralToday != null ? formatCurrency(totalCollateralToday) : AppText.emptyValueDash}',
+                    AppText.formatTotalCollateralToday(totalCollateralToday),
                     key: const Key('record_detail_total_collateral_today'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                    style: theme.textTheme.labelMedium?.copyWith(
                       fontFeatures: AppTokens.tabularFigures,
                     ),
                   ),
@@ -926,17 +958,15 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
 
               // Payments List
               Text(
-                'Payments (${record.payments.length})',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                AppText.formatPaymentsHeading(record.payments.length),
+                style: theme.textTheme.titleSmall,
               ),
               const Gap(AppTokens.space8),
               if (record.payments.isEmpty)
                 const AppGlassCard(
                   tonal: true,
                   padding: EdgeInsets.all(AppTokens.space12),
-                  child: Text('No payments recorded yet'),
+                  child: Text(AppText.noPaymentsYet),
                 )
               else
                 for (final p in record.payments) ...[
@@ -948,7 +978,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                         icon: p.amount.isNegative
                             ? AppIcons.trendingDown
                             : AppIcons.check,
-                        size: 36,
+                        size: AppTokens.space40,
                         backgroundColor: p.amount.isNegative
                             ? colors.amberContainer
                             : colors.greenContainer,
@@ -957,24 +987,34 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                             : colors.green,
                       ),
                       title: Text(
-                        '${p.paymentId} · ${formatDate(p.date)} · ${formatCurrency(p.amount)}',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                        AppText.formatPaymentRowHeader(
+                          p.paymentId,
+                          p.date,
+                          p.amount,
+                        ),
+                        style: theme.textTheme.titleSmall?.copyWith(
                           fontFeatures: AppTokens.tabularFigures,
                         ),
                       ),
                       subtitle: Text(
                         [
-                          'Interest ${formatCurrency(p.interestPaid)} · Principal ${formatCurrency(p.principalPaid)}',
+                          AppText.formatInterestPrincipalSplit(
+                            p.interestPaid,
+                            p.principalPaid,
+                          ),
                           if (p.notes != null && p.notes!.isNotEmpty) p.notes!,
                         ].join('\n'),
                       ),
                       trailing: record.status.isActive
                           ? AppTooltip(
-                              builder: (_) => const Text('Delete payment'),
+                              builder: (_) =>
+                                  const Text(AppText.tooltipDeletePayment),
                               child: AppIconButton.ghost(
                                 key: ValueKey('delete_payment_btn_${p.id}'),
-                                icon: const Icon(AppIcons.delete, size: 18),
+                                icon: const Icon(
+                                  AppIcons.delete,
+                                  size: AppTokens.iconSizeSmall,
+                                ),
                                 onPressed: () => confirmAndDeletePayment(
                                   context: context,
                                   ref: ref,
@@ -993,17 +1033,15 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
 
               // Audit History (newest first)
               Text(
-                'History (${auditRows.length})',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                AppText.formatHistoryHeading(auditRows.length),
+                style: theme.textTheme.titleSmall,
               ),
               const Gap(AppTokens.space8),
               if (auditRows.isEmpty)
                 const AppGlassCard(
                   tonal: true,
                   padding: EdgeInsets.all(AppTokens.space12),
-                  child: Text('No history entries yet'),
+                  child: Text(AppText.noHistoryYet),
                 )
               else
                 for (final row in auditRows) ...[
@@ -1012,13 +1050,11 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                     child: AppListTile(
                       leading: const AppIconBadge(
                         icon: AppIcons.history,
-                        size: 36,
+                        size: AppTokens.space40,
                       ),
                       title: Text(
                         row.title,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: theme.textTheme.titleSmall,
                       ),
                       subtitle: Text(row.subtitle),
                     ),
@@ -1027,7 +1063,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                 ],
               const Gap(AppTokens.space12),
               Text(
-                'Record: ${record.id}',
+                AppText.formatRecordPlaceholder(record.id),
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
                 ),
@@ -1046,11 +1082,11 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
-        title: const Text('Record Detail'),
+        title: const Text(AppText.recordDetailTitle),
         actions: [
           if (canEdit)
             AppTooltip(
-              builder: (_) => const Text('Edit'),
+              builder: (_) => const Text(AppText.actionEdit),
               child: AppIconButton.ghost(
                 key: const Key('record_detail_edit_btn'),
                 onPressed: () => AddEditRecordBottomSheet.show(
@@ -1091,7 +1127,10 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                             record: viewData!.record,
                             today: viewData.today,
                           ),
-                          leading: const Icon(AppIcons.add, size: 18),
+                          leading: const Icon(
+                            AppIcons.add,
+                            size: AppTokens.iconSizeSmall,
+                          ),
                           child: const Text(
                             AppText.actionAddPayment,
                             softWrap: true,
@@ -1104,7 +1143,10 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                         child: AppButton.outline(
                           key: const Key('record_detail_settle_btn'),
                           onPressed: () => _handleSettle(context, viewData!),
-                          leading: const Icon(AppIcons.check, size: 18),
+                          leading: const Icon(
+                            AppIcons.check,
+                            size: AppTokens.iconSizeSmall,
+                          ),
                           child: const Text(
                             AppText.actionSettle,
                             softWrap: true,
@@ -1155,17 +1197,17 @@ class _RepaymentProgressStrip extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  isSettled ? AppText.statusSettled : 'Repayment Progress',
+                  isSettled
+                      ? AppText.statusSettled
+                      : AppText.repaymentProgressLabel,
                   style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
                     color: colors.onSurfaceVariant,
                   ),
                 ),
               ),
               Text(
-                '$clampedPct%',
+                AppText.formatPercentInt(clampedPct),
                 style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
                   color: barColor,
                   fontFeatures: AppTokens.tabularFigures,
                 ),
@@ -1174,9 +1216,9 @@ class _RepaymentProgressStrip extends StatelessWidget {
           ),
           const Gap(AppTokens.space6),
           ClipRRect(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(AppTokens.radiusFull),
             child: SizedBox(
-              height: 8,
+              height: AppTokens.space8,
               child: Row(
                 children: [
                   if (clampedPct > 0)
@@ -1215,12 +1257,11 @@ class _SummaryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final valueStyle = emphasize
-        ? theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)
-        : theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600);
+    final valueStyle =
+        emphasize ? theme.textTheme.labelLarge : theme.textTheme.labelMedium;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: AppTokens.space4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

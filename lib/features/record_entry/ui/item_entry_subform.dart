@@ -5,16 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/domain/caps.dart';
 import '../../../core/domain/photo_store.dart';
 import '../../../core/domain/record_draft.dart';
-import '../../../core/format/format.dart';
 import '../../../core/navigation/entry_callbacks.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/add_edit_record_provider.dart';
 import '../providers/item_entry_notifier.dart';
 
-/// Collateral Item Entry Sub-Form implementing FIX-ITEM-FORM-1 & Step 6.2 photos.
+/// Collateral Item Entry Sub-Form implementing FIX-ITEM-FORM-1, Step 6.2 photos,
+/// D81 built-in/default categories, and D82 keyboard handling.
 ///
 /// Tab order: Name -> Category -> Weight -> Purity -> Rate -> Lend %.
-/// Pressing Enter while focus is inside this sub-form commits (adds/updates) the item.
+/// On Windows, Enter while focused here commits the item via the nested [AppFormScope];
+/// on Android, soft-keyboard Next/Done only advances focus or closes the keyboard.
 class ItemEntrySubForm extends ConsumerStatefulWidget {
   final AddEditRecordArgs args;
   final FocusNode subformFocusNode;
@@ -139,7 +141,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
             AppButton.destructive(
               key: const Key('confirm_remove_photo_proceed_btn'),
               onPressed: () => closeAppModal<bool>(dialogContext, true),
-              child: const Text('Remove'),
+              child: const Text(AppText.actionRemove),
             ),
           ],
         ),
@@ -154,7 +156,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
     final recordState = ref.watch(addEditRecordNotifierProvider(widget.args));
     final notifier =
         ref.read(addEditRecordNotifierProvider(widget.args).notifier);
-    final ratesAsync = ref.watch(recordEntryRatesProvider);
+    final categoriesAsync = ref.watch(recordEntryCategoriesProvider);
     final sub = recordState.subForm;
     final photoStore = ref.watch(recordEntryPhotoStoreProvider);
     final canTakePhoto = ref.watch(recordEntryCanTakePhotoProvider);
@@ -164,28 +166,16 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
     _syncControllersIfResetOrSwitched(sub);
 
     final isEditingItem = sub.editingDraftKey != null;
-    final fineWeightLabel = sub.fineWeightMg != null
-        ? '${formatWeight(sub.fineWeightMg!)} g'
-        : AppText.emptyValueDash;
-    final itemValueLabel = sub.itemValue != null
-        ? formatCurrency(sub.itemValue!)
-        : AppText.emptyValueDash;
-    final lendableLabel = sub.lendableAmount != null
-        ? formatCurrency(sub.lendableAmount!)
-        : AppText.emptyValueDash;
-
     final canAddMorePhotos =
         sub.photos.length < PhotoCaps.maxPhotosPerCollateralItem;
+    final pairThreshold =
+        LayoutBreakpoints.cardWidth + AppTokens.space48 + AppTokens.space32;
 
     return Focus(
       focusNode: widget.subformFocusNode,
-      child: CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.enter): () =>
-              notifier.commitSubFormItem(),
-          const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
-              notifier.commitSubFormItem(),
-        },
+      child: AppFormScope(
+        onSubmit: notifier.commitSubFormItem,
+        enablePopScope: false,
         child: AppGlassCard(
           tonal: true,
           padding: const EdgeInsets.all(AppTokens.space16),
@@ -193,21 +183,19 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
             policy: OrderedTraversalPolicy(),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final canPair = constraints.maxWidth >= 400;
+                final canPair = constraints.maxWidth >= pairThreshold;
 
                 final weightField = FocusTraversalOrder(
                   order: const NumericFocusOrder(3),
                   child: AppFormField(
-                    label: 'Weight (g) *',
+                    label: AppText.fieldWeightGramsRequired,
                     errorText: sub.weightError,
-                    child: AppInput(
+                    child: AppTextField(
                       key: const Key('item_weight_field'),
                       focusNode: _weightFocus,
                       controller: _weightController,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => notifier.commitSubFormItem(),
                       inputFormatters: [
                         FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
                       ],
@@ -222,16 +210,14 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                 final purityField = FocusTraversalOrder(
                   order: const NumericFocusOrder(4),
                   child: AppFormField(
-                    label: 'Purity (%) *',
+                    label: AppText.fieldPurityPercentRequired,
                     errorText: sub.purityError,
-                    child: AppInput(
+                    child: AppTextField(
                       key: const Key('item_purity_field'),
                       focusNode: _purityFocus,
                       controller: _purityController,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => notifier.commitSubFormItem(),
                       inputFormatters: [
                         FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
                       ],
@@ -250,11 +236,9 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                     focusNode: _rateFocus,
                     value: sub.parsedRate,
                     rawValueText: sub.rateText,
-                    label: 'Rate (₹/g) *',
+                    label: AppText.fieldRatePerGramRequired,
                     errorText: sub.rateError,
                     allowUnformattedDecimalValidation: true,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => notifier.commitSubFormItem(),
                     onRawChanged: notifier.updateSubFormRate,
                   ),
                 );
@@ -262,16 +246,14 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                 final lendField = FocusTraversalOrder(
                   order: const NumericFocusOrder(6),
                   child: AppFormField(
-                    label: 'Lend % *',
+                    label: AppText.fieldLendPercentRequired,
                     errorText: sub.lendPercentError,
-                    child: AppInput(
+                    child: AppTextField(
                       key: const Key('item_lend_percent_field'),
                       focusNode: _lendFocus,
                       controller: _lendController,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => notifier.commitSubFormItem(),
                       inputFormatters: [
                         FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
                       ],
@@ -290,7 +272,7 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                       children: [
                         AppIconBadge(
                           icon: isEditingItem ? AppIcons.edit : AppIcons.add,
-                          size: 30,
+                          size: AppTokens.space32,
                           backgroundColor: colors.amberContainer,
                           foregroundColor: colors.amber,
                         ),
@@ -298,11 +280,9 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                         Expanded(
                           child: Text(
                             isEditingItem
-                                ? 'Edit Collateral Item'
-                                : 'Add Collateral Item',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                                ? AppText.editCollateralItemTitle
+                                : AppText.addCollateralItemTitle,
+                            style: theme.textTheme.titleSmall,
                           ),
                         ),
                       ],
@@ -313,14 +293,12 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                     FocusTraversalOrder(
                       order: const NumericFocusOrder(1),
                       child: AppFormField(
-                        label: 'Item Name *',
+                        label: AppText.fieldItemNameRequired,
                         errorText: sub.nameError,
-                        child: AppInput(
+                        child: AppTextField(
                           key: const Key('item_name_field'),
                           focusNode: _nameFocus,
                           controller: _nameController,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => notifier.commitSubFormItem(),
                           onChanged: (v) {
                             if (_syncingControllers) return;
                             notifier.updateSubFormName(v);
@@ -330,16 +308,16 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                     ),
                     const Gap(AppTokens.space12),
 
-                    // 2. Category *
+                    // 2. Category * (D81: Gold & Silver first, defaultItemCategory on NEW)
                     FocusTraversalOrder(
                       order: const NumericFocusOrder(2),
                       child: ItemCategoryPicker(
                         key: const Key('item_category_picker'),
-                        rates: ratesAsync.asData?.value ?? const [],
-                        isLoading:
-                            ratesAsync.isLoading && !ratesAsync.hasValue,
-                        loadError: ratesAsync.hasError
-                            ? ratesAsync.error.toString()
+                        categories: categoriesAsync.asData?.value,
+                        isLoading: categoriesAsync.isLoading &&
+                            !categoriesAsync.hasValue,
+                        loadError: categoriesAsync.hasError
+                            ? categoriesAsync.error.toString()
                             : null,
                         focusNode: _categoryFocus,
                         selectedCategory: sub.category,
@@ -348,8 +326,8 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                         onOpenItemRates: AppEntryCallbacks.openItemRates != null
                             ? () => AppEntryCallbacks.openItemRates!(context)
                             : null,
-                        onSelected: (rate) =>
-                            notifier.updateSubFormCategory(rate?.itemCategory),
+                        onCategorySelected: (cat) =>
+                            notifier.updateSubFormCategory(cat?.category),
                       ),
                     ),
                     const Gap(AppTokens.space12),
@@ -371,10 +349,9 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                     ],
                     const Gap(AppTokens.space6),
                     Text(
-                      'Fine weight: $fineWeightLabel',
+                      AppText.formatFineWeightDisplay(sub.fineWeightMg),
                       key: const Key('item_fine_weight_display'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                      style: theme.textTheme.labelMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -419,19 +396,17 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Item value: $itemValueLabel',
+                            AppText.formatItemValueDisplay(sub.itemValue),
                             key: const Key('item_value_display'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w600,
+                            style: theme.textTheme.labelMedium?.copyWith(
                               fontFeatures: AppTokens.tabularFigures,
                             ),
                           ),
-                          const Gap(2),
+                          const Gap(AppTokens.space2),
                           Text(
-                            'Lendable amount: $lendableLabel',
+                            AppText.formatLendableDisplay(sub.lendableAmount),
                             key: const Key('item_lendable_display'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w700,
+                            style: theme.textTheme.labelLarge?.copyWith(
                               color: colors.amber,
                               fontFeatures: AppTokens.tabularFigures,
                             ),
@@ -441,17 +416,16 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                     ),
                     const Gap(AppTokens.space12),
 
-                    // Description (optional, after Lend % to keep Name..Lend % Tab order clean)
+                    // Description (optional, after Lend % to preserve Name..Lend % Tab order)
                     FocusTraversalOrder(
                       order: const NumericFocusOrder(7),
                       child: AppFormField(
-                        label: 'Description (optional)',
+                        label: AppText.fieldDescriptionOptional,
                         errorText: sub.descriptionError,
-                        child: AppInput(
+                        child: AppTextField(
                           key: const Key('item_description_field'),
                           controller: _descController,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => notifier.commitSubFormItem(),
+                          isLastField: true,
                           onChanged: (v) {
                             if (_syncingControllers) return;
                             notifier.updateSubFormDescription(v);
@@ -461,116 +435,132 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                     ),
                     const Gap(AppTokens.space12),
 
-                // Photos strip (up to 5 photos, Step 6.2)
-                Text(
-                  'Item photos (${sub.photos.length}/${PhotoCaps.maxPhotosPerCollateralItem})',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const Gap(AppTokens.space8),
-                if (sub.photos.isNotEmpty) ...[
-                  Wrap(
-                    spacing: AppTokens.space8,
-                    runSpacing: AppTokens.space8,
-                    children: [
-                      for (int i = 0; i < sub.photos.length; i++)
-                        _ItemPhotoThumbTile(
-                          thumbKey: Key('item_photo_thumb_$i'),
-                          photo: sub.photos[i],
-                          photoStore: photoStore,
-                          onTap: () => FullScreenPhotoViewer.show(
-                            context,
-                            photoStore: photoStore,
-                            relativePaths: [
-                              for (final p in sub.photos) p.relativePath,
-                            ],
-                            initialIndex: i,
-                            lockedProvider: photoViewerLockedProvider,
-                            onEnforceSecure:
-                                ref.read(enforcePhotoViewerSecureProvider),
-                          ),
-                          onRemove: () => _confirmAndRemovePhoto(
-                            i,
-                            recordState: recordState,
-                            notifier: notifier,
-                            photo: sub.photos[i],
-                          ),
-                        ),
+                    // Photos strip (up to 5 photos, Step 6.2)
+                    Text(
+                      AppText.formatItemPhotosHeading(
+                        sub.photos.length,
+                        PhotoCaps.maxPhotosPerCollateralItem,
+                      ),
+                      style: theme.textTheme.labelMedium,
+                    ),
+                    const Gap(AppTokens.space8),
+                    if (sub.photos.isNotEmpty) ...[
+                      Wrap(
+                        spacing: AppTokens.space8,
+                        runSpacing: AppTokens.space8,
+                        children: [
+                          for (int i = 0; i < sub.photos.length; i++)
+                            _ItemPhotoThumbTile(
+                              thumbKey: Key('item_photo_thumb_$i'),
+                              photo: sub.photos[i],
+                              photoStore: photoStore,
+                              onTap: () => FullScreenPhotoViewer.show(
+                                context,
+                                photoStore: photoStore,
+                                relativePaths: [
+                                  for (final p in sub.photos) p.relativePath,
+                                ],
+                                initialIndex: i,
+                                lockedProvider: photoViewerLockedProvider,
+                                onEnforceSecure: ref
+                                    .read(enforcePhotoViewerSecureProvider),
+                              ),
+                              onRemove: () => _confirmAndRemovePhoto(
+                                i,
+                                recordState: recordState,
+                                notifier: notifier,
+                                photo: sub.photos[i],
+                              ),
+                            ),
+                        ],
+                      ),
+                      const Gap(AppTokens.space8),
                     ],
-                  ),
-                  const Gap(AppTokens.space8),
-                ],
-                Wrap(
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space8,
-                  children: [
-                    if (canTakePhoto)
-                      AppButton.outline(
-                        key: const Key('item_photo_take_btn'),
-                        size: AppButtonSize.sm,
-                        enabled: canAddMorePhotos,
-                        onPressed: () => _pickOrCapturePhoto(fromCamera: true),
-                        leading: const Icon(AppIcons.camera, size: 16),
-                        child: const Text(
-                          AppText.photoTake,
-                          softWrap: true,
-                          textAlign: TextAlign.center,
+                    Wrap(
+                      spacing: AppTokens.space8,
+                      runSpacing: AppTokens.space8,
+                      children: [
+                        if (canTakePhoto)
+                          AppButton.outline(
+                            key: const Key('item_photo_take_btn'),
+                            size: AppButtonSize.sm,
+                            enabled: canAddMorePhotos,
+                            onPressed: () =>
+                                _pickOrCapturePhoto(fromCamera: true),
+                            leading: const Icon(
+                              AppIcons.camera,
+                              size: AppTokens.iconSizeSmall,
+                            ),
+                            child: const Text(
+                              AppText.photoTake,
+                              softWrap: true,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        AppButton.outline(
+                          key: const Key('item_photo_choose_btn'),
+                          size: AppButtonSize.sm,
+                          enabled: canAddMorePhotos,
+                          onPressed: () =>
+                              _pickOrCapturePhoto(fromCamera: false),
+                          leading: const Icon(
+                            AppIcons.photo,
+                            size: AppTokens.iconSizeSmall,
+                          ),
+                          child: const Text(
+                            AppText.photoChooseFromStorage,
+                            softWrap: true,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (sub.photoError != null || !canAddMorePhotos) ...[
+                      const Gap(AppTokens.space4),
+                      Text(
+                        sub.photoError ?? AppText.errorMaxItemPhotos,
+                        key: const Key('item_photo_limit_message'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: sub.photoError != null
+                              ? colors.red
+                              : theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                    AppButton.outline(
-                      key: const Key('item_photo_choose_btn'),
-                      size: AppButtonSize.sm,
-                      enabled: canAddMorePhotos,
-                      onPressed: () => _pickOrCapturePhoto(fromCamera: false),
-                      leading: const Icon(AppIcons.photo, size: 16),
-                      child: const Text(
-                        AppText.photoChooseFromStorage,
-                        softWrap: true,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
-                ),
-                if (sub.photoError != null || !canAddMorePhotos) ...[
-                  const Gap(AppTokens.space4),
-                  Text(
-                    sub.photoError ?? AppText.errorMaxItemPhotos,
-                    key: const Key('item_photo_limit_message'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: sub.photoError != null
-                          ? colors.red
-                          : theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                const Gap(AppTokens.space12),
+                    ],
+                    const Gap(AppTokens.space12),
 
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space8,
-                  children: [
-                    if (!sub.isUntouched)
-                      AppButton.ghost(
-                        key: const Key('item_subform_clear_btn'),
-                        size: AppButtonSize.sm,
-                        onPressed: notifier.clearOrCancelSubForm,
-                        child: Text(
-                          isEditingItem ? AppText.actionCancel : 'Clear',
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: AppTokens.space8,
+                      runSpacing: AppTokens.space8,
+                      children: [
+                        if (!sub.isUntouched)
+                          AppButton.ghost(
+                            key: const Key('item_subform_clear_btn'),
+                            size: AppButtonSize.sm,
+                            onPressed: notifier.clearOrCancelSubForm,
+                            child: Text(
+                              isEditingItem
+                                  ? AppText.actionCancel
+                                  : AppText.actionClear,
+                            ),
+                          ),
+                        AppButton.tonal(
+                          key: const Key('item_subform_commit_btn'),
+                          size: AppButtonSize.sm,
+                          onPressed: notifier.commitSubFormItem,
+                          leading: const Icon(
+                            AppIcons.add,
+                            size: AppTokens.iconSizeSmall,
+                          ),
+                          child: Text(
+                            isEditingItem
+                                ? AppText.actionUpdateItem
+                                : AppText.actionAddItem,
+                          ),
                         ),
-                      ),
-                    AppButton.tonal(
-                      key: const Key('item_subform_commit_btn'),
-                      size: AppButtonSize.sm,
-                      onPressed: notifier.commitSubFormItem,
-                      leading: const Icon(AppIcons.add, size: 16),
-                      child: Text(
-                        isEditingItem ? 'Update item' : 'Add item',
-                      ),
+                      ],
                     ),
-                  ],
-                ),
                   ],
                 );
               },
@@ -601,15 +591,16 @@ class _ItemPhotoThumbTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.appColors;
+    final thumbSize = AppTokens.space48 + AppTokens.space24;
     final placeholder = Container(
-      width: 72,
-      height: 72,
+      width: thumbSize,
+      height: thumbSize,
       color: theme.colorScheme.surfaceContainerHighest,
       child: const Icon(AppIcons.photo),
     );
     return SizedBox(
-      width: 72,
-      height: 72,
+      width: thumbSize,
+      height: thumbSize,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -620,15 +611,15 @@ class _ItemPhotoThumbTile extends StatelessWidget {
             child: LazyPhotoThumbnail(
               relativePath: photo.relativePath,
               photoStore: photoStore,
-              width: 72,
-              height: 72,
+              width: thumbSize,
+              height: thumbSize,
               borderRadius: BorderRadius.circular(AppTokens.radius8),
               placeholder: placeholder,
             ),
           ),
           Positioned(
-            top: -8,
-            right: -8,
+            top: -AppTokens.space8,
+            right: -AppTokens.space8,
             child: Material(
               color: colors.red,
               shape: const CircleBorder(),
@@ -637,11 +628,11 @@ class _ItemPhotoThumbTile extends StatelessWidget {
                 customBorder: const CircleBorder(),
                 onTap: onRemove,
                 child: SizedBox(
-                  width: 24,
-                  height: 24,
+                  width: AppTokens.space24,
+                  height: AppTokens.space24,
                   child: Icon(
                     AppIcons.close,
-                    size: 14,
+                    size: AppTokens.iconSizeSmall,
                     color: theme.colorScheme.onError,
                   ),
                 ),

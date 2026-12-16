@@ -22,6 +22,7 @@ import 'package:money_lending/core/domain/risk.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/features/record_entry/providers/add_edit_record_provider.dart';
 import 'package:money_lending/features/record_entry/ui/add_edit_record_sheet.dart';
@@ -298,10 +299,12 @@ void main() {
               equals(const Money(4567500)));
 
           // Audit entry: record_create
-          final audits = await container
-              .read(auditRepositoryProvider)
-              .watchForRecord(records.single.id)
-              .first;
+          final audits = (await tester.runAsync(
+            () => container
+                .read(auditRepositoryProvider)
+                .watchForRecord(records.single.id)
+                .first,
+          ))!;
           expect(
             audits.where((a) => a.action == AuditAction.record_create),
             hasLength(1),
@@ -588,7 +591,7 @@ void main() {
           await tester.tap(find.text(AppText.lendToBorrower));
           await _pumpUntilSettled(tester);
 
-          final rateTf = tester.widget<AppInput>(
+          final rateTf = tester.widget<AppTextField>(
             find.byKey(const Key('record_interest_rate_field')),
           );
           expect(rateTf.controller!.text, equals('2.5'));
@@ -610,7 +613,7 @@ void main() {
           // Future start date rejected with "Date cannot be in the future"
           final startField = find.descendant(
             of: find.byType(DateInputField).first,
-            matching: find.byType(AppInput),
+            matching: find.byType(AppTextField),
           );
           await tester.ensureVisible(startField);
           await tester.tap(startField);
@@ -660,7 +663,15 @@ void main() {
             findsOneWidget,
           );
 
-          // Clear sub-form & check CAP + DECIMAL messages keep Save disabled!
+          // D81: Picking a category alone keeps sub-form untouched (no Clear button needed);
+          // typing an item name shows Clear and resets back to default category cleanly.
+          expect(find.byKey(const Key('item_subform_clear_btn')), findsNothing);
+          await scrollAndEnterText(
+            tester,
+            find.byKey(const Key('item_name_field')),
+            'Temp',
+          );
+          await _pumpUntilSettled(tester);
           await scrollAndTap(
             tester,
             find.byKey(const Key('item_subform_clear_btn')),
@@ -845,7 +856,7 @@ void main() {
           await _pumpUntilSettled(tester);
           await tester.tap(find.text(AppText.lendToBorrower));
           await _pumpUntilSettled(tester);
-          final rateTfZero = tester.widget<AppInput>(
+          final rateTfZero = tester.widget<AppTextField>(
             find.byKey(const Key('record_interest_rate_field')),
           );
           expect(rateTfZero.controller!.text, isEmpty);

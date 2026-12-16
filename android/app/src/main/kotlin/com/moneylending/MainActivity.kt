@@ -14,12 +14,17 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.util.concurrent.Executors
+import android.content.pm.ApplicationInfo
+import android.os.Bundle
+import android.os.Environment
+import android.os.StatFs
 
 /**
  * MainActivity wiring:
  * - FLAG_SECURE screen security (`com.moneylending/security`)
- * - Storage Access Framework folder backup (`com.moneylending/saf_backup`, D64, B-SPIKE-1)
+ * - Storage Access Framework folder backup (`com.moneylending/saf_backup`, D64, D78, B-SPIKE-1)
  * - Exact-alarm settings screen (`com.moneylending/exact_alarm`, Step 11A)
  */
 class MainActivity : FlutterFragmentActivity() {
@@ -27,12 +32,26 @@ class MainActivity : FlutterFragmentActivity() {
         private const val SECURITY_CHANNEL = "com.moneylending/security"
         private const val SAF_CHANNEL = "com.moneylending/saf_backup"
         private const val EXACT_ALARM_CHANNEL = "com.moneylending/exact_alarm"
+        private const val DISK_SPACE_CHANNEL = "com.moneylending/disk_space"
         private const val REQUEST_PICK_BACKUP_TREE = 9010
         private const val MONEY_LENDING_DIR = "MoneyLending"
+        private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
     }
 
     private var pendingFolderResult: MethodChannel.Result? = null
     private val ioExecutor = Executors.newSingleThreadExecutor()
+
+    private fun isReleaseBuild(): Boolean {
+        return (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // D91: Always block screenshots and recents preview on Android release builds.
+        if (isReleaseBuild()) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -45,7 +64,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "setSecure" -> {
                     val enabled = call.argument<Boolean>("enabled") ?: false
                     runOnUiThread {
-                        if (enabled) {
+                        if (enabled || isReleaseBuild()) {
                             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         } else {
                             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -76,6 +95,41 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            DISK_SPACE_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getFreeSpaceBytes" -> {
+                    val targetPath = call.argument<String>("path")
+                    try {
+                        val dir = if (targetPath != null && File(targetPath).exists()) {
+                            targetPath
+                        } else {
+                            filesDir.absolutePath
+                        }
+                        result.success(StatFs(dir).availableBytes)
+                    } catch (e: Exception) {
+                        result.error("DISK_SPACE_ERROR", e.message, null)
+                    }
+                }
+                "getBackupFolderFreeSpaceBytes" -> {
+                    try {
+                        val extDir = Environment.getExternalStorageDirectory()
+                        result.success(StatFs(extDir.absolutePath).availableBytes)
+                    } catch (e: Exception) {
+                        result.error("DISK_SPACE_ERROR", e.message, null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        ioExecutor.shutdown()
+        super.onDestroy()
     }
 
     private fun openExactAlarmSettings() {
@@ -120,7 +174,7 @@ class MainActivity : FlutterFragmentActivity() {
                     // D64: open the system folder picker at Documents when supported (API 26+)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         val docsInitialUri = Uri.parse(
-                            "content://com.android.externalstorage.documents/document/primary%3ADocuments"
+                            "content://$EXTERNAL_STORAGE_AUTHORITY/document/primary%3ADocuments"
                         )
                         putExtra(DocumentsContract.EXTRA_INITIAL_URI, docsInitialUri)
                     }
@@ -137,6 +191,11 @@ class MainActivity : FlutterFragmentActivity() {
                     decoded.contains("android/data/$appId") ||
                     decoded.contains("android/obb/$appId")
                 result.success(isInside)
+            }
+            "isValidBackupFolder" -> {
+                val uriStr = call.argument<String>("treeUri") ?: ""
+                val parsed = Uri.parse(uriStr)
+                result.success(isValidDocumentsBackupTree(parsed))
             }
             "ensureLayout" -> ioExecutor.execute {
                 try {
@@ -178,7 +237,7 @@ class MainActivity : FlutterFragmentActivity() {
                     val name = call.argument<String>("name")!!
                     val dir = resolveSubfolder(treeUri, subfolder, createIfMissing = false)
                         ?: throw IllegalStateException("Subfolder not found: $subfolder")
-                    val doc = dir.findFile(name)
+                    val doc = findChildFile(dir, name)
                         ?: throw IllegalStateException("File not found: $name")
                     val bytes = contentResolver.openInputStream(doc.uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("Cannot open input stream for $name")
@@ -216,7 +275,7 @@ class MainActivity : FlutterFragmentActivity() {
                     val sourcePath = call.argument<String>("sourcePath")!!
                     val dir = resolveSubfolder(treeUri, subfolder, createIfMissing = true)
                         ?: throw IllegalStateException("Cannot create subfolder: $subfolder")
-                    if (dir.findFile(name) == null) {
+                    if (findChildFile(dir, name) == null) {
                         val mime = if (name.endsWith(".jpg")) "image/jpeg" else "application/octet-stream"
                         val created = dir.createFile(mime, name)
                             ?: throw IllegalStateException("Cannot create SAF document: $name")
@@ -245,21 +304,21 @@ class MainActivity : FlutterFragmentActivity() {
                     val toName = call.argument<String>("toName")!!
                     val dir = resolveSubfolder(treeUri, subfolder, createIfMissing = false)
                         ?: throw IllegalStateException("Subfolder not found: $subfolder")
-                    val doc = dir.findFile(fromName)
+                    val doc = findChildFile(dir, fromName)
                         ?: throw IllegalStateException("Source file not found: $fromName")
                     val finalTarget = findNonCollidingName(dir, toName)
-                    val renamed = try {
-                        DocumentsContract.renameDocument(contentResolver, doc.uri, finalTarget) != null ||
-                            doc.renameTo(finalTarget)
+                    val renamedUri = try {
+                        DocumentsContract.renameDocument(contentResolver, doc.uri, finalTarget)
                     } catch (_: Exception) {
-                        false
+                        null
                     }
-                    if (renamed) {
+                    if (renamedUri != null) {
+                        val actualName = DocumentFile.fromSingleUri(this, renamedUri)?.name ?: finalTarget
                         runOnUiThread {
-                            result.success(mapOf("finalName" to finalTarget, "usedFallback" to false))
+                            result.success(mapOf("finalName" to actualName, "usedFallback" to false))
                         }
                     } else {
-                        // R63-7(b) fallback: copy bytes to finalTarget directly, verify read-back, delete .part
+                        // B-SPIKE-1(b) fallback: copy bytes to finalTarget directly, verify read-back, delete .part
                         val bytes = contentResolver.openInputStream(doc.uri)?.use { it.readBytes() }
                             ?: throw IllegalStateException("Cannot read source file during rename fallback")
                         val created = dir.createFile("application/json", finalTarget)
@@ -267,7 +326,7 @@ class MainActivity : FlutterFragmentActivity() {
                         contentResolver.openOutputStream(created.uri, "wt")?.use { out ->
                             out.write(bytes)
                             out.flush()
-                        }
+                        } ?: throw IllegalStateException("Cannot open output stream during fallback")
                         val readBack = contentResolver.openInputStream(created.uri)?.use { it.readBytes() }
                         if (readBack == null || !readBack.contentEquals(bytes)) {
                             created.delete()
@@ -288,11 +347,58 @@ class MainActivity : FlutterFragmentActivity() {
                     val subfolder = call.argument<String>("subfolder") ?: ""
                     val name = call.argument<String>("name")!!
                     val dir = resolveSubfolder(treeUri, subfolder, createIfMissing = false)
-                    val doc = dir?.findFile(name)
+                    val doc = dir?.let { findChildFile(it, name) }
                     doc?.delete()
                     runOnUiThread { result.success(null) }
                 } catch (e: Exception) {
                     runOnUiThread { result.error("SAF_DELETE_ERROR", e.message, null) }
+                }
+            }
+            "listSubfolders" -> ioExecutor.execute {
+                try {
+                    val treeUri = Uri.parse(call.argument<String>("treeUri")!!)
+                    val subfolder = call.argument<String>("subfolder") ?: ""
+                    val dir = resolveSubfolder(treeUri, subfolder, createIfMissing = false)
+                    val out = ArrayList<String>()
+                    if (dir != null && dir.isDirectory) {
+                        for (child in dir.listFiles()) {
+                            if (child.isDirectory) {
+                                val name = child.name ?: continue
+                                out.add(name)
+                            }
+                        }
+                    }
+                    runOnUiThread { result.success(out) }
+                } catch (e: Exception) {
+                    runOnUiThread { result.error("SAF_LIST_DIRS_ERROR", e.message, null) }
+                }
+            }
+            "copyToAppFile" -> ioExecutor.execute {
+                try {
+                    val treeUri = Uri.parse(call.argument<String>("treeUri")!!)
+                    val subfolder = call.argument<String>("subfolder") ?: ""
+                    val name = call.argument<String>("name")!!
+                    val destPath = call.argument<String>("destPath")!!
+                    val dir = resolveSubfolder(treeUri, subfolder, createIfMissing = false)
+                        ?: throw IllegalStateException("Subfolder not found: $subfolder")
+                    val doc = findChildFile(dir, name)
+                        ?: throw IllegalStateException("File not found: $name")
+                    val destFile = File(destPath)
+                    destFile.parentFile?.mkdirs()
+                    contentResolver.openInputStream(doc.uri)?.use { input ->
+                        FileOutputStream(destFile).use { output ->
+                            val buffer = ByteArray(16 * 1024)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                output.write(buffer, 0, read)
+                            }
+                            output.flush()
+                        }
+                    } ?: throw IllegalStateException("Cannot open input stream for $name")
+                    runOnUiThread { result.success(null) }
+                } catch (e: Exception) {
+                    runOnUiThread { result.error("SAF_COPY_TO_APP_ERROR", e.message, null) }
                 }
             }
             else -> result.notImplemented()
@@ -310,31 +416,54 @@ class MainActivity : FlutterFragmentActivity() {
                 return
             }
             val treeUri = data.data!!
-            val takeFlags = (
-                data.flags and
-                    (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                )
-            try {
-                contentResolver.takePersistableUriPermission(
-                    treeUri,
-                    if (takeFlags != 0) takeFlags else (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                )
-            } catch (_: SecurityException) {
+            val isValid = isValidDocumentsBackupTree(treeUri)
+            if (isValid) {
+                val takeFlags = (
+                    data.flags and
+                        (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    )
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        treeUri,
+                        if (takeFlags != 0) {
+                            takeFlags
+                        } else {
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        }
+                    )
+                } catch (_: SecurityException) {
+                }
             }
-            val doc = DocumentFile.fromTreeUri(this, treeUri)
-            val baseName = doc?.name ?: treeUri.lastPathSegment ?: "Documents"
-            val label = if (baseName.equals(MONEY_LENDING_DIR, ignoreCase = true)) {
-                "Documents/$MONEY_LENDING_DIR"
-            } else {
-                "$baseName/$MONEY_LENDING_DIR"
-            }
-            pending.success(mapOf("uri" to treeUri.toString(), "displayName" to label))
+            val label = "Documents/$MONEY_LENDING_DIR"
+            pending.success(
+                mapOf(
+                    "uri" to treeUri.toString(),
+                    "displayName" to label,
+                    "isValidDocumentsFolder" to isValid
+                )
+            )
         }
     }
 
     /**
+     * D78 / B-SPIKE-1(e): only `Documents` or `Documents/MoneyLending` on primary storage is accepted.
+     */
+    private fun isValidDocumentsBackupTree(treeUri: Uri): Boolean {
+        if (!EXTERNAL_STORAGE_AUTHORITY.equals(treeUri.authority, ignoreCase = true)) {
+            return false
+        }
+        val docId = try {
+            DocumentsContract.getTreeDocumentId(treeUri).trimEnd('/')
+        } catch (_: Exception) {
+            return false
+        }
+        return docId.equals("primary:Documents", ignoreCase = true) ||
+            docId.equals("primary:Documents/$MONEY_LENDING_DIR", ignoreCase = true)
+    }
+
+    /**
      * D64 rule: if the granted tree itself is named `MoneyLending`, use it directly;
-     * otherwise find or create `MoneyLending` inside it (never duplicating).
+     * otherwise find (case-insensitively) or create `MoneyLending` inside it without duplicating.
      */
     private fun resolveMoneyLendingRoot(
         treeUri: Uri,
@@ -344,8 +473,8 @@ class MainActivity : FlutterFragmentActivity() {
         if (granted.name?.equals(MONEY_LENDING_DIR, ignoreCase = true) == true) {
             return granted
         }
-        val existing = granted.findFile(MONEY_LENDING_DIR)
-        if (existing != null && existing.isDirectory) {
+        val existing = findChildDir(granted, MONEY_LENDING_DIR)
+        if (existing != null) {
             return existing
         }
         return if (createIfMissing) granted.createDirectory(MONEY_LENDING_DIR) else null
@@ -361,8 +490,8 @@ class MainActivity : FlutterFragmentActivity() {
         if (trimmed.isEmpty()) return current
         for (segment in trimmed.split('/')) {
             if (segment.isEmpty()) continue
-            val existing = current.findFile(segment)
-            current = if (existing != null && existing.isDirectory) {
+            val existing = findChildDir(current, segment)
+            current = if (existing != null) {
                 existing
             } else if (createIfMissing) {
                 current.createDirectory(segment) ?: return null
@@ -383,15 +512,28 @@ class MainActivity : FlutterFragmentActivity() {
         return resolveRelativeFrom(root, subfolder, createIfMissing = createIfMissing)
     }
 
+    private fun findChildDir(parent: DocumentFile, name: String): DocumentFile? {
+        return parent.listFiles().firstOrNull {
+            it.isDirectory && it.name.equals(name, ignoreCase = true)
+        }
+    }
+
+    private fun findChildFile(parent: DocumentFile, name: String): DocumentFile? {
+        return parent.listFiles().firstOrNull {
+            it.isFile && it.name.equals(name, ignoreCase = true)
+        }
+    }
+
     private fun findNonCollidingName(dir: DocumentFile, baseName: String): String {
-        if (dir.findFile(baseName) == null) return baseName
+        val existingLower = dir.listFiles().mapNotNull { it.name?.lowercase() }.toHashSet()
+        if (!existingLower.contains(baseName.lowercase())) return baseName
         val dotIdx = baseName.lastIndexOf('.')
         val stem = if (dotIdx > 0) baseName.substring(0, dotIdx) else baseName
         val ext = if (dotIdx > 0) baseName.substring(dotIdx) else ""
         var counter = 2
         while (true) {
             val candidate = "$stem-$counter$ext"
-            if (dir.findFile(candidate) == null) return candidate
+            if (!existingLower.contains(candidate.lowercase())) return candidate
             counter++
         }
     }

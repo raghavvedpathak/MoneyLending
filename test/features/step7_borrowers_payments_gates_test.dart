@@ -15,6 +15,7 @@ import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/domain/enums.dart';
 import 'package:money_lending/core/domain/exceptions.dart';
 import 'package:money_lending/core/domain/ledger_record.dart';
+import 'package:money_lending/core/domain/payment.dart';
 import 'package:money_lending/core/domain/record_draft.dart';
 import 'package:money_lending/core/domain/record_type.dart';
 import 'package:money_lending/core/domain/risk.dart';
@@ -22,6 +23,7 @@ import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/format/format.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/features/lenders/ui/add_edit_lender_dialog.dart';
 import 'package:money_lending/features/record_entry/ui/add_edit_record_sheet.dart';
@@ -149,6 +151,17 @@ void main() {
         calculatedInterest: const Money(25000), // ₹250
         createdAt: 1,
         updatedAt: 1,
+        payments: const [
+          Payment(
+            id: 'p_b2',
+            recordId: 'b2',
+            paymentId: 'PAY092699',
+            amount: Money(1025000),
+            date: DateOnly(2026, 9, 20),
+            interestPaid: Money(25000),
+            principalPaid: Money(1000000),
+          ),
+        ],
       );
 
       final lUnlinked = LedgerRecord(
@@ -188,11 +201,47 @@ void main() {
         const InterimProfit(Money(12000)),
       );
 
-      // 4. Linked SETTLED -> NetProfit(25000 - 8000 = 17000 paise = ₹170)
-      final lLinkedSettled = lUnlinked.copyWith(linkedRecordId: 'b2');
+      // 4. D74: Borrower SETTLED while Lender is still ACTIVE -> InterimProfit(25000 - 8000 = ₹170)
+      final lLinkedSettledB = lUnlinked.copyWith(linkedRecordId: 'b2');
       expect(
         resolveProfitState(
-          lenderRecord: lLinkedSettled,
+          lenderRecord: lLinkedSettledB,
+          allRecords: [bRecSettled],
+          today: today,
+        ),
+        const InterimProfit(Money(17000)),
+      );
+
+      // 5. D74: Both Borrower AND Lender SETTLED (no write-off) -> NetProfit(₹170)
+      final lBothSettled = LedgerRecord(
+        id: 'l0',
+        transactionId: 'TRAN082603',
+        type: RecordType.lender,
+        lenderId: 'lend1',
+        linkedRecordId: 'b2',
+        startDate: const DateOnly(2026, 8, 20),
+        principalAmount: const Money(800000),
+        interestRate: 100,
+        status: RecordStatus.settled,
+        settledDate: const DateOnly(2026, 9, 20),
+        calculatedInterest: const Money(8000),
+        createdAt: 1,
+        updatedAt: 1,
+        payments: const [
+          Payment(
+            id: 'p_l0',
+            recordId: 'l0',
+            paymentId: 'PAY092698',
+            amount: Money(808000),
+            date: DateOnly(2026, 9, 20),
+            interestPaid: Money(8000),
+            principalPaid: Money(800000),
+          ),
+        ],
+      );
+      expect(
+        resolveProfitState(
+          lenderRecord: lBothSettled,
           allRecords: [bRecSettled],
           today: today,
         ),
@@ -291,11 +340,40 @@ void main() {
             findsNothing,
           );
 
-          // Settle Borrower record -> live UI switches to Net Profit
+          // Settle Borrower (paid in full) while Lender active -> stays Interim Profit under D74;
+          // settle Lender (paid in full) -> live UI switches to Net Profit!
+          await rRepo.addPayment(
+            recordId: bRec.id,
+            amount: const Money(1020000),
+            date: const DateOnly(2026, 9, 20),
+            loadedUpdatedAt: bRec.updatedAt,
+            today: const DateOnly(2026, 9, 20),
+          );
+          final bPaid = (await rRepo.getRecordById(bRec.id))!;
           await rRepo.settleRecord(
             bRec.id,
             settledDate: const DateOnly(2026, 9, 20),
-            loadedUpdatedAt: bRec.updatedAt,
+            loadedUpdatedAt: bPaid.updatedAt,
+          );
+          await _pumpUntilSettled(tester);
+
+          expect(
+            find.text('${AppText.profitInterim}: ₹120.00'),
+            findsOneWidget,
+          );
+
+          await rRepo.addPayment(
+            recordId: lRecLinked.id,
+            amount: const Money(808000),
+            date: const DateOnly(2026, 9, 20),
+            loadedUpdatedAt: lRecLinked.updatedAt,
+            today: const DateOnly(2026, 9, 20),
+          );
+          final lPaid = (await rRepo.getRecordById(lRecLinked.id))!;
+          await rRepo.settleRecord(
+            lRecLinked.id,
+            settledDate: const DateOnly(2026, 9, 20),
+            loadedUpdatedAt: lPaid.updatedAt,
           );
           await _pumpUntilSettled(tester);
 
@@ -508,11 +586,11 @@ void main() {
           // 1. Before-start date & future date show ONLY 1 message (checkPaymentInsert text) under Payment date field
           final dateTf = find.descendant(
             of: find.byKey(const Key('payment_date_field')),
-            matching: find.byType(AppInput),
+            matching: find.byType(AppTextField),
           );
           final amountTf = find.descendant(
             of: find.byKey(const Key('payment_amount_field')),
-            matching: find.byType(AppInput),
+            matching: find.byType(AppTextField),
           );
 
           await tester.enterText(amountTf, '100');
@@ -925,7 +1003,7 @@ void main() {
           await _pumpUntilSettled(tester);
           final settleDateTf = find.descendant(
             of: find.byKey(const Key('settle_date_field')),
-            matching: find.byType(AppInput),
+            matching: find.byType(AppTextField),
           );
           await tester.tap(settleDateTf);
           await tester.pump();
@@ -1210,7 +1288,7 @@ void main() {
           await _pumpUntilSettled(tester);
           final payAmtTf = find.descendant(
             of: find.byKey(const Key('payment_amount_field')),
-            matching: find.byType(AppInput),
+            matching: find.byType(AppTextField),
           );
           await tester.enterText(payAmtTf, '100');
           await _pumpUntilSettled(tester);
@@ -1224,7 +1302,11 @@ void main() {
           await tester.tap(find.byKey(const Key('payment_save_btn')));
           await _pumpUntilSettled(tester);
           expect(
-            find.text(AppText.errorRecordChangedConcurrently),
+            find.text(
+              AppText.formatRecordCannotAcceptPayments(
+                RecordStatus.settled.name,
+              ),
+            ),
             findsOneWidget,
           );
           await tester.tap(find.text(AppText.actionCancel));

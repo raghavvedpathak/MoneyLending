@@ -415,14 +415,15 @@ void main() {
       expect(sameDayDraft.onDate, equals(const DateOnly(2026, 3, 5)));
       expect(sameDayDraft.excess, equals(const Money(30000)));
 
-      // 3. R621-4: refundBeforePayment reports the date running net first drops negative,
-      // which may be a later existing refund date rather than the draft's own date.
+      // 3. R621-4: refundTooLarge is checked before refundBeforePayment (Step 3, J.3).
+      // Ensure live overpaymentAmount covers the draft refund so refundBeforePayment
+      // is reached and reports the later existing refund date where running net drops negative.
       final r6214Rec = LedgerRecord(
         id: 'rec-r621-4',
         transactionId: 'TRAN092604',
         type: RecordType.lender,
         startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(100000),
+        principalAmount: const Money(100000), // ₹1,000 @ 0%
         interestRate: 0,
         status: RecordStatus.active,
         createdAt: 0,
@@ -446,17 +447,58 @@ void main() {
             principalPaid: Money(-30000),
             paymentId: 'PAY032602',
           ),
+          Payment(
+            id: 'p2',
+            recordId: 'rec-r621-4',
+            amount: Money(120000), // +1,200 on 25 Mar -> live overpayment ₹400
+            date: DateOnly(2026, 3, 25),
+            interestPaid: Money.zero,
+            principalPaid: Money(120000),
+            paymentId: 'PAY032603',
+          ),
         ],
       );
       final r6214Check = checkPaymentInsert(
         record: r6214Rec,
-        enteredAmount: const Money(30000), // -300 on 15 Mar -> net at 15 Mar = +200, drops -100 on 20 Mar!
+        enteredAmount: const Money(30000), // ₹300 <= ₹400 live overpayment; net at 15 Mar = +200, drops -100 on 20 Mar!
         isRefund: true,
         date: const DateOnly(2026, 3, 15),
         today: const DateOnly(2026, 4, 1),
       );
       expect(r6214Check.check, equals(PaymentCheck.refundBeforePayment));
       expect(r6214Check.onDate, equals(const DateOnly(2026, 3, 20)));
+
+      // 4. With zero live overpayment, refundTooLarge fires BEFORE refundBeforePayment
+      final noOverpayRec = LedgerRecord(
+        id: 'rec-refund-too-large-first',
+        transactionId: 'TRAN092605',
+        type: RecordType.lender,
+        startDate: const DateOnly(2026, 1, 1),
+        principalAmount: const Money(100000),
+        interestRate: 0,
+        status: RecordStatus.active,
+        createdAt: 0,
+        updatedAt: 0,
+        payments: const [
+          Payment(
+            id: 'p1',
+            recordId: 'rec-refund-too-large-first',
+            amount: Money(50000),
+            date: DateOnly(2026, 3, 10),
+            interestPaid: Money.zero,
+            principalPaid: Money(50000),
+            paymentId: 'PAY032604',
+          ),
+        ],
+      );
+      final tooLargeFirst = checkPaymentInsert(
+        record: noOverpayRec,
+        enteredAmount: const Money(60000),
+        isRefund: true,
+        date: const DateOnly(2026, 3, 15),
+        today: const DateOnly(2026, 4, 1),
+      );
+      expect(tooLargeFirst.check, equals(PaymentCheck.refundTooLarge));
     });
   });
 }

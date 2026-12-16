@@ -4,8 +4,7 @@ import '../../domain/party_option.dart';
 import '../app_text.dart';
 import 'party_picker_base.dart';
 
-/// Searchable lender selector receiving [PartyOption] rows and callbacks (§Step 6).
-///
+/// Searchable lender selector receiving [PartyOption] rows and callbacks (Step 6, D63).
 /// Displays `+ New lender` and selects the newly created lender when returned.
 class LenderPicker extends StatelessWidget {
   final List<PartyOption> lenders;
@@ -30,8 +29,8 @@ class LenderPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PartyPickerField(
-      label: 'Lender *',
-      searchHint: 'Search lender name, LEND ID, or phone',
+      label: AppText.pickerLenderLabel,
+      searchHint: AppText.pickerLenderSearchHint,
       emptyText: AppText.emptyLenders,
       newActionLabel: AppText.actionNewLender,
       options: lenders,

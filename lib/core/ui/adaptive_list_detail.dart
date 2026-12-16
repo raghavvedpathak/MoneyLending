@@ -1,12 +1,14 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Shared two-pane adaptive list + detail container (D47, Step 5).
 ///
 /// - Expanded / Large (`>= 840 dp`): fixed 380 dp left pane + detail right pane
-///   (or [emptyDetailMessage]). Pressing `Esc` clears selection when [onClearSelection] is wired.
+///   (or [emptyDetailMessage]). Pressing Back or `Esc` clears selection when
+///   [onClearSelection] is wired.
 /// - Compact / Medium (`< 840 dp`): full-width list; invokes [onShrinkWithSelection]
 ///   when shrinking below 840 dp while a selection is active.
 class AdaptiveListDetail extends StatefulWidget {
@@ -62,6 +64,8 @@ class _AdaptiveListDetailState extends State<AdaptiveListDetail> {
 
     final theme = Theme.of(context);
     final selectedId = widget.selectedId;
+    final canClearSelection =
+        selectedId != null && widget.onClearSelection != null;
 
     final twoPane = Row(
       children: [
@@ -89,16 +93,24 @@ class _AdaptiveListDetailState extends State<AdaptiveListDetail> {
       ],
     );
 
-    return CallbackShortcuts(
-      bindings: selectedId != null && widget.onClearSelection != null
-          ? {
-              const SingleActivator(LogicalKeyboardKey.escape):
-                  widget.onClearSelection!,
-            }
-          : const <ShortcutActivator, VoidCallback>{},
-      child: Focus(
-        autofocus: true,
-        child: twoPane,
+    return PopScope(
+      canPop: !canClearSelection,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && canClearSelection) {
+          widget.onClearSelection!();
+        }
+      },
+      child: CallbackShortcuts(
+        bindings: canClearSelection
+            ? {
+                const SingleActivator(LogicalKeyboardKey.escape):
+                    widget.onClearSelection!,
+              }
+            : const <ShortcutActivator, VoidCallback>{},
+        child: Focus(
+          autofocus: true,
+          child: twoPane,
+        ),
       ),
     );
   }

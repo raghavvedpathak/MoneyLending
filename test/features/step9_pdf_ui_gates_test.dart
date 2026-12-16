@@ -18,6 +18,7 @@ import 'package:money_lending/core/pdf/pdf_export_service.dart';
 import 'package:money_lending/core/pdf/pdf_text_rasterizer.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/features/borrowers/ui/borrower_detail_screen.dart';
 import 'package:money_lending/features/lenders/ui/lender_detail_screen.dart';

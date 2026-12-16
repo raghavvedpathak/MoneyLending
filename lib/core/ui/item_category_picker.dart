@@ -1,23 +1,24 @@
 import 'package:flutter/material.dart';
 
+import '../domain/caps.dart';
 import '../domain/money.dart';
 import '../domain/risk.dart';
-import '../format/format.dart';
-import '../navigation/app_route.dart';
-import '../navigation/navigation_helpers.dart';
+import 'app_text.dart';
 import 'app_ui.dart';
 
-/// Stateless item category picker in `core/ui` (Step 5, Step 6, D57).
+/// Stateless item category picker in `core/ui` (Step 5, Step 6, D57, D81).
 ///
-/// Receives [rates] from the caller's notifier so `core/ui` never imports
-/// `core/data/` or `ledger_engine.dart`.
+/// Always lists built-in `Gold` and `Silver` first (showing "Rate not set" before
+/// a rate exists), followed by other categories A–Z case-insensitively.
 class ItemCategoryPicker extends StatelessWidget {
   const ItemCategoryPicker({
     super.key,
-    required this.rates,
+    this.categories,
+    this.rates = const [],
     this.isLoading = false,
     this.loadError,
     this.selectedCategory,
+    this.onCategorySelected,
     this.onSelected,
     this.onOpenItemRates,
     this.errorText,
@@ -25,15 +26,55 @@ class ItemCategoryPicker extends StatelessWidget {
     this.focusNode,
   });
 
+  final List<ItemCategoryRate>? categories;
   final List<ItemRate> rates;
   final bool isLoading;
   final String? loadError;
   final String? selectedCategory;
+  final ValueChanged<ItemCategoryRate?>? onCategorySelected;
   final ValueChanged<ItemRate?>? onSelected;
   final VoidCallback? onOpenItemRates;
   final String? errorText;
   final String? emptyActionLabel;
   final FocusNode? focusNode;
+
+  List<ItemCategoryRate> _resolveCategories() {
+    if (categories != null && categories!.isNotEmpty) {
+      return categories!;
+    }
+    final byLower = <String, ItemRate>{};
+    for (final r in rates) {
+      if (r.ratePerUnit > Money.zero) {
+        byLower.putIfAbsent(r.itemCategory.trim().toLowerCase(), () => r);
+      }
+    }
+    final result = <ItemCategoryRate>[];
+    final seen = <String>{};
+    for (final builtIn in builtInItemCategories) {
+      final key = builtIn.toLowerCase();
+      seen.add(key);
+      final existing = byLower[key];
+      result.add(
+        ItemCategoryRate(
+          category: existing?.itemCategory ?? builtIn,
+          rate: existing,
+        ),
+      );
+    }
+    final extras = byLower.entries
+        .where((e) => !seen.contains(e.key))
+        .map((e) => e.value)
+        .toList()
+      ..sort(
+        (a, b) => a.itemCategory
+            .toLowerCase()
+            .compareTo(b.itemCategory.toLowerCase()),
+      );
+    for (final extra in extras) {
+      result.add(ItemCategoryRate(category: extra.itemCategory, rate: extra));
+    }
+    return result;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,77 +92,71 @@ class ItemCategoryPicker extends StatelessWidget {
       );
     }
 
-    final usable = rates.where((r) => r.ratePerUnit > Money.zero).toList()
-      ..sort(
-        (a, b) => a.itemCategory
-            .toLowerCase()
-            .compareTo(b.itemCategory.toLowerCase()),
-      );
-
-    if (usable.isEmpty) {
-      return AppCard(
-        tonal: true,
-        padding: const EdgeInsets.all(AppTokens.space12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(AppText.emptyItemCategories),
-            const Gap(AppTokens.space8),
-            AppButton.outline(
-              onPressed: onOpenItemRates ??
-                  () => openPush(context, AppRoute.settingsItemRates),
-              leading: const Icon(
-                AppIcons.category,
-                size: AppTokens.iconSizeSmall,
-              ),
-              child: Text(
-                emptyActionLabel ?? AppText.addFirstRatePrompt,
-                softWrap: true,
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
+    final list = _resolveCategories();
     final normalizedSelected = selectedCategory?.trim().toLowerCase();
-    ItemRate? matched;
-    if (normalizedSelected != null) {
-      for (final r in usable) {
-        if (r.itemCategory.trim().toLowerCase() == normalizedSelected) {
-          matched = r;
+    ItemCategoryRate? matched;
+    if (normalizedSelected != null && normalizedSelected.isNotEmpty) {
+      for (final item in list) {
+        if (item.category.trim().toLowerCase() == normalizedSelected) {
+          matched = item;
           break;
         }
       }
     }
 
+    // Preserve a historical/unknown category on an existing item being edited (D81).
+    final optionsList = <ItemCategoryRate>[
+      ...list,
+      if (matched == null &&
+          selectedCategory != null &&
+          selectedCategory!.trim().isNotEmpty)
+        ItemCategoryRate(category: selectedCategory!.trim()),
+    ];
+    final resolvedValue = matched?.category ??
+        (selectedCategory != null && selectedCategory!.trim().isNotEmpty
+            ? selectedCategory!.trim()
+            : null);
+    final selectedItem = matched ??
+        (resolvedValue != null
+            ? ItemCategoryRate(category: resolvedValue)
+            : null);
+
+    final hasNoRate = selectedItem != null &&
+        (selectedItem.rate == null ||
+            selectedItem.rate!.ratePerUnit <= Money.zero);
+
     return AppFormField(
-      label: 'Item Category',
+      label: AppText.itemCategoryLabel,
+      helperText: hasNoRate
+          ? AppText.formatNoRateForCategoryHint(selectedItem.category)
+          : null,
       errorText: errorText,
       child: AppSelect<String>(
         focusNode: focusNode,
-        value: matched?.itemCategory,
-        placeholder: 'Select category',
+        value: resolvedValue,
+        placeholder: AppText.selectCategoryPlaceholder,
         options: [
-          for (final rate in usable)
+          for (final item in optionsList)
             AppSelectOption<String>(
-              value: rate.itemCategory,
-              label:
-                  '${rate.itemCategory} (${formatCurrency(rate.ratePerUnit)}/g)',
+              value: item.category,
+              label: AppText.formatCategoryWithRate(
+                item.category,
+                item.rate?.ratePerUnit,
+              ),
             ),
         ],
         onChanged: (value) {
           if (value == null) {
+            onCategorySelected?.call(null);
             onSelected?.call(null);
             return;
           }
-          final chosen = usable.firstWhere(
-            (r) => r.itemCategory == value,
-            orElse: () => usable.first,
+          final chosen = optionsList.firstWhere(
+            (c) => c.category == value,
+            orElse: () => optionsList.first,
           );
-          onSelected?.call(chosen);
+          onCategorySelected?.call(chosen);
+          onSelected?.call(chosen.rate);
         },
       ),
     );

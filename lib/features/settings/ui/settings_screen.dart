@@ -11,6 +11,7 @@ import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
 import '../../../core/security/app_lock_controller.dart';
 import '../../../core/security/pin_hasher.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/settings_provider.dart';
 import 'restore_preview_dialog.dart';
@@ -646,6 +647,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     children: [
                       BackupReminderBanner(
+                        shouldShow: data.backupReminder.shouldShow,
+                        hasFolder: data.backupReminder.hasFolder,
+                        hasError: data.backupReminder.hasError,
+                        lastBackupError: data.backupReminder.lastBackupError,
                         onOpenBackupSettings: decodedFolder != null
                             ? _runBackupNow
                             : () => _chooseBackupFolder(false),

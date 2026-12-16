@@ -12,10 +12,11 @@ import '../../domain/photo_store.dart';
 import '../../domain/repositories.dart';
 import '../../domain/retired_id.dart';
 import '../../engine/ledger_engine.dart';
+import '../audit_chain.dart';
 import '../database/database.dart';
 import 'drift_mappers.dart';
 
-/// Drift implementation of [BorrowerRepository] (Step 4, D27, D63).
+/// Drift implementation of [BorrowerRepository] (Step 4, D27, D63, D88, D91).
 class DriftBorrowerRepository implements BorrowerRepository {
   DriftBorrowerRepository(
     this.db, {
@@ -88,23 +89,28 @@ class DriftBorrowerRepository implements BorrowerRepository {
           () => db.transactionWithDataRevisionRetry(() async {
             final refDate = (createdDate ?? Clock.today()).toLocalMidnight();
             final prefix = borrowerIdPrefix(refDate);
+            final upperBound = '$prefix~';
 
-            final liveRows = await (db.select(db.borrowers)
-                  ..where((b) => b.displayId.like('$prefix%')))
-                .get();
-            final retiredRows = await (db.select(db.retiredIds)
+            // D88(5): Range seek on unique index (no LIKE scan, no MAX/ORDER BY on ID text)
+            final liveRows = await (db.selectOnly(db.borrowers)
+                  ..addColumns([db.borrowers.displayId])
                   ..where(
-                    (r) =>
-                        r.kind.equalsValue(IdKind.borrower) &
-                        r.displayId.like('$prefix%'),
+                    db.borrowers.displayId.isBiggerOrEqualValue(prefix) &
+                        db.borrowers.displayId.isSmallerThanValue(upperBound),
                   ))
+                .map((row) => row.read(db.borrowers.displayId)!)
+                .get();
+            final retiredRows = await (db.selectOnly(db.retiredIds)
+                  ..addColumns([db.retiredIds.displayId])
+                  ..where(
+                    db.retiredIds.kind.equalsValue(IdKind.borrower) &
+                        db.retiredIds.displayId.isBiggerOrEqualValue(prefix) &
+                        db.retiredIds.displayId.isSmallerThanValue(upperBound),
+                  ))
+                .map((row) => row.read(db.retiredIds.displayId)!)
                 .get();
 
-            final nextSeq = nextSequence(
-              prefix,
-              liveRows.map((e) => e.displayId),
-              retiredRows.map((e) => e.displayId),
-            );
+            final nextSeq = nextSequence(prefix, liveRows, retiredRows);
             final displayId = formatDisplayId(prefix, nextSeq);
 
             final id = AppDatabase.newId();
@@ -123,25 +129,21 @@ class DriftBorrowerRepository implements BorrowerRepository {
                   ),
                 );
 
-            await db.into(db.recordAudit).insert(
-                  RecordAuditCompanion(
-                    id: Value(AppDatabase.newId()),
-                    entityKind: const Value(AuditEntityKind.borrower),
-                    entityId: Value(id),
-                    recordDisplayId: Value(displayId),
-                    action: const Value(AuditAction.party_create),
-                    changedAt: Value(now),
-                    newValue: Value(
-                      jsonEncode({
-                        'name': trimmedName,
-                        'phone': normalizedPhone,
-                        'address': trimmedAddress,
-                        if (photo != null) 'photoId': photo.fileName,
-                        'photoCount': photo != null ? 1 : 0,
-                      }),
-                    ),
-                  ),
-                );
+            await appendChainedAuditEntry(
+              db,
+              entityKind: AuditEntityKind.borrower,
+              entityId: id,
+              recordDisplayId: displayId,
+              action: AuditAction.party_create,
+              changedAt: now,
+              newValue: jsonEncode({
+                'name': trimmedName,
+                'phone': normalizedPhone,
+                'address': trimmedAddress,
+                if (photo != null) 'photoId': photo.fileName,
+                'photoCount': photo != null ? 1 : 0,
+              }),
+            );
 
             return domain.Borrower(
               id: id,
@@ -246,18 +248,16 @@ class DriftBorrowerRepository implements BorrowerRepository {
             ),
           );
 
-          await db.into(db.recordAudit).insert(
-                RecordAuditCompanion(
-                  id: Value(AppDatabase.newId()),
-                  entityKind: const Value(AuditEntityKind.borrower),
-                  entityId: Value(existing.id),
-                  recordDisplayId: Value(existing.displayId),
-                  action: const Value(AuditAction.party_edit),
-                  changedAt: Value(now),
-                  oldValue: Value(jsonEncode(oldChanged)),
-                  newValue: Value(jsonEncode(newChanged)),
-                ),
-              );
+          await appendChainedAuditEntry(
+            db,
+            entityKind: AuditEntityKind.borrower,
+            entityId: existing.id,
+            recordDisplayId: existing.displayId,
+            action: AuditAction.party_edit,
+            changedAt: now,
+            oldValue: jsonEncode(oldChanged),
+            newValue: jsonEncode(newChanged),
+          );
 
           return domain.Borrower(
             id: existing.id,
@@ -311,16 +311,14 @@ class DriftBorrowerRepository implements BorrowerRepository {
         photoToDeleteAfterCommit = existing.photoFile;
         final now = Clock.nowUtcEpoch();
 
-        await db.into(db.recordAudit).insert(
-              RecordAuditCompanion(
-                id: Value(AppDatabase.newId()),
-                entityKind: const Value(AuditEntityKind.borrower),
-                entityId: Value(existing.id),
-                recordDisplayId: Value(existing.displayId),
-                action: const Value(AuditAction.party_delete),
-                changedAt: Value(now),
-              ),
-            );
+        await appendChainedAuditEntry(
+          db,
+          entityKind: AuditEntityKind.borrower,
+          entityId: existing.id,
+          recordDisplayId: existing.displayId,
+          action: AuditAction.party_delete,
+          changedAt: now,
+        );
 
         // Unlinked delete does NOT write retired_ids (D27).
         await (db.delete(db.borrowers)..where((b) => b.id.equals(id))).go();

@@ -23,6 +23,7 @@ import 'package:money_lending/core/domain/risk.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/core/ui/full_screen_photo_viewer.dart';
 import 'package:money_lending/features/record_entry/ui/add_edit_record_sheet.dart';
@@ -218,7 +219,7 @@ void main() {
           // Lender date before linked Borrower start (10 July 2026) -> "Cannot be before 10 July 2026"
           final lenderStartTf = find.descendant(
             of: find.byType(DateInputField).first,
-            matching: find.byType(AppInput),
+            matching: find.byType(AppTextField),
           );
           await scrollAndEnterText(tester, lenderStartTf, '01/07/2026');
           await scrollAndEnterText(
@@ -262,7 +263,7 @@ void main() {
 
           final bStartTf = find.descendant(
             of: find.byType(DateInputField).first,
-            matching: find.byType(AppInput),
+            matching: find.byType(AppTextField),
           );
           await scrollAndEnterText(tester, bStartTf, '10/08/2026');
           await scrollAndEnterText(
@@ -290,10 +291,12 @@ void main() {
 
           var reloadedB = (await rRepo.getRecordById(bRec.id))!;
           expect(reloadedB.borrowerId, equals(b2.id));
-          final auditsAfterParty = await container
-              .read(auditRepositoryProvider)
-              .watchForRecord(bRec.id)
-              .first;
+          final auditsAfterParty = (await tester.runAsync(
+            () => container
+                .read(auditRepositoryProvider)
+                .watchForRecord(bRec.id)
+                .first,
+          ))!;
           final partyAudit = auditsAfterParty
               .where((a) => a.action == AuditAction.record_edit)
               .first;
@@ -516,9 +519,13 @@ void main() {
             find.byKey(const Key('item_subform_commit_btn')),
           );
 
-          final auditsBeforeDescSave =
-              (await container.read(auditRepositoryProvider).watchForRecord(rec.id).first)
-                  .length;
+          final auditsBeforeDescSave = (await tester.runAsync(
+            () => container
+                .read(auditRepositoryProvider)
+                .watchForRecord(rec.id)
+                .first,
+          ))!
+              .length;
           await tester.tap(find.byKey(const Key('record_save_btn')));
           for (int tick = 0; tick < 80; tick++) {
             await tester.runAsync(
@@ -532,10 +539,12 @@ void main() {
 
           // Saved directly WITHOUT split confirmation dialog!
           expect(find.text('Recalculate payment splits?'), findsNothing);
-          final auditsAfterDescSave = await container
-              .read(auditRepositoryProvider)
-              .watchForRecord(rec.id)
-              .first;
+          final auditsAfterDescSave = (await tester.runAsync(
+            () => container
+                .read(auditRepositoryProvider)
+                .watchForRecord(rec.id)
+                .first,
+          ))!;
           expect(auditsAfterDescSave.length, equals(auditsBeforeDescSave + 1));
 
           // 2. Edit End Date validation rules + Cancel confirmation writes NOTHING + Confirm reallocates
@@ -548,7 +557,7 @@ void main() {
           );
           final endDateTf = find.descendant(
             of: find.byType(DateInputField).last,
-            matching: find.byType(AppInput),
+            matching: find.byType(AppTextField),
           );
 
           // Before start rejected
@@ -586,13 +595,22 @@ void main() {
           expect(find.textContaining('Previous Total due:'), findsOneWidget);
           expect(find.textContaining('New Total due:'), findsOneWidget);
 
-          final countBeforeCancelConfirm =
-              (await container.read(auditRepositoryProvider).watchForRecord(rec.id).first)
-                  .length;
+          final countBeforeCancelConfirm = (await tester.runAsync(
+            () => container
+                .read(auditRepositoryProvider)
+                .watchForRecord(rec.id)
+                .first,
+          ))!
+              .length;
           await tester.tap(find.byKey(const Key('split_confirm_cancel_btn')));
           await _pumpUntilSettled(tester);
           expect(
-            (await container.read(auditRepositoryProvider).watchForRecord(rec.id).first)
+            (await tester.runAsync(
+              () => container
+                  .read(auditRepositoryProvider)
+                  .watchForRecord(rec.id)
+                  .first,
+            ))!
                 .length,
             equals(countBeforeCancelConfirm),
           );
@@ -731,7 +749,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab); // -> Weight
           await tester.pump();
           expect(
-            tester.widget<AppInput>(find.byKey(const Key('item_weight_field'))).focusNode!.hasFocus,
+            tester.widget<AppTextField>(find.byKey(const Key('item_weight_field'))).focusNode!.hasFocus,
             isTrue,
           );
           await tester.enterText(find.byKey(const Key('item_weight_field')), '5');
@@ -739,7 +757,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab); // -> Purity
           await tester.pump();
           expect(
-            tester.widget<AppInput>(find.byKey(const Key('item_purity_field'))).focusNode!.hasFocus,
+            tester.widget<AppTextField>(find.byKey(const Key('item_purity_field'))).focusNode!.hasFocus,
             isTrue,
           );
           await tester.enterText(find.byKey(const Key('item_purity_field')), '90');
@@ -749,22 +767,22 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab); // -> Lend %
           await tester.pump();
           expect(
-            tester.widget<AppInput>(find.byKey(const Key('item_lend_percent_field'))).focusNode!.hasFocus,
+            tester.widget<AppTextField>(find.byKey(const Key('item_lend_percent_field'))).focusNode!.hasFocus,
             isTrue,
           );
           await tester.enterText(find.byKey(const Key('item_lend_percent_field')), '80');
           await tester.pump();
 
-          // Enter inside sub-form adds the item WITHOUT submitting the record!
+          // D82: Soft-keyboard Done on Android closes keyboard / moves focus only and never commits or submits!
           await tester.testTextInput.receiveAction(TextInputAction.done);
           await _pumpUntilSettled(tester);
           expect(find.byType(AddEditRecordBottomSheet), findsOneWidget);
-          expect(find.byKey(const ValueKey('committed_item_0')), findsOneWidget);
+          expect(find.byKey(const ValueKey('committed_item_0')), findsNothing);
 
-          // Enter outside sub-form (on Principal) ONLY unfocuses keyboard — does NOT close sheet!
+          // On last record field (interest rate), Android Done unfocuses keyboard without closing sheet
           await scrollAndTap(
             tester,
-            find.byKey(const Key('record_principal_field')),
+            find.byKey(const Key('record_interest_rate_field')),
           );
           await tester.testTextInput.receiveAction(TextInputAction.done);
           await _pumpUntilSettled(tester);
@@ -775,12 +793,79 @@ void main() {
             isNull,
           );
 
-          // Explicit tap on Save submits & closes cleanly
+          // Close Android sheet cleanly before testing Windows Enter-to-commit & Enter-to-submit
           await scrollAndTap(
             tester,
-            find.byKey(const Key('record_save_btn')),
+            find.byKey(const Key('record_cancel_btn')),
           );
-          expect(find.byType(AddEditRecordBottomSheet), findsNothing);
+          await tester.tap(find.text(AppText.actionDiscard));
+          await _pumpUntilSettled(tester);
+
+          // D82: Windows platform — reopen sheet so AppFormScope & AppTextField mount for Windows
+          debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+          try {
+            await tester.tap(find.byKey(const Key('new_record_fab')));
+            await _pumpUntilSettled(tester);
+            await tester.tap(find.text(AppText.lendToBorrower));
+            await _pumpUntilSettled(tester);
+
+            await scrollAndTap(tester, find.byKey(ValueKey('party_option_${b.id}')));
+            await scrollAndEnterText(
+              tester,
+              find.byKey(const Key('record_principal_field')),
+              '20000',
+            );
+            await scrollAndEnterText(
+              tester,
+              find.byKey(const Key('record_interest_rate_field')),
+              '2',
+            );
+            await scrollAndTap(
+              tester,
+              find.byKey(const Key('item_category_picker')),
+            );
+            await tester.tap(find.textContaining('Gold (₹14,500.00/g)').last);
+            await _pumpUntilSettled(tester);
+            await scrollAndEnterText(
+              tester,
+              find.byKey(const Key('item_name_field')),
+              'Win Enter Chain',
+            );
+            await scrollAndEnterText(
+              tester,
+              find.byKey(const Key('item_weight_field')),
+              '5',
+            );
+            await scrollAndEnterText(
+              tester,
+              find.byKey(const Key('item_purity_field')),
+              '90',
+            );
+            await scrollAndEnterText(
+              tester,
+              find.byKey(const Key('item_lend_percent_field')),
+              '80',
+            );
+
+            // Enter inside sub-form commits item WITHOUT closing sheet
+            await tester.tap(find.byKey(const Key('item_lend_percent_field')));
+            await tester.pump();
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+            await _pumpUntilSettled(tester);
+            expect(find.byType(AddEditRecordBottomSheet), findsOneWidget);
+            expect(find.byKey(const ValueKey('committed_item_0')), findsOneWidget);
+
+            // Enter outside sub-form (on Principal) submits & closes cleanly
+            await scrollAndTap(
+              tester,
+              find.byKey(const Key('record_principal_field')),
+            );
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+            await _pumpUntilSettled(tester);
+            expect(find.byType(AddEditRecordBottomSheet), findsNothing);
+          } finally {
+            debugDefaultTargetPlatformOverride = null;
+          }
 
           final saved = (await container
                   .read(recordRepositoryProvider)

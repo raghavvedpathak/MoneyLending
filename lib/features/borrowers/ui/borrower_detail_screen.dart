@@ -9,12 +9,12 @@ import '../../../core/domain/date_only.dart';
 import '../../../core/domain/enums.dart';
 import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/ledger_record.dart';
-import '../../../core/domain/money.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/photo_store.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/borrower_detail_provider.dart';
 import '../providers/borrower_list_provider.dart';
@@ -110,12 +110,12 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
       await showAppDialog<void>(
         context: context,
         builder: (dialogCtx) => AppDialog.alert(
-          title: const Text('Cannot delete borrower'),
+          title: const Text(AppText.cannotDeleteBorrowerTitle),
           description: Text(AppText.formatBorrowerHasRecords(e.recordCount)),
           actions: [
             AppButton(
               onPressed: () => closeAppModal<void>(dialogCtx),
-              child: const Text('OK'),
+              child: const Text(AppText.actionOk),
             ),
           ],
         ),
@@ -125,12 +125,12 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
       await showAppDialog<void>(
         context: context,
         builder: (dialogCtx) => AppDialog.alert(
-          title: const Text('Error'),
+          title: const Text(AppText.errorGenericTitle),
           description: Text(e.toString()),
           actions: [
             AppButton(
               onPressed: () => closeAppModal<void>(dialogCtx),
-              child: const Text('OK'),
+              child: const Text(AppText.actionOk),
             ),
           ],
         ),
@@ -196,7 +196,11 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
             child: Text(message),
           ),
         UiSuccess<BorrowerDetailViewData>(:final data) => data.borrower == null
-            ? Center(child: Text('Borrower: ${widget.borrowerId}'))
+            ? Center(
+                child: Text(
+                  AppText.formatBorrowerPlaceholder(widget.borrowerId),
+                ),
+              )
             : _buildLoadedContent(
                 context,
                 data: data,
@@ -215,16 +219,16 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
-        title: const Text('Borrower Detail'),
+        title: const Text(AppText.borrowerDetailTitle),
         actions: [
           if (loadedData != null && borrower != null)
             _buildOverflow(context, ref, loadedData, borrower),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
+          preferredSize: const Size.fromHeight(AppTokens.elevation1),
           child: Divider(
-            height: 1,
-            thickness: 1,
+            height: AppTokens.elevation1,
+            thickness: AppTokens.elevation1,
             color: theme.colorScheme.outlineVariant,
           ),
         ),
@@ -255,6 +259,8 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
     final hasFullPhoto = fullFile != null && fullFile.existsSync();
     final orderedRows =
         _newestFirst ? data.rows : data.rows.reversed.toList();
+    final avatarDiameter = AppTokens.space40 + AppTokens.space32;
+    final avatarRadius = avatarDiameter / 2;
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -274,7 +280,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                 children: [
                   if (hasFullPhoto)
                     InkWell(
-                      borderRadius: BorderRadius.circular(36),
+                      borderRadius: BorderRadius.circular(AppTokens.radiusFull),
                       onTap: () => FullScreenPhotoViewer.show(
                         context,
                         photoStore: photoStore,
@@ -292,13 +298,13 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                             width: 256,
                             height: 256,
                           ),
-                          width: 72,
-                          height: 72,
+                          width: avatarDiameter,
+                          height: avatarDiameter,
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => BorrowerThumbnailAvatar(
                             borrower: borrower,
                             photoStore: photoStore,
-                            radius: 36,
+                            radius: avatarRadius,
                           ),
                         ),
                       ),
@@ -307,7 +313,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                     BorrowerThumbnailAvatar(
                       borrower: borrower,
                       photoStore: photoStore,
-                      radius: 36,
+                      radius: avatarRadius,
                     ),
                   const Gap(AppTokens.space16),
                   Expanded(
@@ -344,12 +350,15 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                                 'borrower_detail_edit_${borrower.id}',
                               ),
                               size: AppButtonSize.sm,
-                              leading: const Icon(AppIcons.edit, size: 16),
+                              leading: const Icon(
+                                AppIcons.edit,
+                                size: AppTokens.iconSizeSmall,
+                              ),
                               onPressed: () => AddEditBorrowerDialog.show(
                                 context,
                                 borrower: borrower,
                               ),
-                              child: const Text('Edit'),
+                              child: const Text(AppText.actionEdit),
                             ),
                             if (!widget.showAppBar)
                               _buildOverflow(context, ref, data, borrower),
@@ -371,7 +380,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: AppFlowPill(
-                      label: 'MONEY LENT · TO COLLECT',
+                      label: AppText.flowMoneyLent,
                       icon: AppIcons.trendingUp,
                       backgroundColor: semantic.borrowerContainer,
                       foregroundColor: semantic.borrowerAccent,
@@ -379,16 +388,15 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                   ),
                   const Gap(AppTokens.space12),
                   Text(
-                    'Total due today',
+                    AppText.dashboardTotalDueLabel,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const Gap(2),
+                  const Gap(AppTokens.space2),
                   Text(
                     formatCurrency(data.activeTotalDue),
                     style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
                       color: semantic.borrowerAccent,
                       fontFeatures: AppTokens.tabularFigures,
                     ),
@@ -398,15 +406,15 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                     items: [
                       AppKpiTileData(
                         label: AppText.pdfFooterActiveRecordsLabel,
-                        value: '${data.activeCount}',
+                        value: data.activeCount.toString(),
                       ),
                       AppKpiTileData(
-                        label: 'Principal lent',
+                        label: AppText.dashboardPrincipalLentLabel,
                         value: formatCurrency(data.activePrincipal),
                       ),
                       AppKpiTileData(
                         tileKey: const Key('borrower_detail_total_interest'),
-                        label: 'Total interest accrued',
+                        label: AppText.dashboardInterestAccruedLabel,
                         value: formatCurrency(data.activeInterest),
                         valueColor: semantic.green,
                       ),
@@ -423,15 +431,20 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  'Records (${data.rows.length})',
+                  AppText.formatRecordsHeading(data.rows.length),
                   style: theme.textTheme.titleMedium,
                 ),
                 if (data.rows.length > 1)
                   FilterChip(
                     key: const Key('borrower_detail_sort_chip'),
-                    avatar: const Icon(AppIcons.history, size: 14),
+                    avatar: const Icon(
+                      AppIcons.history,
+                      size: AppTokens.iconSizeSmall,
+                    ),
                     label: Text(
-                      _newestFirst ? 'Newest → Oldest' : 'Oldest → Newest',
+                      _newestFirst
+                          ? AppText.sortNewestToOldest
+                          : AppText.sortOldestToNewest,
                     ),
                     selected: false,
                     onSelected: (_) =>
@@ -440,10 +453,12 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                     visualDensity: VisualDensity.compact,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
+                      horizontal: AppTokens.space6,
+                      vertical: AppTokens.space2,
                     ),
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    labelPadding: const EdgeInsets.symmetric(
+                      horizontal: AppTokens.space4,
+                    ),
                   ),
               ],
             ),
@@ -478,16 +493,6 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
     final fin = row.financials;
     final labels = RecordLabels.forType(rec.type);
     final isActive = rec.status == RecordStatus.active;
-    final String dateSpanSuffix;
-    if (!isActive) {
-      dateSpanSuffix = rec.settledDate != null
-          ? ' → ${AppText.statusSettled} ${formatDate(rec.settledDate!)}'
-          : ' → ${AppText.statusSettled}';
-    } else if (rec.endDate != null) {
-      dateSpanSuffix = ' → Ends ${formatDate(rec.endDate!)}';
-    } else {
-      dateSpanSuffix = ' → Ongoing';
-    }
 
     return RepaintBoundary(
       child: AppGlassCard(
@@ -496,14 +501,15 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
           key: ValueKey('borrower_record_row_${rec.id}'),
           title: Wrap(
             spacing: AppTokens.space8,
-            runSpacing: 4,
+            runSpacing: AppTokens.space4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                '${borrower.name} · ${rec.transactionId}',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+                AppText.formatPartyAndTransactionId(
+                  borrower.name,
+                  rec.transactionId,
                 ),
+                style: theme.textTheme.titleSmall,
               ),
               AppStatusBadge(isActive: isActive),
             ],
@@ -513,18 +519,23 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
             children: [
               if (row.linkedLenderSummary != null)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
+                  padding: const EdgeInsets.only(bottom: AppTokens.space2),
                   child: Text(
-                    'Linked lender: ${row.linkedLenderSummary}',
+                    AppText.formatLinkedLenderLine(row.linkedLenderSummary!),
                     key: ValueKey('borrower_record_linked_lender_${rec.id}'),
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    style: theme.textTheme.labelMedium?.copyWith(
                       color: semantic.amber,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               Text(
-                '${formatDate(rec.startDate)}$dateSpanSuffix · Principal ${formatCurrency(rec.principalAmount)}',
+                AppText.formatRecordDateSpanPrincipal(
+                  startDate: rec.startDate,
+                  isActive: isActive,
+                  settledDate: rec.settledDate,
+                  endDate: rec.endDate,
+                  principal: rec.principalAmount,
+                ),
               ),
               Text(
                 AppText.formatRecordInterestSummary(
@@ -535,18 +546,32 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                 ),
                 key: ValueKey('borrower_record_interest_${rec.id}'),
               ),
-              Text('${labels.totalDueLabel}: ${formatCurrency(fin.totalDue)}'),
-              if (fin.overpaymentAmount > Money.zero)
+              Text(
+                AppText.formatLabelAmount(labels.totalDueLabel, fin.totalDue),
+              ),
+              if (row.showRefundBanner)
                 Text(
-                  '${labels.refundBannerLabel}: ${formatCurrency(fin.overpaymentAmount)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  AppText.formatLabelAmount(
+                    labels.refundBannerLabel,
+                    fin.overpaymentAmount,
+                  ),
+                  style: theme.textTheme.labelMedium?.copyWith(
                     color: semantic.red,
-                    fontWeight: FontWeight.w600,
+                  ),
+                )
+              else if (row.showFullySettledBanner)
+                Text(
+                  AppText.bannerFullySettled,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: semantic.green,
                   ),
                 ),
             ],
           ),
-          trailing: const Icon(AppIcons.arrowForward, size: 18),
+          trailing: const Icon(
+            AppIcons.arrowForward,
+            size: AppTokens.iconSizeSmall,
+          ),
           onTap: () => openPush(context, AppRoute.recordDetail(rec.id)),
         ),
       ),

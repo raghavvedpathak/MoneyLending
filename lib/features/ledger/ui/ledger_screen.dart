@@ -6,6 +6,7 @@ import '../../../core/domain/record_type.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/ledger_provider.dart';
 
@@ -13,7 +14,7 @@ export '../providers/ledger_provider.dart'
     show LedgerStatusFilter, LedgerTypeFilter;
 
 /// Ledger tab displaying all records with Borrower/Lender and Active/Settled
-/// filters plus party/ID search (Step 5, D26, D47, D56).
+/// filters plus party/ID search (Step 5, D26, D47, D56, D82).
 class LedgerScreen extends ConsumerStatefulWidget {
   const LedgerScreen({
     super.key,
@@ -60,17 +61,20 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
             padding: const EdgeInsets.only(right: AppTokens.space12),
             child: AppButton.tonal(
               size: AppButtonSize.sm,
-              leading: const Icon(AppIcons.add, size: 16),
+              leading: const Icon(
+                AppIcons.add,
+                size: AppTokens.iconSizeSmall,
+              ),
               onPressed: () => showNewRecordTypeMenuAndSheet(context),
-              child: Text(isCompact ? 'New' : AppText.actionNewRecord),
+              child: Text(isCompact ? AppText.actionNew : AppText.actionNewRecord),
             ),
           ),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
+          preferredSize: const Size.fromHeight(AppTokens.elevation1),
           child: Divider(
-            height: 1,
-            thickness: 1,
+            height: AppTokens.elevation1,
+            thickness: AppTokens.elevation1,
             color: theme.colorScheme.outlineVariant,
           ),
         ),
@@ -104,27 +108,41 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
       showCheckmark: false,
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTokens.space6,
+        vertical: AppTokens.space2,
+      ),
+      labelPadding: const EdgeInsets.symmetric(horizontal: AppTokens.space4),
     );
   }
 
   Widget _buildListPane(BuildContext context) {
-    final rowsState = ref.watch(ledgerRowsProvider);
+    final pageState = ref.watch(ledgerPageProvider);
     final filter = ref.watch(ledgerFilterProvider);
     final filterNotifier = ref.read(ledgerFilterProvider.notifier);
     final theme = Theme.of(context);
     final semantic = context.appColors;
 
-    return switch (rowsState) {
-      UiLoading<List<LedgerRowViewData>>() => const Center(
+    return switch (pageState) {
+      UiLoading<LedgerPageViewData>() => const Center(
           child: CircularProgressIndicator(),
         ),
-      UiError<List<LedgerRowViewData>>(:final message) => Center(
+      UiError<LedgerPageViewData>(:final message) => Center(
           child: Text(message),
         ),
-      UiSuccess<List<LedgerRowViewData>>(data: final rows) => CustomScrollView(
-          slivers: [
+      UiSuccess<LedgerPageViewData>(data: final pageData) => () {
+        final rows = pageData.rows;
+        final hasFooter = pageData.isLoadingMore || pageData.hasMore;
+        return NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification.metrics.pixels >=
+                notification.metrics.maxScrollExtent - 300) {
+              ref.read(ledgerPageProvider.notifier).loadNextPage();
+            }
+            return false;
+          },
+          child: CustomScrollView(
+            slivers: [
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -139,10 +157,11 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     builder: (context) {
                       final highScale =
                           MediaQuery.textScalerOf(context).scale(14) > 20;
-                      final searchField = AppInput(
+                      final searchField = AppTextField(
                         key: const Key('ledger_search_field'),
                         controller: _searchController,
-                        placeholder: const Text('Search party, ID, or TRAN ID'),
+                        hintText: AppText.ledgerSearchHint,
+                        isLastField: true,
                         leading: const Icon(
                           AppIcons.search,
                           size: AppTokens.iconSizeSmall,
@@ -150,10 +169,13 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                         trailing: filter.searchQuery.isNotEmpty
                             ? ExcludeFocus(
                                 child: AppIconButton.ghost(
-                                  width: 28,
-                                  height: 28,
+                                  width: AppTokens.space32,
+                                  height: AppTokens.space32,
                                   padding: EdgeInsets.zero,
-                                  icon: const Icon(AppIcons.close, size: 16),
+                                  icon: const Icon(
+                                    AppIcons.close,
+                                    size: AppTokens.iconSizeSmall,
+                                  ),
                                   onPressed: () {
                                     _searchController.clear();
                                     filterNotifier.setSearchQuery('');
@@ -165,17 +187,23 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                       );
                       final sortChip = FilterChip(
                         key: const Key('ledger_sort_toggle_chip'),
-                        label: Text(filter.newestFirst ? 'Newest' : 'Oldest'),
+                        label: Text(
+                          filter.newestFirst
+                              ? AppText.sortNewest
+                              : AppText.sortOldest,
+                        ),
                         selected: false,
                         onSelected: (_) => filterNotifier.toggleSortOrder(),
                         showCheckmark: false,
                         visualDensity: VisualDensity.compact,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
+                          horizontal: AppTokens.space6,
+                          vertical: AppTokens.space2,
                         ),
-                        labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                        labelPadding: const EdgeInsets.symmetric(
+                          horizontal: AppTokens.space4,
+                        ),
                       );
 
                       return Column(
@@ -199,7 +227,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                             tabs: const [
                               AppTab(
                                 value: LedgerTypeFilter.all,
-                                child: Text('All types'),
+                                child: Text(AppText.filterAllTypes),
                               ),
                               AppTab(
                                 value: LedgerTypeFilter.borrower,
@@ -223,7 +251,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                 runSpacing: AppTokens.space4,
                                 children: [
                                   _buildFilterChip(
-                                    label: 'All statuses',
+                                    label: AppText.filterAllStatuses,
                                     selected: filter.statusFilter ==
                                         LedgerStatusFilter.all,
                                     onPressed: () => filterNotifier
@@ -251,10 +279,9 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                 ],
                               ),
                               Text(
-                                '${rows.length} ${rows.length == 1 ? 'record' : 'records'}',
-                                style: theme.textTheme.labelSmall?.copyWith(
+                                AppText.formatRecordCount(rows.length),
+                                style: theme.textTheme.labelMedium?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
@@ -266,14 +293,20 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                 ),
               ),
             ),
+            if (pageData.isRefreshing)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: AppTokens.space12),
+                  child: LinearProgressIndicator(),
+                ),
+              ),
             if (rows.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
                 child: AppEmptyState(
                   icon: AppIcons.ledger,
                   title: AppText.emptyLedger,
-                  subtitle:
-                      'No matching records found. Try another filter or add a new record.',
+                  subtitle: AppText.emptyLedgerSubtitle,
                 ),
               )
             else
@@ -282,14 +315,16 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                   AppTokens.space12,
                   AppTokens.space4,
                   AppTokens.space12,
-                  MediaQuery.paddingOf(context).bottom + AppTokens.space16,
+                  hasFooter
+                      ? AppTokens.space8
+                      : MediaQuery.paddingOf(context).bottom + AppTokens.space16,
                 ),
                 sliver: SliverList.separated(
                   itemCount: rows.length,
                   separatorBuilder: (_, _) => const Gap(AppTokens.space6),
                   itemBuilder: (context, index) {
                     final row = rows[index];
-                    final rec = row.record;
+                    final rec = row.row;
                     final fin = row.financials;
                     final isSelected = rec.id == widget.selectedRecordId;
                     final isBorrower = rec.type == RecordType.borrower;
@@ -301,46 +336,39 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                     if (!isActive) {
                       endSpanText = rec.settledDate != null &&
                               rec.settledDate != rec.startDate
-                          ? '→ ${formatDate(rec.settledDate!)}'
-                          : '→ ${AppText.statusSettled}';
+                          ? AppText.formatLedgerSpanDate(rec.settledDate!)
+                          : AppText.ledgerSpanSettled;
                     } else if (rec.endDate != null) {
-                      endSpanText = '→ Ends ${formatDate(rec.endDate!)}';
+                      endSpanText = AppText.formatLedgerSpanEnds(rec.endDate!);
                     } else {
-                      endSpanText = '→ Ongoing';
+                      endSpanText = AppText.ledgerSpanOngoing;
                     }
 
-                    final dueWidget = ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: highScale ? double.infinity : 116,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: highScale
-                            ? CrossAxisAlignment.start
-                            : CrossAxisAlignment.end,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            formatCurrency(fin.totalDue),
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color:
-                                  semantic.partyAccent(isBorrower: isBorrower),
-                              fontFeatures: AppTokens.tabularFigures,
-                            ),
+                    final dueWidget = Column(
+                      crossAxisAlignment: highScale
+                          ? CrossAxisAlignment.start
+                          : CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          formatCurrency(fin.totalDue),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: semantic.partyAccent(isBorrower: isBorrower),
+                            fontFeatures: AppTokens.tabularFigures,
                           ),
-                          const Gap(4),
-                          AppStatusBadge(isActive: isActive),
-                          const Gap(2),
-                          Text(
-                            endSpanText,
-                            textAlign:
-                                highScale ? TextAlign.start : TextAlign.end,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
+                        ),
+                        const Gap(AppTokens.space4),
+                        AppStatusBadge(isActive: isActive),
+                        const Gap(AppTokens.space2),
+                        Text(
+                          endSpanText,
+                          textAlign:
+                              highScale ? TextAlign.start : TextAlign.end,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     );
 
                     return RepaintBoundary(
@@ -384,28 +412,29 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                           row.partyName,
                                           maxLines: highScale ? 2 : 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.titleSmall
-                                              ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                          style: theme.textTheme.titleSmall,
                                         ),
-                                        const Gap(2),
+                                        const Gap(AppTokens.space2),
                                         Wrap(
                                           spacing: AppTokens.space6,
-                                          runSpacing: 2,
+                                          runSpacing: AppTokens.space2,
                                           children: [
                                             Text(
-                                              isBorrower ? 'Lent' : 'Borrowed',
+                                              isBorrower
+                                                  ? AppText.ledgerTagLent
+                                                  : AppText.ledgerTagBorrowed,
                                               style: theme.textTheme.labelMedium
                                                   ?.copyWith(
-                                                fontWeight: FontWeight.w700,
                                                 color: semantic.partyAccent(
                                                   isBorrower: isBorrower,
                                                 ),
                                               ),
                                             ),
                                             Text(
-                                              '${rec.transactionId} · ${row.partyDisplayId}',
+                                              AppText.formatPartyAndTransactionId(
+                                                rec.transactionId,
+                                                row.partyDisplayId,
+                                              ),
                                               style: theme.textTheme.labelMedium
                                                   ?.copyWith(
                                                 color: theme.colorScheme
@@ -433,29 +462,33 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                   decoration: BoxDecoration(
                                     color: theme.colorScheme.primaryContainer
                                         .withValues(alpha: 0.45),
-                                    borderRadius:
-                                        BorderRadius.circular(AppTokens.radius8),
+                                    borderRadius: BorderRadius.circular(
+                                      AppTokens.radius8,
+                                    ),
                                   ),
                                   child: Row(
                                     children: [
                                       Icon(
                                         AppIcons.link,
-                                        size: 14,
+                                        size: AppTokens.iconSizeSmall,
                                         color: theme
                                             .colorScheme.onPrimaryContainer,
                                       ),
                                       const Gap(AppTokens.space6),
                                       Expanded(
                                         child: Text(
-                                          'Linked borrower: ${row.linkedBorrowerName ?? AppText.emptyValueDash} · ${row.linkedBorrowerTransactionId}',
+                                          AppText.formatLinkedBorrowerSummary(
+                                            row.linkedBorrowerName ??
+                                                AppText.emptyValueDash,
+                                            row.linkedBorrowerTransactionId!,
+                                          ),
                                           key: ValueKey(
                                             'ledger_row_linked_borrower_${rec.id}',
                                           ),
-                                          style: theme.textTheme.bodySmall
+                                          style: theme.textTheme.labelMedium
                                               ?.copyWith(
                                             color: theme
                                                 .colorScheme.onPrimaryContainer,
-                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                       ),
@@ -471,15 +504,16 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: theme.colorScheme.surfaceContainerLow,
-                                  borderRadius:
-                                      BorderRadius.circular(AppTokens.radius12),
+                                  borderRadius: BorderRadius.circular(
+                                    AppTokens.radius12,
+                                  ),
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Wrap(
                                       spacing: AppTokens.space12,
-                                      runSpacing: 2,
+                                      runSpacing: AppTokens.space2,
                                       crossAxisAlignment:
                                           WrapCrossAlignment.center,
                                       children: [
@@ -488,11 +522,11 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                           children: [
                                             Icon(
                                               AppIcons.calendar,
-                                              size: 13,
+                                              size: AppTokens.iconSizeSmall,
                                               color: theme
                                                   .colorScheme.onSurfaceVariant,
                                             ),
-                                            const Gap(4),
+                                            const Gap(AppTokens.space4),
                                             Flexible(
                                               child: Text(
                                                 formatDate(rec.startDate),
@@ -500,27 +534,31 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                                     ?.copyWith(
                                                   color: theme.colorScheme
                                                       .onSurfaceVariant,
-                                                  fontWeight: FontWeight.w500,
                                                 ),
                                               ),
                                             ),
                                           ],
                                         ),
                                         Text(
-                                          'Principal: ${formatCurrency(rec.principalAmount)}',
-                                          style: theme.textTheme.bodySmall
+                                          AppText.formatPrincipalSummary(
+                                            rec.principalAmount,
+                                          ),
+                                          style: theme.textTheme.labelMedium
                                               ?.copyWith(
                                             color: theme.colorScheme.onSurface,
-                                            fontWeight: FontWeight.w600,
                                             fontFeatures:
                                                 AppTokens.tabularFigures,
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const Gap(2),
+                                    const Gap(AppTokens.space2),
                                     Text(
-                                      '${formatRate(rec.interestRate)}%/mo · ${isBorrower ? 'Interest' : 'Interest payable'}: ${formatCurrency(fin.totalInterest)}',
+                                      AppText.formatLedgerInterestLine(
+                                        interestRateBp: rec.interestRate,
+                                        isBorrower: isBorrower,
+                                        totalInterest: fin.totalInterest,
+                                      ),
                                       key: ValueKey(
                                         'ledger_row_interest_${rec.id}',
                                       ),
@@ -546,8 +584,32 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                   },
                 ),
               ),
+            if (hasFooter)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppTokens.space16,
+                    AppTokens.space8,
+                    AppTokens.space16,
+                    MediaQuery.paddingOf(context).bottom + AppTokens.space24,
+                  ),
+                  child: Center(
+                    child: pageData.isLoadingMore
+                        ? const CircularProgressIndicator()
+                        : AppButton.outline(
+                            key: const Key('ledger_load_more_btn'),
+                            onPressed: () => ref
+                                .read(ledgerPageProvider.notifier)
+                                .loadNextPage(),
+                            child: const Text(AppText.actionLoadMore),
+                          ),
+                  ),
+                ),
+              ),
           ],
         ),
+        );
+      }(),
     };
   }
 }
@@ -560,7 +622,7 @@ class _RecordDetailPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Text('Record: $recordId'),
+      child: Text(AppText.formatRecordPlaceholder(recordId)),
     );
   }
 }

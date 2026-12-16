@@ -11,10 +11,11 @@ import '../../domain/party.dart' as domain;
 import '../../domain/repositories.dart';
 import '../../domain/retired_id.dart';
 import '../../engine/ledger_engine.dart';
+import '../audit_chain.dart';
 import '../database/database.dart';
 import 'drift_mappers.dart';
 
-/// Drift implementation of [LenderRepository] (Step 4, D27, D63, D67).
+/// Drift implementation of [LenderRepository] (Step 4, D27, D63, D67, D88, D91).
 class DriftLenderRepository implements LenderRepository {
   DriftLenderRepository(
     this.db, {
@@ -101,23 +102,28 @@ class DriftLenderRepository implements LenderRepository {
         () => db.transactionWithDataRevisionRetry(() async {
           final refDate = (createdDate ?? Clock.today()).toLocalMidnight();
           final prefix = lenderIdPrefix(refDate);
+          final upperBound = '$prefix~';
 
-          final liveRows = await (db.select(db.lenders)
-                ..where((l) => l.displayId.like('$prefix%')))
-              .get();
-          final retiredRows = await (db.select(db.retiredIds)
+          // D88(5): Range seek on unique index (no LIKE scan, no MAX/ORDER BY on ID text)
+          final liveRows = await (db.selectOnly(db.lenders)
+                ..addColumns([db.lenders.displayId])
                 ..where(
-                  (r) =>
-                      r.kind.equalsValue(IdKind.lender) &
-                      r.displayId.like('$prefix%'),
+                  db.lenders.displayId.isBiggerOrEqualValue(prefix) &
+                      db.lenders.displayId.isSmallerThanValue(upperBound),
                 ))
+              .map((row) => row.read(db.lenders.displayId)!)
+              .get();
+          final retiredRows = await (db.selectOnly(db.retiredIds)
+                ..addColumns([db.retiredIds.displayId])
+                ..where(
+                  db.retiredIds.kind.equalsValue(IdKind.lender) &
+                      db.retiredIds.displayId.isBiggerOrEqualValue(prefix) &
+                      db.retiredIds.displayId.isSmallerThanValue(upperBound),
+                ))
+              .map((row) => row.read(db.retiredIds.displayId)!)
               .get();
 
-          final nextSeq = nextSequence(
-            prefix,
-            liveRows.map((e) => e.displayId),
-            retiredRows.map((e) => e.displayId),
-          );
+          final nextSeq = nextSequence(prefix, liveRows, retiredRows);
           final displayId = formatDisplayId(prefix, nextSeq);
 
           final id = AppDatabase.newId();
@@ -136,25 +142,20 @@ class DriftLenderRepository implements LenderRepository {
                 ),
               );
 
-          await db.into(db.recordAudit).insert(
-                RecordAuditCompanion(
-                  id: Value(AppDatabase.newId()),
-                  entityKind: const Value(AuditEntityKind.lender),
-                  entityId: Value(id),
-                  recordDisplayId: Value(displayId),
-                  action: const Value(AuditAction.party_create),
-                  changedAt: Value(now),
-                  newValue: Value(
-                    jsonEncode({
-                      'lenderType': lenderType.name,
-                      'name': trimmedName,
-                      'phone': normalizedPhone,
-                      if (normalizedInst != null)
-                        'institutionDetails': normalizedInst,
-                    }),
-                  ),
-                ),
-              );
+          await appendChainedAuditEntry(
+            db,
+            entityKind: AuditEntityKind.lender,
+            entityId: id,
+            recordDisplayId: displayId,
+            action: AuditAction.party_create,
+            changedAt: now,
+            newValue: jsonEncode({
+              'lenderType': lenderType.name,
+              'name': trimmedName,
+              'phone': normalizedPhone,
+              if (normalizedInst != null) 'institutionDetails': normalizedInst,
+            }),
+          );
 
           return domain.Lender(
             id: id,
@@ -223,18 +224,16 @@ class DriftLenderRepository implements LenderRepository {
           ),
         );
 
-        await db.into(db.recordAudit).insert(
-              RecordAuditCompanion(
-                id: Value(AppDatabase.newId()),
-                entityKind: const Value(AuditEntityKind.lender),
-                entityId: Value(existing.id),
-                recordDisplayId: Value(existing.displayId),
-                action: const Value(AuditAction.party_edit),
-                changedAt: Value(now),
-                oldValue: Value(jsonEncode(oldChanged)),
-                newValue: Value(jsonEncode(newChanged)),
-              ),
-            );
+        await appendChainedAuditEntry(
+          db,
+          entityKind: AuditEntityKind.lender,
+          entityId: existing.id,
+          recordDisplayId: existing.displayId,
+          action: AuditAction.party_edit,
+          changedAt: now,
+          oldValue: jsonEncode(oldChanged),
+          newValue: jsonEncode(newChanged),
+        );
 
         return domain.Lender(
           id: existing.id,
@@ -272,16 +271,14 @@ class DriftLenderRepository implements LenderRepository {
         }
 
         final now = Clock.nowUtcEpoch();
-        await db.into(db.recordAudit).insert(
-              RecordAuditCompanion(
-                id: Value(AppDatabase.newId()),
-                entityKind: const Value(AuditEntityKind.lender),
-                entityId: Value(existing.id),
-                recordDisplayId: Value(existing.displayId),
-                action: const Value(AuditAction.party_delete),
-                changedAt: Value(now),
-              ),
-            );
+        await appendChainedAuditEntry(
+          db,
+          entityKind: AuditEntityKind.lender,
+          entityId: existing.id,
+          recordDisplayId: existing.displayId,
+          action: AuditAction.party_delete,
+          changedAt: now,
+        );
 
         // Unlinked delete does NOT write retired_ids (D27).
         await (db.delete(db.lenders)..where((l) => l.id.equals(id))).go();

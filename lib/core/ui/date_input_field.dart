@@ -1,9 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../clock/clock.dart';
 import '../domain/date_only.dart';
 import '../format/format.dart';
+import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Masks pure-digit typing to `DD/MM/YYYY` (inserting `/` after positions 2 and 4,
@@ -155,7 +156,7 @@ DateOnly? parseAndValidateDateString(
   return parsed;
 }
 
-/// Date input field component (Step 1, FIX-DATEINPUT-1).
+/// Date input field component built on [AppTextField] (Step 1, FIX-DATEINPUT-1, D82).
 class DateInputField extends StatefulWidget {
   const DateInputField({
     super.key,
@@ -173,8 +174,9 @@ class DateInputField extends StatefulWidget {
     this.helperText,
     this.enabled = true,
     this.enforceRangeErrors = true,
-    this.textInputAction,
-    this.onSubmitted,
+    this.isLastField = false,
+    @Deprecated('Use isLastField + AppFormScope (D82)') this.textInputAction,
+    @Deprecated('Use AppFormScope (D82)') this.onSubmitted,
   });
 
   final DateOnly? value;
@@ -191,6 +193,7 @@ class DateInputField extends StatefulWidget {
   final String? helperText;
   final bool enabled;
   final bool enforceRangeErrors;
+  final bool isLastField;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
 
@@ -386,42 +389,55 @@ class DateInputFieldState extends State<DateInputField> {
   @override
   Widget build(BuildContext context) {
     final displayedError = widget.errorText ?? _internalError;
+    final effectiveLast = widget.isLastField ||
+        widget.textInputAction == TextInputAction.done ||
+        widget.textInputAction == TextInputAction.go ||
+        widget.textInputAction == TextInputAction.send;
+
+    Widget field = AppTextField(
+      controller: _controller,
+      focusNode: _focusNode,
+      enabled: widget.enabled,
+      hintText: AppText.dateInputPlaceholder,
+      keyboardType: TextInputType.datetime,
+      isLastField: effectiveLast,
+      onChanged: (_) {
+        if (_syncingController) return;
+        if (_internalError != null) {
+          setState(() => _internalError = null);
+        }
+        widget.onValidationError?.call(null);
+      },
+      inputFormatters: _isFocused
+          ? [
+              FilteringTextInputFormatter.allow(RegExp(r'[\d/\-]')),
+              DateMaskTextInputFormatter(),
+            ]
+          : null,
+      trailing: ExcludeFocus(
+        child: AppIconButton.ghost(
+          width: AppTokens.space32,
+          height: AppTokens.space32,
+          padding: EdgeInsets.zero,
+          icon: const Icon(AppIcons.calendar, size: AppTokens.iconSizeSmall),
+          onPressed: widget.enabled ? _openDatePicker : null,
+        ),
+      ),
+    );
+
+    if (widget.onSubmitted != null) {
+      field = AppFormScope(
+        onSubmit: () => widget.onSubmitted!(_controller.text),
+        enablePopScope: false,
+        child: field,
+      );
+    }
 
     return AppFormField(
       label: widget.label,
       helperText: widget.helperText,
       errorText: displayedError,
-      child: AppInput(
-        controller: _controller,
-        focusNode: _focusNode,
-        enabled: widget.enabled,
-        placeholder: const Text(AppText.dateInputPlaceholder),
-        keyboardType: TextInputType.datetime,
-        textInputAction: widget.textInputAction,
-        onSubmitted: widget.onSubmitted,
-        onChanged: (_) {
-          if (_syncingController) return;
-          if (_internalError != null) {
-            setState(() => _internalError = null);
-          }
-          widget.onValidationError?.call(null);
-        },
-        inputFormatters: _isFocused
-            ? [
-                FilteringTextInputFormatter.allow(RegExp(r'[\d/\-]')),
-                DateMaskTextInputFormatter(),
-              ]
-            : null,
-        trailing: ExcludeFocus(
-          child: AppIconButton.ghost(
-            width: AppTokens.space32,
-            height: AppTokens.space32,
-            padding: EdgeInsets.zero,
-            icon: const Icon(AppIcons.calendar, size: AppTokens.iconSizeSmall),
-            onPressed: widget.enabled ? _openDatePicker : null,
-          ),
-        ),
-      ),
+      child: field,
     );
   }
 }

@@ -72,6 +72,7 @@ domain_item.LedgerItem ledgerItemFromRow(
     lendPercentageBp: row.lendPercentage,
     lendableAmount: row.lendableAmount,
     sourceItemId: row.sourceItemId,
+    sortOrder: row.sortOrder,
     images: images,
   );
 }
@@ -97,6 +98,7 @@ LedgerRecord recordFromRows({
   return LedgerRecord(
     id: row.id,
     transactionId: row.transactionId,
+    txnSeq: row.txnSeq,
     type: row.type,
     borrowerId: row.borrowerId,
     lenderId: row.lenderId,
@@ -132,6 +134,9 @@ AppSettings settingsFromRow(drift_db.Setting row) {
     phone: row.phone,
     address: row.address,
     defaultInterestRate: row.defaultInterestRate,
+    defaultItemCategory: row.defaultItemCategory.trim().isEmpty
+        ? defaultBuiltInItemCategory
+        : row.defaultItemCategory,
     lastBackupAt: row.lastBackupAt,
     dataRevision: row.dataRevision,
     backedUpRevision: row.backedUpRevision,
@@ -139,10 +144,16 @@ AppSettings settingsFromRow(drift_db.Setting row) {
     autoBackupEnabled: row.autoBackupEnabled,
     restoreToken: row.restoreToken,
     lastDataBackupFile: row.lastDataBackupFile,
+    deviceTag: row.deviceTag,
     backupFolder: row.backupFolder,
     appLockEnabled: row.appLockEnabled,
     lockTimeoutMinutes: row.lockTimeoutMinutes,
     notificationDetail: row.notificationDetail,
+    dbSuspect: row.dbSuspect,
+    lastDataCheckAt: row.lastDataCheckAt,
+    lastDataCheckIssues: row.lastDataCheckIssues,
+    backupEncryptionEnabled: row.backupEncryptionEnabled,
+    lockPromptDismissed: row.lockPromptDismissed,
   );
 }
 
@@ -156,6 +167,8 @@ AuditEntry auditEntryFromRow(drift_db.RecordAuditData row) {
     changedAt: row.changedAt,
     oldValue: row.oldValue,
     newValue: row.newValue,
+    prevHash: row.prevHash,
+    hash: row.hash,
   );
 }
 

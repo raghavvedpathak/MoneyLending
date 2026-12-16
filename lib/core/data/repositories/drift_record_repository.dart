@@ -12,6 +12,7 @@ import '../../domain/enums.dart';
 import '../../domain/exceptions.dart';
 import '../../domain/ledger_item.dart' as domain;
 import '../../domain/ledger_record.dart';
+import '../../domain/ledger_row.dart';
 import '../../domain/party.dart' as domain_party;
 import '../../domain/party_option.dart';
 import '../../domain/payment.dart' as domain;
@@ -21,6 +22,7 @@ import '../../domain/record_type.dart';
 import '../../domain/repositories.dart';
 import '../../domain/retired_id.dart';
 import '../../engine/ledger_engine.dart';
+import '../audit_chain.dart';
 import '../database/database.dart';
 import 'drift_mappers.dart';
 
@@ -104,7 +106,11 @@ class DriftRecordRepository implements RecordRepository {
 
     if (recordId != null) {
       itemRows = await (db.select(db.ledgerItems)
-            ..where((i) => i.recordId.equals(recordId)))
+            ..where((i) => i.recordId.equals(recordId))
+            ..orderBy([
+              (i) => OrderingTerm.asc(i.sortOrder),
+              (i) => OrderingTerm.asc(i.id),
+            ]))
           .get();
       final itemIds = itemRows.map((i) => i.id).toList();
       imageRows = itemIds.isEmpty
@@ -120,7 +126,11 @@ class DriftRecordRepository implements RecordRepository {
         (borrowerId != null || lenderId != null || linkedRecordId != null)) {
       final recIds = recordRows.map((r) => r.id).toList();
       itemRows = await (db.select(db.ledgerItems)
-            ..where((i) => i.recordId.isIn(recIds)))
+            ..where((i) => i.recordId.isIn(recIds))
+            ..orderBy([
+              (i) => OrderingTerm.asc(i.sortOrder),
+              (i) => OrderingTerm.asc(i.id),
+            ]))
           .get();
       final itemIds = itemRows.map((i) => i.id).toList();
       imageRows = (itemIds.isEmpty || itemIds.length > 400)
@@ -161,7 +171,11 @@ class DriftRecordRepository implements RecordRepository {
 
       final childResults = await Future.wait<List<dynamic>>([
         (db.select(db.ledgerItems)
-              ..where((i) => i.recordId.isInQuery(matchingRecIds)))
+              ..where((i) => i.recordId.isInQuery(matchingRecIds))
+              ..orderBy([
+                (i) => OrderingTerm.asc(i.sortOrder),
+                (i) => OrderingTerm.asc(i.id),
+              ]))
             .get(),
         imageJoin.map((row) => row.readTable(db.itemImages)).get(),
         (db.select(db.payments)
@@ -174,7 +188,12 @@ class DriftRecordRepository implements RecordRepository {
     } else {
       // Load child tables in 3 flat queries (avoids SQLite 999 parameter limit on large DBs)
       final childResults = await Future.wait<List<dynamic>>([
-        db.select(db.ledgerItems).get(),
+        (db.select(db.ledgerItems)
+              ..orderBy([
+                (i) => OrderingTerm.asc(i.sortOrder),
+                (i) => OrderingTerm.asc(i.id),
+              ]))
+            .get(),
         (db.select(db.itemImages)
               ..orderBy([
                 (img) => OrderingTerm.asc(img.sortOrder),
@@ -462,6 +481,306 @@ class DriftRecordRepository implements RecordRepository {
     );
   }
 
+  @override
+  Future<bool> hasAnyRecords() async {
+    final row = await db
+        .customSelect(
+          'SELECT EXISTS(SELECT 1 FROM records LIMIT 1) AS has_any;',
+          readsFrom: {db.records},
+        )
+        .getSingle();
+    return row.read<int>('has_any') != 0;
+  }
+
+  /// Keyset-paged Ledger query ordered by `(start_date, txn_seq)` (D88).
+  /// Uses `records_start_date_txn_seq_idx` or `records_status_start_date_txn_seq_idx`.
+  /// Loads payments ONLY for the `<= pageSize` rows on this page (never items).
+  @override
+  Future<List<LedgerRow>> getLedgerPage({
+    RecordType? typeFilter,
+    RecordStatus? statusFilter,
+    String searchQuery = '',
+    bool newestFirst = true,
+    LedgerPageCursor? cursor,
+    int pageSize = 50,
+  }) async {
+    final whereParts = <String>[];
+    final variables = <Variable<Object>>[];
+
+    if (statusFilter != null) {
+      whereParts.add('r.status = ?');
+      variables.add(Variable.withString(statusFilter.name));
+    }
+    if (typeFilter != null) {
+      whereParts.add('r.type = ?');
+      variables.add(Variable.withString(typeFilter.name));
+    }
+    if (cursor != null) {
+      final op = newestFirst ? '<' : '>';
+      whereParts.add('(r.start_date, r.txn_seq) $op (?, ?)');
+      variables.add(Variable.withString(cursor.startDate.toIsoDateString()));
+      variables.add(Variable.withInt(cursor.txnSeq));
+    }
+
+    final trimmedQuery = searchQuery.trim();
+    if (trimmedQuery.isNotEmpty) {
+      final pattern = '%${trimmedQuery.toLowerCase()}%';
+      whereParts.add(
+        "(LOWER(r.transaction_id) LIKE ? "
+        "OR LOWER(COALESCE(b.name, '')) LIKE ? "
+        "OR LOWER(COALESCE(b.display_id, '')) LIKE ? "
+        "OR LOWER(COALESCE(l.name, '')) LIKE ? "
+        "OR LOWER(COALESCE(l.display_id, '')) LIKE ? "
+        "OR LOWER(COALESCE(lr.transaction_id, '')) LIKE ? "
+        "OR LOWER(COALESCE(lb.name, '')) LIKE ? "
+        "OR LOWER(COALESCE(lb.display_id, '')) LIKE ?)",
+      );
+      for (var i = 0; i < 8; i++) {
+        variables.add(Variable.withString(pattern));
+      }
+    }
+
+    final whereClause =
+        whereParts.isEmpty ? '' : 'WHERE ${whereParts.join(' AND ')}';
+    final dir = newestFirst ? 'DESC' : 'ASC';
+    variables.add(Variable.withInt(pageSize));
+
+    final sql =
+        'SELECT r.id, r.transaction_id, r.txn_seq, r.start_date, r.type, '
+        'r.status, r.principal_amount, r.interest_rate, r.end_date, '
+        'r.settled_date, r.calculated_interest, r.linked_record_id, '
+        'b.display_id AS borrower_display_id, b.name AS borrower_name, '
+        'l.display_id AS lender_display_id, l.name AS lender_name, '
+        'lr.transaction_id AS linked_tx_id, lb.name AS linked_borrower_name '
+        'FROM records r '
+        'LEFT JOIN borrowers b ON b.id = r.borrower_id '
+        'LEFT JOIN lenders l ON l.id = r.lender_id '
+        'LEFT JOIN records lr ON lr.id = r.linked_record_id '
+        'LEFT JOIN borrowers lb ON lb.id = lr.borrower_id '
+        '$whereClause '
+        'ORDER BY r.start_date $dir, r.txn_seq $dir '
+        'LIMIT ?;';
+
+    final rows = await db
+        .customSelect(
+          sql,
+          variables: variables,
+          readsFrom: {db.records, db.borrowers, db.lenders},
+        )
+        .get();
+
+    if (rows.isEmpty) return const [];
+
+    final pageIds = [for (final r in rows) r.read<String>('id')];
+    final paymentRows = await (db.select(db.payments)
+          ..where((p) => p.recordId.isIn(pageIds))
+          ..orderBy([(p) => OrderingTerm.asc(p.date)]))
+        .get();
+
+    final paymentsByRec = <String, List<domain.Payment>>{};
+    for (final p in paymentRows) {
+      paymentsByRec.putIfAbsent(p.recordId, () => []).add(paymentFromRow(p));
+    }
+
+    return [
+      for (final row in rows)
+        () {
+          final id = row.read<String>('id');
+          final type = RecordType.values.byName(row.read<String>('type'));
+          final status = RecordStatus.values.byName(row.read<String>('status'));
+          final isBorrower = type.isBorrower;
+          final payments = paymentsByRec[id] ?? const <domain.Payment>[];
+          if (payments.length > 1) {
+            payments.sort((a, b) {
+              final c = a.date.compareTo(b.date);
+              if (c != 0) return c;
+              return parseNumericSequenceFromId(a.paymentId)
+                  .compareTo(parseNumericSequenceFromId(b.paymentId));
+            });
+          }
+          final endStr = row.readNullable<String>('end_date');
+          final settledStr = row.readNullable<String>('settled_date');
+          final calcIntPaise = row.readNullable<int>('calculated_interest');
+          return LedgerRow(
+            id: id,
+            transactionId: row.read<String>('transaction_id'),
+            txnSeq: row.read<int>('txn_seq'),
+            startDate: DateOnly.parse(row.read<String>('start_date')),
+            type: type,
+            status: status,
+            partyDisplayId: isBorrower
+                ? (row.readNullable<String>('borrower_display_id') ?? '')
+                : (row.readNullable<String>('lender_display_id') ?? ''),
+            partyName: isBorrower
+                ? (row.readNullable<String>('borrower_name') ?? '')
+                : (row.readNullable<String>('lender_name') ?? ''),
+            principalAmount: Money(row.read<int>('principal_amount')),
+            interestRate: row.read<int>('interest_rate'),
+            endDate: endStr != null ? DateOnly.parse(endStr) : null,
+            settledDate: settledStr != null ? DateOnly.parse(settledStr) : null,
+            calculatedInterest:
+                calcIntPaise != null ? Money(calcIntPaise) : null,
+            linkedRecordId: row.readNullable<String>('linked_record_id'),
+            linkedBorrowerName:
+                row.readNullable<String>('linked_borrower_name'),
+            linkedBorrowerTransactionId:
+                row.readNullable<String>('linked_tx_id'),
+            payments: payments,
+          );
+        }(),
+    ];
+  }
+
+  @override
+  Stream<List<LedgerRow>> watchLedgerPage({
+    RecordType? typeFilter,
+    RecordStatus? statusFilter,
+    String searchQuery = '',
+    bool newestFirst = true,
+    LedgerPageCursor? cursor,
+    int pageSize = 50,
+  }) {
+    return db.customSelect(
+      'SELECT 1',
+      readsFrom: {db.records, db.borrowers, db.lenders, db.payments},
+    ).watch().asyncMap(
+          (_) => getLedgerPage(
+            typeFilter: typeFilter,
+            statusFilter: statusFilter,
+            searchQuery: searchQuery,
+            newestFirst: newestFirst,
+            cursor: cursor,
+            pageSize: pageSize,
+          ),
+        );
+  }
+
+  /// SQL GROUP BY sum of `payments.interest_paid` by `yyyy-MM` and record type (D88).
+  /// Uses covering index `payments_date_record_id_interest_paid_idx`.
+  @override
+  Future<List<MonthlyInterestRow>> getMonthlyInterestRows() async {
+    final rows = await db
+        .customSelect(
+          'SELECT substr(p.date, 1, 7) AS ym, r.type AS record_type, '
+          'COALESCE(SUM(p.interest_paid), 0) AS interest_sum '
+          'FROM payments p '
+          'INNER JOIN records r ON r.id = p.record_id '
+          'GROUP BY ym, r.type '
+          'ORDER BY ym ASC;',
+          readsFrom: {db.payments, db.records},
+        )
+        .get();
+
+    return [
+      for (final row in rows)
+        () {
+          final ym = row.read<String>('ym');
+          final parts = ym.split('-');
+          return MonthlyInterestRow(
+            year: int.parse(parts[0]),
+            month: int.parse(parts[1]),
+            recordType:
+                RecordType.values.byName(row.read<String>('record_type')),
+            interestPaidSum: Money(row.read<int>('interest_sum')),
+          );
+        }(),
+    ];
+  }
+
+  /// Streams full records of every status in batches of [batchSize] (default 500)
+  /// keyset-ordered by `id` (PK index seek) so memory stays bounded (D88, D90).
+  @override
+  Stream<List<LedgerRecord>> streamAllRecordsInBatches({
+    int batchSize = 500,
+  }) async* {
+    String? lastId;
+    while (true) {
+      final recQuery = db.select(db.records)
+        ..orderBy([(r) => OrderingTerm.asc(r.id)])
+        ..limit(batchSize);
+      if (lastId != null) {
+        recQuery.where((r) => r.id.isBiggerThanValue(lastId!));
+      }
+      final recordRows = await recQuery.get();
+      if (recordRows.isEmpty) break;
+      lastId = recordRows.last.id;
+
+      final batchIds = [for (final r in recordRows) r.id];
+      final itemRows = await (db.select(db.ledgerItems)
+            ..where((i) => i.recordId.isIn(batchIds))
+            ..orderBy([
+              (i) => OrderingTerm.asc(i.sortOrder),
+              (i) => OrderingTerm.asc(i.id),
+            ]))
+          .get();
+
+      final itemIds = [for (final i in itemRows) i.id];
+      final imageRows = <ItemImage>[];
+      const imgChunk = 400;
+      for (var i = 0; i < itemIds.length; i += imgChunk) {
+        final slice = itemIds.sublist(
+          i,
+          i + imgChunk > itemIds.length ? itemIds.length : i + imgChunk,
+        );
+        final part = await (db.select(db.itemImages)
+              ..where((img) => img.itemId.isIn(slice))
+              ..orderBy([
+                (img) => OrderingTerm.asc(img.sortOrder),
+                (img) => OrderingTerm.asc(img.id),
+              ]))
+            .get();
+        imageRows.addAll(part);
+      }
+
+      final paymentRows = await (db.select(db.payments)
+            ..where((p) => p.recordId.isIn(batchIds))
+            ..orderBy([(p) => OrderingTerm.asc(p.date)]))
+          .get();
+
+      final imagesByItemId = <String, List<domain_party.ItemImage>>{};
+      for (final img in imageRows) {
+        imagesByItemId
+            .putIfAbsent(img.itemId, () => [])
+            .add(itemImageFromRow(img));
+      }
+      final itemsByRecordId = <String, List<domain.LedgerItem>>{};
+      for (final item in itemRows) {
+        itemsByRecordId
+            .putIfAbsent(item.recordId, () => [])
+            .add(ledgerItemFromRow(item, imagesByItemId[item.id] ?? const []));
+      }
+      final paymentsByRecordId = <String, List<domain.Payment>>{};
+      for (final pay in paymentRows) {
+        paymentsByRecordId
+            .putIfAbsent(pay.recordId, () => [])
+            .add(paymentFromRow(pay));
+      }
+
+      final batch = <LedgerRecord>[];
+      for (final row in recordRows) {
+        final payments = paymentsByRecordId[row.id] ?? const <domain.Payment>[];
+        if (payments.length > 1) {
+          payments.sort((a, b) {
+            final c = a.date.compareTo(b.date);
+            if (c != 0) return c;
+            return parseNumericSequenceFromId(a.paymentId)
+                .compareTo(parseNumericSequenceFromId(b.paymentId));
+          });
+        }
+        batch.add(
+          recordFromRows(
+            row: row,
+            items: itemsByRecordId[row.id] ?? const [],
+            payments: payments,
+          ),
+        );
+      }
+      yield batch;
+
+      if (recordRows.length < batchSize) break;
+    }
+  }
+
   // ==========================================================================
   // PHOTO PREPARATION & PLEDGE CHECK HELPERS
   // ==========================================================================
@@ -726,21 +1045,27 @@ class DriftRecordRepository implements RecordRepository {
 
           final startDt = draft.startDate.toLocalMidnight();
           final prefix = transactionIdPrefix(startDt);
+          final upperBound = '$prefix~';
 
-          final liveRows = await (db.select(db.records)
-                ..where((r) => r.transactionId.like('$prefix%')))
+          final liveIds = await (db.selectOnly(db.records)
+                ..addColumns([db.records.transactionId])
+                ..where(
+                  db.records.transactionId.isBiggerOrEqualValue(prefix) &
+                      db.records.transactionId.isSmallerThanValue(upperBound),
+                ))
+              .map((row) => row.read(db.records.transactionId)!)
               .get();
-          final retiredRows = await (db.select(db.retiredIds)
-                ..where((r) =>
-                    r.kind.equalsValue(IdKind.transaction) &
-                    r.displayId.like('$prefix%')))
+          final retiredIds = await (db.selectOnly(db.retiredIds)
+                ..addColumns([db.retiredIds.displayId])
+                ..where(
+                  db.retiredIds.kind.equalsValue(IdKind.transaction) &
+                      db.retiredIds.displayId.isBiggerOrEqualValue(prefix) &
+                      db.retiredIds.displayId.isSmallerThanValue(upperBound),
+                ))
+              .map((row) => row.read(db.retiredIds.displayId)!)
               .get();
 
-          final seq = nextSequence(
-            prefix,
-            liveRows.map((r) => r.transactionId),
-            retiredRows.map((r) => r.displayId),
-          );
+          final seq = nextSequence(prefix, liveIds, retiredIds);
           final transactionId = formatDisplayId(prefix, seq);
 
           final recordId = AppDatabase.newId();
@@ -750,6 +1075,7 @@ class DriftRecordRepository implements RecordRepository {
                 RecordsCompanion(
                   id: Value(recordId),
                   transactionId: Value(transactionId),
+                  txnSeq: Value(seq),
                   type: Value(draft.type),
                   borrowerId: Value(draft.borrowerId),
                   lenderId: Value(draft.lenderId),
@@ -792,6 +1118,7 @@ class DriftRecordRepository implements RecordRepository {
                     lendPercentage: Value(itemDraft.lendPercentageBp),
                     lendableAmount: Value(computedLendable),
                     sourceItemId: Value(itemDraft.sourceItemId),
+                    sortOrder: Value(itemIdx),
                   ),
                 );
 
@@ -829,39 +1156,39 @@ class DriftRecordRepository implements RecordRepository {
               lendPercentageBp: itemDraft.lendPercentageBp,
               lendableAmount: computedLendable,
               sourceItemId: itemDraft.sourceItemId,
+              sortOrder: itemIdx,
               images: createdImages,
             ));
           }
 
-          await db.into(db.recordAudit).insert(
-                RecordAuditCompanion(
-                  id: Value(AppDatabase.newId()),
-                  entityKind: const Value(AuditEntityKind.record),
-                  entityId: Value(recordId),
-                  recordDisplayId: Value(transactionId),
-                  action: const Value(AuditAction.record_create),
-                  changedAt: Value(now),
-                  newValue: Value(jsonEncode({
-                    'type': draft.type.name,
-                    'borrowerId': draft.borrowerId,
-                    'lenderId': draft.lenderId,
-                    'principalAmount': draft.principalAmount.paise,
-                    'interestRate': draft.interestRate,
-                    'startDate': draft.startDate.toIsoDateString(),
-                    if (draft.endDate != null)
-                      'endDate': draft.endDate!.toIsoDateString(),
-                    if (draft.linkedRecordId != null)
-                      'linkedRecordId': draft.linkedRecordId,
-                    'itemCount': createdItems.length,
-                    'photoCount': prepared.resolvedItems
-                        .fold<int>(0, (s, i) => s + i.photos.length),
-                  })),
-                ),
-              );
+          await appendChainedAuditEntry(
+            db,
+            entityKind: AuditEntityKind.record,
+            entityId: recordId,
+            recordDisplayId: transactionId,
+            action: AuditAction.record_create,
+            changedAt: now,
+            newValue: jsonEncode({
+              'type': draft.type.name,
+              'borrowerId': draft.borrowerId,
+              'lenderId': draft.lenderId,
+              'principalAmount': draft.principalAmount.paise,
+              'interestRate': draft.interestRate,
+              'startDate': draft.startDate.toIsoDateString(),
+              if (draft.endDate != null)
+                'endDate': draft.endDate!.toIsoDateString(),
+              if (draft.linkedRecordId != null)
+                'linkedRecordId': draft.linkedRecordId,
+              'itemCount': createdItems.length,
+              'photoCount': prepared.resolvedItems
+                  .fold<int>(0, (s, i) => s + i.photos.length),
+            }),
+          );
 
           return LedgerRecord(
             id: recordId,
             transactionId: transactionId,
+            txnSeq: seq,
             type: draft.type,
             borrowerId: draft.borrowerId,
             lenderId: draft.lenderId,
@@ -1093,7 +1420,8 @@ class DriftRecordRepository implements RecordRepository {
         final oldItemIdsSet = oldRecord.items.map((i) => i.id).toSet();
         final newDomainItems = <domain.LedgerItem>[];
 
-        for (final resItem in prepared.resolvedItems) {
+        for (int itemIdx = 0; itemIdx < prepared.resolvedItems.length; itemIdx++) {
+          final resItem = prepared.resolvedItems[itemIdx];
           final itemDraft = resItem.draft;
           final computedItemValue = calculateItemValue(
             itemDraft.weightMg,
@@ -1104,6 +1432,8 @@ class DriftRecordRepository implements RecordRepository {
             computedItemValue,
             itemDraft.lendPercentageBp,
           );
+          final domainImages = <domain_party.ItemImage>[];
+
           if (oldItemIdsSet.contains(resItem.itemId)) {
             await (db.update(db.ledgerItems)
                   ..where((i) => i.id.equals(resItem.itemId)))
@@ -1119,12 +1449,50 @@ class DriftRecordRepository implements RecordRepository {
                 lendPercentage: Value(itemDraft.lendPercentageBp),
                 lendableAmount: Value(computedLendable),
                 sourceItemId: Value(itemDraft.sourceItemId),
+                sortOrder: Value(itemIdx),
               ),
             );
-            // Clear and re-insert item_images rows in exact sort order
-            await (db.delete(db.itemImages)
+
+            // D75: update kept item_images in place, insert new ones, delete only removed ones.
+            final existingImgRows = await (db.select(db.itemImages)
                   ..where((img) => img.itemId.equals(resItem.itemId)))
-                .go();
+                .get();
+            final existingImgIds = {for (final r in existingImgRows) r.id};
+            final keptImgIds = {for (final p in resItem.photos) p.id};
+            final removedImgIds = existingImgIds.difference(keptImgIds).toList();
+            if (removedImgIds.isNotEmpty) {
+              await (db.delete(db.itemImages)
+                    ..where((img) => img.id.isIn(removedImgIds)))
+                  .go();
+            }
+
+            for (int sort = 0; sort < resItem.photos.length; sort++) {
+              final p = resItem.photos[sort];
+              if (existingImgIds.contains(p.id)) {
+                await (db.update(db.itemImages)
+                      ..where((img) => img.id.equals(p.id)))
+                    .write(ItemImagesCompanion(sortOrder: Value(sort)));
+              } else {
+                await db.into(db.itemImages).insert(
+                      ItemImagesCompanion(
+                        id: Value(p.id),
+                        itemId: Value(resItem.itemId),
+                        file: Value(p.relativePath),
+                        createdAt: Value(p.createdAt),
+                        sortOrder: Value(sort),
+                      ),
+                    );
+              }
+              domainImages.add(
+                domain_party.ItemImage(
+                  id: p.id,
+                  itemId: resItem.itemId,
+                  file: p.relativePath,
+                  createdAt: p.createdAt,
+                  sortOrder: sort,
+                ),
+              );
+            }
           } else {
             await db.into(db.ledgerItems).insert(
                   LedgerItemsCompanion(
@@ -1140,46 +1508,51 @@ class DriftRecordRepository implements RecordRepository {
                     lendPercentage: Value(itemDraft.lendPercentageBp),
                     lendableAmount: Value(computedLendable),
                     sourceItemId: Value(itemDraft.sourceItemId),
+                    sortOrder: Value(itemIdx),
                   ),
                 );
+
+            for (int sort = 0; sort < resItem.photos.length; sort++) {
+              final p = resItem.photos[sort];
+              await db.into(db.itemImages).insert(
+                    ItemImagesCompanion(
+                      id: Value(p.id),
+                      itemId: Value(resItem.itemId),
+                      file: Value(p.relativePath),
+                      createdAt: Value(p.createdAt),
+                      sortOrder: Value(sort),
+                    ),
+                  );
+              domainImages.add(
+                domain_party.ItemImage(
+                  id: p.id,
+                  itemId: resItem.itemId,
+                  file: p.relativePath,
+                  createdAt: p.createdAt,
+                  sortOrder: sort,
+                ),
+              );
+            }
           }
 
-          final domainImages = <domain_party.ItemImage>[];
-          for (int sort = 0; sort < resItem.photos.length; sort++) {
-            final p = resItem.photos[sort];
-            await db.into(db.itemImages).insert(
-                  ItemImagesCompanion(
-                    id: Value(p.id),
-                    itemId: Value(resItem.itemId),
-                    file: Value(p.relativePath),
-                    createdAt: Value(p.createdAt),
-                    sortOrder: Value(sort),
-                  ),
-                );
-            domainImages.add(domain_party.ItemImage(
-              id: p.id,
-              itemId: resItem.itemId,
-              file: p.relativePath,
-              createdAt: p.createdAt,
-              sortOrder: sort,
-            ));
-          }
-
-          newDomainItems.add(domain.LedgerItem(
-            id: resItem.itemId,
-            recordId: id,
-            name: itemDraft.name.trim(),
-            itemCategory: itemDraft.itemCategory.trim(),
-            description: itemDraft.description?.trim(),
-            weightMg: itemDraft.weightMg,
-            purityBp: itemDraft.purityBp,
-            rate: itemDraft.rate,
-            itemValue: computedItemValue,
-            lendPercentageBp: itemDraft.lendPercentageBp,
-            lendableAmount: computedLendable,
-            sourceItemId: itemDraft.sourceItemId,
-            images: domainImages,
-          ));
+          newDomainItems.add(
+            domain.LedgerItem(
+              id: resItem.itemId,
+              recordId: id,
+              name: itemDraft.name.trim(),
+              itemCategory: itemDraft.itemCategory.trim(),
+              description: itemDraft.description?.trim(),
+              weightMg: itemDraft.weightMg,
+              purityBp: itemDraft.purityBp,
+              rate: itemDraft.rate,
+              itemValue: computedItemValue,
+              lendPercentageBp: itemDraft.lendPercentageBp,
+              lendableAmount: computedLendable,
+              sourceItemId: itemDraft.sourceItemId,
+              sortOrder: itemIdx,
+              images: domainImages,
+            ),
+          );
         }
 
         // Reallocate payments inside the same transaction
@@ -1307,18 +1680,16 @@ class DriftRecordRepository implements RecordRepository {
           newAudit['paymentSplits'] = splitDiff.newSplits;
         }
 
-        await db.into(db.recordAudit).insert(
-              RecordAuditCompanion(
-                id: Value(AppDatabase.newId()),
-                entityKind: const Value(AuditEntityKind.record),
-                entityId: Value(id),
-                recordDisplayId: Value(oldRecord.transactionId),
-                action: const Value(AuditAction.record_edit),
-                changedAt: Value(now),
-                oldValue: Value(jsonEncode(oldAudit)),
-                newValue: Value(jsonEncode(newAudit)),
-              ),
-            );
+        await appendChainedAuditEntry(
+          db,
+          entityKind: AuditEntityKind.record,
+          entityId: id,
+          recordDisplayId: oldRecord.transactionId,
+          action: AuditAction.record_edit,
+          changedAt: now,
+          oldValue: jsonEncode(oldAudit),
+          newValue: jsonEncode(newAudit),
+        );
 
         return draftUpdatedRecord.copyWith(payments: reallocatedPayments);
       }));
@@ -1387,16 +1758,14 @@ class DriftRecordRepository implements RecordRepository {
       }
 
       final now = Clock.nowUtcEpoch();
-      await db.into(db.recordAudit).insert(
-            RecordAuditCompanion(
-              id: Value(AppDatabase.newId()),
-              entityKind: const Value(AuditEntityKind.record),
-              entityId: Value(id),
-              recordDisplayId: Value(record.transactionId),
-              action: const Value(AuditAction.record_delete),
-              changedAt: Value(now),
-            ),
-          );
+      await appendChainedAuditEntry(
+        db,
+        entityKind: AuditEntityKind.record,
+        entityId: id,
+        recordDisplayId: record.transactionId,
+        action: AuditAction.record_delete,
+        changedAt: now,
+      );
 
       // Nothing was linked -> do NOT write retired_ids, so highest number is freed
       await (db.delete(db.records)..where((r) => r.id.equals(id))).go();
@@ -1474,20 +1843,18 @@ class DriftRecordRepository implements RecordRepository {
         }
       }
 
-      await db.into(db.recordAudit).insert(
-            RecordAuditCompanion(
-              id: Value(AppDatabase.newId()),
-              entityKind: const Value(AuditEntityKind.record),
-              entityId: Value(id),
-              recordDisplayId: Value(record.transactionId),
-              action: const Value(AuditAction.record_force_delete),
-              changedAt: Value(now),
-              oldValue: Value(jsonEncode({
-                'transactionId': record.transactionId,
-                'paymentCount': record.payments.length,
-              })),
-            ),
-          );
+      await appendChainedAuditEntry(
+        db,
+        entityKind: AuditEntityKind.record,
+        entityId: id,
+        recordDisplayId: record.transactionId,
+        action: AuditAction.record_force_delete,
+        changedAt: now,
+        oldValue: jsonEncode({
+          'transactionId': record.transactionId,
+          'paymentCount': record.payments.length,
+        }),
+      );
 
       await (db.delete(db.records)..where((r) => r.id.equals(id))).go();
     }));
@@ -1510,7 +1877,8 @@ class DriftRecordRepository implements RecordRepository {
         message: 'Payment amount must be greater than zero',
       );
     }
-    if (amount.paise.abs() > LedgerCaps.maxPaymentPaise) {
+    if (amount.paise < -LedgerCaps.maxPaymentPaise ||
+        amount.paise > LedgerCaps.maxPaymentPaise) {
       throw const PaymentValidationException(
         check: 'tooLarge',
         message: 'Payment amount cannot exceed ₹100 crore',
@@ -1531,19 +1899,19 @@ class DriftRecordRepository implements RecordRepository {
           throw RecordNotFoundException('record', recordId);
         }
 
+        if (!record.status.isActive) {
+          throw RecordStatusException(
+            recordId: recordId,
+            expectedStatus: RecordStatus.active.name,
+            actualStatus: record.status.name,
+          );
+        }
+
         if (record.updatedAt != loadedUpdatedAt) {
           throw StaleRecordException(
             recordId: recordId,
             loadedUpdatedAt: loadedUpdatedAt,
             currentUpdatedAt: record.updatedAt,
-          );
-        }
-
-        if (!record.status.isActive) {
-          throw RecordStatusException(
-            recordId: recordId,
-            expectedStatus: 'active',
-            actualStatus: record.status.name,
           );
         }
 
@@ -1569,20 +1937,26 @@ class DriftRecordRepository implements RecordRepository {
 
         final payDt = date.toLocalMidnight();
         final prefix = paymentIdPrefix(payDt);
-        final liveRows = await (db.select(db.payments)
-              ..where((p) => p.paymentId.like('$prefix%')))
+        final upperBound = '$prefix~';
+        final liveIds = await (db.selectOnly(db.payments)
+              ..addColumns([db.payments.paymentId])
+              ..where(
+                db.payments.paymentId.isBiggerOrEqualValue(prefix) &
+                    db.payments.paymentId.isSmallerThanValue(upperBound),
+              ))
+            .map((row) => row.read(db.payments.paymentId)!)
             .get();
-        final retiredRows = await (db.select(db.retiredIds)
-              ..where((r) =>
-                  r.kind.equalsValue(IdKind.payment) &
-                  r.displayId.like('$prefix%')))
+        final retiredIds = await (db.selectOnly(db.retiredIds)
+              ..addColumns([db.retiredIds.displayId])
+              ..where(
+                db.retiredIds.kind.equalsValue(IdKind.payment) &
+                    db.retiredIds.displayId.isBiggerOrEqualValue(prefix) &
+                    db.retiredIds.displayId.isSmallerThanValue(upperBound),
+              ))
+            .map((row) => row.read(db.retiredIds.displayId)!)
             .get();
 
-        final seq = nextSequence(
-          prefix,
-          liveRows.map((p) => p.paymentId),
-          retiredRows.map((r) => r.displayId),
-        );
+        final seq = nextSequence(prefix, liveIds, retiredIds);
         final displayPaymentId = formatDisplayId(prefix, seq);
         final paymentUuid = AppDatabase.newId();
 
@@ -1641,27 +2015,27 @@ class DriftRecordRepository implements RecordRepository {
 
         final splitDiff = computeSplitDiff(record.payments, reallocated);
 
-        await db.into(db.recordAudit).insert(
-              RecordAuditCompanion(
-                id: Value(AppDatabase.newId()),
-                entityKind: const Value(AuditEntityKind.payment),
-                entityId: Value(paymentUuid),
-                recordDisplayId: Value(record.transactionId),
-                action: const Value(AuditAction.payment_add),
-                changedAt: Value(now),
-                oldValue: splitDiff != null
-                    ? Value(jsonEncode({'paymentSplits': splitDiff.oldSplits}))
-                    : const Value(null),
-                newValue: Value(jsonEncode({
-                  'paymentId': displayPaymentId,
-                  'amount': amount.paise,
-                  'date': date.toIsoDateString(),
-                  'interestPaid': insertedFinal.interestPaid.paise,
-                  'principalPaid': insertedFinal.principalPaid.paise,
-                  if (splitDiff != null) 'paymentSplits': splitDiff.newSplits,
-                })),
-              ),
-            );
+        await appendChainedAuditEntry(
+          db,
+          entityKind: AuditEntityKind.record,
+          entityId: recordId,
+          recordDisplayId: record.transactionId,
+          action: AuditAction.payment_add,
+          changedAt: now,
+          oldValue: splitDiff != null
+              ? jsonEncode({'paymentSplits': splitDiff.oldSplits})
+              : null,
+          newValue: jsonEncode({
+            'paymentId': displayPaymentId,
+            'paymentInternalId': paymentUuid,
+            'amount': amount.paise,
+            'date': date.toIsoDateString(),
+            'interestPaid': insertedFinal.interestPaid.paise,
+            'principalPaid': insertedFinal.principalPaid.paise,
+            if (normalizedNotes != null) 'notes': normalizedNotes,
+            if (splitDiff != null) 'paymentSplits': splitDiff.newSplits,
+          }),
+        );
 
         return insertedFinal;
       }));
@@ -1686,20 +2060,20 @@ class DriftRecordRepository implements RecordRepository {
         throw RecordNotFoundException('record', paymentRow.recordId);
       }
 
+      // 1. SETTLED record gives RecordStatusException FIRST (Step 4)
+      if (!record.status.isActive) {
+        throw RecordStatusException(
+          recordId: record.id,
+          expectedStatus: RecordStatus.active.name,
+          actualStatus: record.status.name,
+        );
+      }
+
       if (record.updatedAt != loadedUpdatedAt) {
         throw StaleRecordException(
           recordId: record.id,
           loadedUpdatedAt: loadedUpdatedAt,
           currentUpdatedAt: record.updatedAt,
-        );
-      }
-
-      // 1. SETTLED record gives RecordStatusException FIRST
-      if (!record.status.isActive) {
-        throw RecordStatusException(
-          recordId: record.id,
-          expectedStatus: 'active',
-          actualStatus: record.status.name,
         );
       }
 
@@ -1741,26 +2115,25 @@ class DriftRecordRepository implements RecordRepository {
 
       final splitDiff = computeSplitDiff(remainingOld, reallocated);
 
-      await db.into(db.recordAudit).insert(
-            RecordAuditCompanion(
-              id: Value(AppDatabase.newId()),
-              entityKind: const Value(AuditEntityKind.payment),
-              entityId: Value(paymentRow.id),
-              recordDisplayId: Value(record.transactionId),
-              action: const Value(AuditAction.payment_delete),
-              changedAt: Value(now),
-              oldValue: Value(jsonEncode({
-                'paymentId': paymentRow.paymentId,
-                'amount': paymentRow.amount.paise,
-                'interestPaid': paymentRow.interestPaid.paise,
-                'principalPaid': paymentRow.principalPaid.paise,
-                if (splitDiff != null) 'paymentSplits': splitDiff.oldSplits,
-              })),
-              newValue: splitDiff != null
-                  ? Value(jsonEncode({'paymentSplits': splitDiff.newSplits}))
-                  : const Value(null),
-            ),
-          );
+      await appendChainedAuditEntry(
+        db,
+        entityKind: AuditEntityKind.record,
+        entityId: record.id,
+        recordDisplayId: record.transactionId,
+        action: AuditAction.payment_delete,
+        changedAt: now,
+        oldValue: jsonEncode({
+          'paymentId': paymentRow.paymentId,
+          'paymentInternalId': paymentRow.id,
+          'amount': paymentRow.amount.paise,
+          'interestPaid': paymentRow.interestPaid.paise,
+          'principalPaid': paymentRow.principalPaid.paise,
+          if (splitDiff != null) 'paymentSplits': splitDiff.oldSplits,
+        }),
+        newValue: splitDiff != null
+            ? jsonEncode({'paymentSplits': splitDiff.newSplits})
+            : null,
+      );
     }));
   }
 
@@ -1775,18 +2148,18 @@ class DriftRecordRepository implements RecordRepository {
       if (record == null) {
         throw RecordNotFoundException('record', id);
       }
+      if (!record.status.isActive) {
+        throw RecordStatusException(
+          recordId: id,
+          expectedStatus: RecordStatus.active.name,
+          actualStatus: record.status.name,
+        );
+      }
       if (record.updatedAt != loadedUpdatedAt) {
         throw StaleRecordException(
           recordId: id,
           loadedUpdatedAt: loadedUpdatedAt,
           currentUpdatedAt: record.updatedAt,
-        );
-      }
-      if (!record.status.isActive) {
-        throw RecordStatusException(
-          recordId: id,
-          expectedStatus: 'active',
-          actualStatus: record.status.name,
         );
       }
 
@@ -1809,12 +2182,17 @@ class DriftRecordRepository implements RecordRepository {
       }
 
       final now = Clock.nowUtcEpoch();
-      final effectiveSettledDate = settledDate ?? Clock.today();
-      if (effectiveSettledDate < record.startDate ||
-          effectiveSettledDate < lastActivityDate(record)) {
-        throw const DomainValidationException(
-          'settled_date_before_start_or_last_payment',
-          field: 'settledDate',
+      final today = Clock.today();
+      final effectiveSettledDate = settledDate ?? today;
+      final minSettledDate = lastActivityDate(record) > record.startDate
+          ? lastActivityDate(record)
+          : record.startDate;
+      if (effectiveSettledDate < minSettledDate ||
+          effectiveSettledDate > today) {
+        throw ArgumentError.value(
+          effectiveSettledDate,
+          'settledDate',
+          'Settled date must be between ${minSettledDate.toIsoDateString()} and ${today.toIsoDateString()}',
         );
       }
       final financialsAtSettle = calculateRecordFinancials(
@@ -1839,21 +2217,19 @@ class DriftRecordRepository implements RecordRepository {
         ),
       );
 
-      await db.into(db.recordAudit).insert(
-            RecordAuditCompanion(
-              id: Value(AppDatabase.newId()),
-              entityKind: const Value(AuditEntityKind.record),
-              entityId: Value(id),
-              recordDisplayId: Value(record.transactionId),
-              action: const Value(AuditAction.record_settle),
-              changedAt: Value(now),
-              newValue: Value(jsonEncode({
-                'writeOffAmount': derivedWriteOff.paise,
-                'settledDate': effectiveSettledDate.toIsoDateString(),
-                'calculatedInterest': calcInterest.paise,
-              })),
-            ),
-          );
+      await appendChainedAuditEntry(
+        db,
+        entityKind: AuditEntityKind.record,
+        entityId: id,
+        recordDisplayId: record.transactionId,
+        action: AuditAction.record_settle,
+        changedAt: now,
+        newValue: jsonEncode({
+          'writeOffAmount': derivedWriteOff.paise,
+          'settledDate': effectiveSettledDate.toIsoDateString(),
+          'calculatedInterest': calcInterest.paise,
+        }),
+      );
 
       return record.copyWith(
         status: RecordStatus.settled,
@@ -1875,18 +2251,18 @@ class DriftRecordRepository implements RecordRepository {
       if (record == null) {
         throw RecordNotFoundException('record', id);
       }
+      if (!record.status.isSettled) {
+        throw RecordStatusException(
+          recordId: id,
+          expectedStatus: RecordStatus.settled.name,
+          actualStatus: record.status.name,
+        );
+      }
       if (record.updatedAt != loadedUpdatedAt) {
         throw StaleRecordException(
           recordId: id,
           loadedUpdatedAt: loadedUpdatedAt,
           currentUpdatedAt: record.updatedAt,
-        );
-      }
-      if (!record.status.isSettled) {
-        throw RecordStatusException(
-          recordId: id,
-          expectedStatus: 'settled',
-          actualStatus: record.status.name,
         );
       }
 
@@ -1928,6 +2304,7 @@ class DriftRecordRepository implements RecordRepository {
       final reopenedDraft = LedgerRecord(
         id: record.id,
         transactionId: record.transactionId,
+        txnSeq: record.txnSeq,
         type: record.type,
         borrowerId: record.borrowerId,
         lenderId: record.lenderId,
@@ -1958,28 +2335,26 @@ class DriftRecordRepository implements RecordRepository {
 
       final splitDiff = computeSplitDiff(record.payments, reallocated);
 
-      await db.into(db.recordAudit).insert(
-            RecordAuditCompanion(
-              id: Value(AppDatabase.newId()),
-              entityKind: const Value(AuditEntityKind.record),
-              entityId: Value(id),
-              recordDisplayId: Value(record.transactionId),
-              action: const Value(AuditAction.record_reopen),
-              changedAt: Value(now),
-              oldValue: Value(jsonEncode({
-                'status': record.status.name,
-                if (record.settledDate != null)
-                  'settledDate': record.settledDate!.toIsoDateString(),
-                if (record.calculatedInterest != null)
-                  'calculatedInterest': record.calculatedInterest!.paise,
-                if (splitDiff != null) 'paymentSplits': splitDiff.oldSplits,
-              })),
-              newValue: Value(jsonEncode({
-                'status': RecordStatus.active.name,
-                if (splitDiff != null) 'paymentSplits': splitDiff.newSplits,
-              })),
-            ),
-          );
+      await appendChainedAuditEntry(
+        db,
+        entityKind: AuditEntityKind.record,
+        entityId: id,
+        recordDisplayId: record.transactionId,
+        action: AuditAction.record_reopen,
+        changedAt: now,
+        oldValue: jsonEncode({
+          'status': record.status.name,
+          if (record.settledDate != null)
+            'settledDate': record.settledDate!.toIsoDateString(),
+          if (record.calculatedInterest != null)
+            'calculatedInterest': record.calculatedInterest!.paise,
+          if (splitDiff != null) 'paymentSplits': splitDiff.oldSplits,
+        }),
+        newValue: jsonEncode({
+          'status': RecordStatus.active.name,
+          if (splitDiff != null) 'paymentSplits': splitDiff.newSplits,
+        }),
+      );
 
       return reopenedDraft.copyWith(payments: reallocated);
     }));
@@ -2040,6 +2415,7 @@ class DriftRecordRepository implements RecordRepository {
   Map<String, dynamic> _serializeItemForAudit(domain.LedgerItem item) {
     return {
       'id': item.id,
+      'sortOrder': item.sortOrder,
       'name': item.name,
       'itemCategory': item.itemCategory,
       if (item.description != null) 'description': item.description,

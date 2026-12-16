@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../clock/clock.dart';
 import '../security/app_lock_controller.dart';
 import '../security/pin_hasher.dart';
+import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Top-level security gate rendered above the navigator when App Lock is engaged

@@ -18,6 +18,7 @@ import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
 import 'package:money_lending/core/security/app_lock_controller.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/features/settings/ui/settings_screen.dart';
 import 'package:path/path.dart' as p;

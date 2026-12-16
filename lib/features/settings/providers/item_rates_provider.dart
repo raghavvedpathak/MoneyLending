@@ -14,36 +14,46 @@ import '../../../core/ui/ui_state.dart';
 class ItemRatesViewData {
   const ItemRatesViewData({
     required this.today,
-    required this.sortedRates,
+    required this.categories,
+    required this.defaultItemCategory,
   });
 
   final DateOnly today;
-  final List<ItemRate> sortedRates;
+  final List<ItemCategoryRate> categories;
+  final String defaultItemCategory;
+
+  List<ItemRate> get sortedRates => [
+        for (final c in categories)
+          if (c.rate != null) c.rate!,
+      ];
 }
 
 class ItemRatesNotifier extends Notifier<UiState<ItemRatesViewData>> {
   @override
   UiState<ItemRatesViewData> build() {
     final today = ref.watch(todayProvider);
-    final ratesAsync = ref.watch(currentRatesProvider);
+    final categoriesAsync = ref.watch(itemCategoriesProvider);
+    final settingsAsync = ref.watch(appSettingsProvider);
 
-    if (ratesAsync.hasError) {
-      return UiState.error(ratesAsync.error.toString());
+    if (categoriesAsync.hasError) {
+      return UiState.error(categoriesAsync.error.toString());
     }
-    final rates = ratesAsync.asData?.value;
-    if (rates == null) {
+    if (settingsAsync.hasError) {
+      return UiState.error(settingsAsync.error.toString());
+    }
+
+    final categories = categoriesAsync.asData?.value;
+    final settings = settingsAsync.asData?.value;
+    if (categories == null || settings == null) {
       return const UiState.loading();
     }
 
-    final sorted = List<ItemRate>.from(rates)
-      ..sort(
-        (a, b) => a.itemCategory
-            .toLowerCase()
-            .compareTo(b.itemCategory.toLowerCase()),
-      );
-
     return UiState.success(
-      ItemRatesViewData(today: today, sortedRates: sorted),
+      ItemRatesViewData(
+        today: today,
+        categories: categories,
+        defaultItemCategory: settings.defaultItemCategory,
+      ),
     );
   }
 
@@ -57,21 +67,40 @@ class ItemRatesNotifier extends Notifier<UiState<ItemRatesViewData>> {
     return null;
   }
 
-  /// Adds a brand-new item category and starting rate (D35, D50, D68).
+  /// Updates `settings.defaultItemCategory` to any listed category (D81).
+  Future<void> setDefaultItemCategory(String categoryName) async {
+    await ref
+        .read(settingsRepositoryProvider)
+        .setDefaultItemCategory(categoryName);
+  }
+
+  /// Adds a brand-new item category with today's rate (Step 5, D35, D68, D81).
+  /// Runs all four checks in the notifier (counting built-in Gold & Silver even without a rate).
   Future<String?> addCategoryRate({
     required String name,
     required Money? rate,
-    required DateOnly? effectiveDate,
-    required List<ItemRate> existingRates,
+    DateOnly? effectiveDate,
+    List<ItemCategoryRate>? existingCategories,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       return AppText.errorCategoryNameBlank;
     }
     final normalized = trimmed.toLowerCase();
-    if (existingRates.any(
-      (r) => r.itemCategory.trim().toLowerCase() == normalized,
-    )) {
+
+    final listed = existingCategories ??
+        (state.dataOrNull?.categories ??
+            [
+              for (final b in builtInItemCategories)
+                ItemCategoryRate(category: b),
+            ]);
+
+    final alreadyExists = listed.any(
+          (c) => c.category.trim().toLowerCase() == normalized,
+        ) ||
+        builtInItemCategories.any((b) => b.toLowerCase() == normalized);
+
+    if (alreadyExists) {
       return AppText.errorCategoryAlreadyExists;
     }
 
@@ -102,7 +131,7 @@ class ItemRatesNotifier extends Notifier<UiState<ItemRatesViewData>> {
     }
   }
 
-  /// Updates an existing category's rate on [effectiveDate] (D35, D68).
+  /// Adds or updates a listed category's rate on [effectiveDate] (D35, D68, D81).
   Future<String?> updateCategoryRate({
     required String category,
     required Money? rate,

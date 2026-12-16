@@ -1,48 +1,48 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/providers/repository_providers.dart';
+import 'app_text.dart';
 import 'app_ui.dart';
 
-/// Shows an in-app warning banner when backups need attention (§Step 10, D39, D66):
-/// - no backup folder configured
-/// - last automatic or manual backup failed (`lastBackupError`)
-/// - non-empty DB with unbacked-up edits (`dataRevision > backedUpRevision`)
-///   for > 3 days or never backed up
-class BackupReminderBanner extends ConsumerWidget {
-  final VoidCallback? onOpenBackupSettings;
-
+/// Pure presentational in-app warning banner when backups need attention (Step 10, D66).
+///
+/// Data is supplied by the owning screen's state/app wiring so `core/ui` never
+/// imports `core/data` (Step 1 UI boundary).
+class BackupReminderBanner extends StatelessWidget {
   const BackupReminderBanner({
     super.key,
+    required this.shouldShow,
+    required this.hasFolder,
+    required this.hasError,
+    this.lastBackupError,
     this.onOpenBackupSettings,
   });
 
+  final bool shouldShow;
+  final bool hasFolder;
+  final bool hasError;
+  final String? lastBackupError;
+  final VoidCallback? onOpenBackupSettings;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final status = ref.watch(backupReminderStatusProvider);
-    if (!status.shouldShow) {
+  Widget build(BuildContext context) {
+    if (!shouldShow) {
       return const SizedBox.shrink();
     }
 
-    final hasFolder = status.hasFolder;
-    final hasError = status.hasError;
-
     final String message;
     if (!hasFolder) {
-      message =
-          '${AppText.noBackupFolderSet}. Choose a backup folder in Settings to keep your ledger and photos safe.';
+      message = AppText.backupReminderNoFolderMessage;
     } else if (hasError) {
-      message = 'Last backup failed: ${status.lastBackupError}';
+      message = AppText.formatBackupReminderFailed(lastBackupError ?? '');
     } else {
       message = AppText.bannerBackupReminder;
     }
 
     final theme = Theme.of(context);
     final semantic = context.appColors;
-    final isError = hasError;
     final bgColor =
-        isError ? semantic.redContainer : semantic.amberContainer;
-    final fgColor = isError ? semantic.red : semantic.amber;
+        hasError ? semantic.redContainer : semantic.amberContainer;
+    final fgColor = hasError ? semantic.red : semantic.amber;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTokens.space12),
@@ -58,9 +58,8 @@ class BackupReminderBanner extends ConsumerWidget {
             Expanded(
               child: Text(
                 message,
-                style: theme.textTheme.bodySmall?.copyWith(
+                style: theme.textTheme.labelMedium?.copyWith(
                   color: theme.colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -70,7 +69,9 @@ class BackupReminderBanner extends ConsumerWidget {
                 key: const Key('backup_reminder_action_button'),
                 size: AppButtonSize.sm,
                 onPressed: onOpenBackupSettings,
-                child: Text(hasFolder ? AppText.actionBackUpNow : 'Set up'),
+                child: Text(
+                  hasFolder ? AppText.actionBackUpNow : AppText.actionSetUp,
+                ),
               ),
             ],
           ],

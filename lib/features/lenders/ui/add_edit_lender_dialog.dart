@@ -4,10 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/domain/enums.dart';
 import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/party.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/lender_list_provider.dart';
 
-/// Modal dialog/sheet to create or edit a Lender (Step 1, D63, D67, G.6 Gate 13).
+/// Modal dialog/sheet to create or edit a Lender (Step 1, D63, D67, D82, G.6 Gate 13).
 class AddEditLenderDialog extends ConsumerStatefulWidget {
   const AddEditLenderDialog({
     super.key,
@@ -72,29 +73,36 @@ class _AddEditLenderDialogState extends ConsumerState<AddEditLenderDialog> {
         _phoneController.text != initPhone;
   }
 
-  Future<void> _requestClose() async {
-    if (_isSaving) return;
-    if (!_hasUnsavedChanges) {
-      Navigator.of(context).pop<Lender?>(null);
-      return;
-    }
-    final discard = await showDiscardChangesDialog(context);
-    if (discard && mounted) {
+  void _closeConfirmed() {
+    if (mounted) {
       Navigator.of(context).pop<Lender?>(null);
     }
   }
 
+  Future<void> _requestClose() async {
+    if (_isSaving) return;
+    if (!_hasUnsavedChanges) {
+      _closeConfirmed();
+      return;
+    }
+    final discard = await showDiscardChangesDialog(context);
+    if (discard && mounted) {
+      _closeConfirmed();
+    }
+  }
+
   Future<void> _save() async {
+    if (_isSaving) return;
     final trimmedName = _nameController.text.trim();
     final trimmedInst = _institutionController.text.trim();
 
     String? nameErr;
     String? instErr;
     if (trimmedName.isEmpty) {
-      nameErr = 'Name cannot be blank';
+      nameErr = AppText.errorNameBlank;
     }
     if (_lenderType.isInstitution && trimmedInst.isEmpty) {
-      instErr = 'Institution details are required';
+      instErr = AppText.errorInstitutionDetailsRequired;
     }
 
     if (nameErr != null || instErr != null) {
@@ -127,9 +135,9 @@ class _AddEditLenderDialogState extends ConsumerState<AddEditLenderDialog> {
         setState(() {
           _isSaving = false;
           if (e.field == 'institutionDetails') {
-            _institutionError = 'Institution details are required';
+            _institutionError = AppText.errorInstitutionDetailsRequired;
           } else {
-            _nameError = 'Name cannot be blank';
+            _nameError = AppText.errorNameBlank;
           }
         });
       }
@@ -148,130 +156,131 @@ class _AddEditLenderDialogState extends ConsumerState<AddEditLenderDialog> {
     final isEdit = widget.lender != null;
     final theme = Theme.of(context);
 
-    return UnsavedChangesPopScope(
+    return AppFormScope(
       hasUnsavedChanges: _hasUnsavedChanges && !_isSaving,
-      child: AppShortcuts(
-        onClose: _requestClose,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            AppTokens.space24,
-            AppTokens.space24,
-            AppTokens.space24,
-            AppTokens.space24 + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      isEdit ? 'Edit Lender' : 'New Lender',
-                      style: theme.textTheme.titleLarge,
-                    ),
+      onSubmit: _save,
+      onCancel: _closeConfirmed,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          AppTokens.space24,
+          AppTokens.space24,
+          AppTokens.space24,
+          AppTokens.space24 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isEdit ? AppText.editLenderTitle : AppText.newLenderTitle,
+                    style: theme.textTheme.titleLarge,
                   ),
-                  AppIconButton.ghost(
-                    enabled: !_isSaving,
-                    onPressed: _requestClose,
-                    icon: const Icon(AppIcons.close),
-                  ),
-                ],
-              ),
-              const Gap(AppTokens.space12),
-              AppTabs<LenderType>(
-                value: _lenderType,
-                onChanged: (next) {
-                  if (_isSaving) return;
-                  setState(() {
-                    _lenderType = next;
-                    _institutionError = null;
-                  });
-                },
-                tabs: const [
-                  AppTab(
-                    value: LenderType.individual,
-                    leading: Icon(AppIcons.person, size: 16),
-                    child: Text(
-                      AppText.lenderTypeIndividual,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  AppTab(
-                    value: LenderType.institution,
-                    leading: Icon(AppIcons.lenders, size: 16),
-                    child: Text(
-                      AppText.lenderTypeInstitution,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const Gap(AppTokens.space16),
-              AppFormField(
-                label: 'Name *',
-                errorText: _nameError,
-                child: AppInput(
-                  key: const Key('lender_name_field'),
-                  controller: _nameController,
-                  enabled: !_isSaving,
-                  textInputAction: TextInputAction.next,
-                  onChanged: (_) => setState(() => _nameError = null),
                 ),
-              ),
-              if (_lenderType.isInstitution) ...[
-                const Gap(AppTokens.space12),
-                AppFormField(
-                  label: 'Institution details *',
-                  errorText: _institutionError,
-                  child: AppInput(
-                    key: const Key('lender_institution_field'),
-                    controller: _institutionController,
-                    enabled: !_isSaving,
-                    textInputAction: TextInputAction.next,
-                    onChanged: (_) => setState(() => _institutionError = null),
+                AppIconButton.ghost(
+                  enabled: !_isSaving,
+                  onPressed: _requestClose,
+                  icon: const Icon(AppIcons.close),
+                ),
+              ],
+            ),
+            const Gap(AppTokens.space12),
+            AppTabs<LenderType>(
+              value: _lenderType,
+              onChanged: (next) {
+                if (_isSaving) return;
+                setState(() {
+                  _lenderType = next;
+                  _institutionError = null;
+                });
+              },
+              tabs: const [
+                AppTab(
+                  value: LenderType.individual,
+                  leading: Icon(AppIcons.person, size: AppTokens.iconSizeSmall),
+                  child: Text(
+                    AppText.lenderTypeIndividual,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                AppTab(
+                  value: LenderType.institution,
+                  leading: Icon(
+                    AppIcons.lenders,
+                    size: AppTokens.iconSizeSmall,
+                  ),
+                  child: Text(
+                    AppText.lenderTypeInstitution,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
+            ),
+            const Gap(AppTokens.space16),
+            AppFormField(
+              label: AppText.fieldNameRequired,
+              errorText: _nameError,
+              child: AppTextField(
+                key: const Key('lender_name_field'),
+                controller: _nameController,
+                enabled: !_isSaving,
+                onChanged: (_) => setState(() => _nameError = null),
+              ),
+            ),
+            if (_lenderType.isInstitution) ...[
               const Gap(AppTokens.space12),
               AppFormField(
-                label: 'Phone (optional)',
-                child: AppInput(
-                  key: const Key('lender_phone_field'),
-                  controller: _phoneController,
+                label: AppText.fieldInstitutionDetailsRequired,
+                errorText: _institutionError,
+                child: AppTextField(
+                  key: const Key('lender_institution_field'),
+                  controller: _institutionController,
                   enabled: !_isSaving,
-                  keyboardType: TextInputType.phone,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _save(),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => setState(() => _institutionError = null),
                 ),
               ),
-              const Gap(AppTokens.space24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  AppButton.ghost(
-                    enabled: !_isSaving,
-                    onPressed: _requestClose,
-                    child: const Text(AppText.actionCancel),
-                  ),
-                  const Gap(AppTokens.space8),
-                  AppButton(
-                    key: const Key('lender_save_btn'),
-                    enabled: !_isSaving,
-                    onPressed: _save,
-                    child: _isSaving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text(AppText.actionSave),
-                  ),
-                ],
-              ),
             ],
-          ),
+            const Gap(AppTokens.space12),
+            AppFormField(
+              label: AppText.fieldPhoneOptional,
+              child: AppTextField(
+                key: const Key('lender_phone_field'),
+                controller: _phoneController,
+                enabled: !_isSaving,
+                keyboardType: TextInputType.phone,
+                isLastField: true,
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const Gap(AppTokens.space24),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                AppButton.ghost(
+                  enabled: !_isSaving,
+                  onPressed: _requestClose,
+                  child: const Text(AppText.actionCancel),
+                ),
+                const Gap(AppTokens.space8),
+                AppButton(
+                  key: const Key('lender_save_btn'),
+                  enabled: !_isSaving,
+                  onPressed: _save,
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: AppTokens.iconSizeSmall,
+                          height: AppTokens.iconSizeSmall,
+                          child: CircularProgressIndicator(
+                            strokeWidth: AppTokens.space2,
+                          ),
+                        )
+                      : const Text(AppText.actionSave),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

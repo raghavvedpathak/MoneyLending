@@ -4,10 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/photo_store.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/borrower_list_provider.dart';
 
-/// Modal dialog/sheet to create or edit a Borrower (Step 1, Step 5, D30–D33, D63).
+/// Modal dialog/sheet to create or edit a Borrower (Step 1, Step 5, D30–D33, D63, D82).
 class AddEditBorrowerDialog extends ConsumerStatefulWidget {
   const AddEditBorrowerDialog({
     super.key,
@@ -145,9 +146,10 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
   }
 
   Future<void> _save() async {
+    if (_isSaving) return;
     final trimmedName = _nameController.text.trim();
     if (trimmedName.isEmpty) {
-      setState(() => _nameError = 'Name cannot be blank');
+      setState(() => _nameError = AppText.errorNameBlank);
       return;
     }
 
@@ -174,7 +176,7 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
       if (mounted) {
         setState(() {
           _isSaving = false;
-          _nameError = 'Name cannot be blank';
+          _nameError = AppText.errorNameBlank;
         });
       }
     } on Object catch (e) {
@@ -200,180 +202,192 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
         : (widget.borrower?.name ?? 'B');
     final initial =
         initialsSource.isNotEmpty ? initialsSource[0].toUpperCase() : 'B';
+    final avatarDiameter = AppTokens.space48 + AppTokens.space40;
+    final avatarRadius = avatarDiameter / 2;
 
-    return UnsavedChangesPopScope(
+    return AppFormScope(
       hasUnsavedChanges: _hasUnsavedChanges && !_isSaving,
-      onDiscard: _discardAndClose,
-      child: AppShortcuts(
-        onClose: _requestClose,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            AppTokens.space24,
-            AppTokens.space24,
-            AppTokens.space24,
-            AppTokens.space24 + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      isEdit ? 'Edit Borrower' : 'New Borrower',
-                      style: theme.textTheme.titleLarge,
-                    ),
+      onSubmit: _save,
+      onCancel: _discardAndClose,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          AppTokens.space24,
+          AppTokens.space24,
+          AppTokens.space24,
+          AppTokens.space24 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isEdit
+                        ? AppText.editBorrowerTitle
+                        : AppText.newBorrowerTitle,
+                    style: theme.textTheme.titleLarge,
                   ),
-                  AppIconButton.ghost(
-                    enabled: !_isSaving,
-                    onPressed: _requestClose,
-                    icon: const Icon(AppIcons.close),
-                  ),
-                ],
-              ),
-              const Gap(AppTokens.space16),
-              Center(
-                child: KeyedSubtree(
-                  key: ValueKey('dialog_avatar_${activePath ?? 'none'}'),
-                  child: hasPhoto
-                      ? LazyPhotoThumbnail(
-                          relativePath: activePath,
-                          photoStore: photoStore,
-                          width: 88,
-                          height: 88,
-                          isCircular: true,
-                          placeholder: AppCircleAvatar(
-                            radius: 44,
-                            child: Text(initial),
-                          ),
-                        )
-                      : AppCircleAvatar(
-                          radius: 44,
+                ),
+                AppIconButton.ghost(
+                  enabled: !_isSaving,
+                  onPressed: _requestClose,
+                  icon: const Icon(AppIcons.close),
+                ),
+              ],
+            ),
+            const Gap(AppTokens.space16),
+            Center(
+              child: KeyedSubtree(
+                key: ValueKey('dialog_avatar_${activePath ?? 'none'}'),
+                child: hasPhoto
+                    ? LazyPhotoThumbnail(
+                        relativePath: activePath,
+                        photoStore: photoStore,
+                        width: avatarDiameter,
+                        height: avatarDiameter,
+                        isCircular: true,
+                        placeholder: AppCircleAvatar(
+                          radius: avatarRadius,
                           child: Text(initial),
                         ),
-                ),
-              ),
-              const Gap(AppTokens.space12),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: AppTokens.space8,
-                runSpacing: AppTokens.space8,
-                children: [
-                  if (canTakePhoto)
-                    AppButton.outline(
-                      key: const Key('borrower_photo_take_btn'),
-                      size: AppButtonSize.sm,
-                      enabled: !_isSaving,
-                      onPressed: () => _acquirePhoto(fromCamera: true),
-                      leading: const Icon(AppIcons.camera, size: 16),
-                      child: const Text(
-                        AppText.photoTake,
-                        softWrap: true,
-                        textAlign: TextAlign.center,
+                      )
+                    : AppCircleAvatar(
+                        radius: avatarRadius,
+                        child: Text(initial),
                       ),
-                    ),
+              ),
+            ),
+            const Gap(AppTokens.space12),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppTokens.space8,
+              runSpacing: AppTokens.space8,
+              children: [
+                if (canTakePhoto)
                   AppButton.outline(
-                    key: const Key('borrower_photo_choose_btn'),
+                    key: const Key('borrower_photo_take_btn'),
                     size: AppButtonSize.sm,
                     enabled: !_isSaving,
-                    onPressed: () => _acquirePhoto(fromCamera: false),
-                    leading: const Icon(AppIcons.photo, size: 16),
+                    onPressed: () => _acquirePhoto(fromCamera: true),
+                    leading: const Icon(
+                      AppIcons.camera,
+                      size: AppTokens.iconSizeSmall,
+                    ),
                     child: const Text(
-                      AppText.photoChooseFromStorage,
+                      AppText.photoTake,
                       softWrap: true,
                       textAlign: TextAlign.center,
                     ),
                   ),
-                  if (hasPhoto)
-                    AppButton.ghost(
-                      key: const Key('borrower_photo_remove_btn'),
-                      size: AppButtonSize.sm,
-                      enabled: !_isSaving,
-                      onPressed: _removePhoto,
-                      leading: const Icon(AppIcons.delete, size: 16),
-                      child: const Text(AppText.photoRemove),
+                AppButton.outline(
+                  key: const Key('borrower_photo_choose_btn'),
+                  size: AppButtonSize.sm,
+                  enabled: !_isSaving,
+                  onPressed: () => _acquirePhoto(fromCamera: false),
+                  leading: const Icon(
+                    AppIcons.photo,
+                    size: AppTokens.iconSizeSmall,
+                  ),
+                  child: const Text(
+                    AppText.photoChooseFromStorage,
+                    softWrap: true,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                if (hasPhoto)
+                  AppButton.ghost(
+                    key: const Key('borrower_photo_remove_btn'),
+                    size: AppButtonSize.sm,
+                    enabled: !_isSaving,
+                    onPressed: _removePhoto,
+                    leading: const Icon(
+                      AppIcons.delete,
+                      size: AppTokens.iconSizeSmall,
                     ),
-                ],
-              ),
+                    child: const Text(AppText.photoRemove),
+                  ),
+              ],
+            ),
+            const Gap(AppTokens.space8),
+            Text(
+              AppText.borrowerPhotoConsentNotice,
+              key: const Key('borrower_photo_consent_text'),
+              style: theme.textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            if (_photoError != null) ...[
               const Gap(AppTokens.space8),
               Text(
-                AppText.borrowerPhotoConsentNotice,
-                key: const Key('borrower_photo_consent_text'),
-                style: theme.textTheme.bodySmall,
+                _photoError!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
                 textAlign: TextAlign.center,
               ),
-              if (_photoError != null) ...[
+            ],
+            const Gap(AppTokens.space16),
+            AppFormField(
+              label: AppText.fieldNameRequired,
+              errorText: _nameError,
+              child: AppTextField(
+                key: const Key('borrower_name_field'),
+                controller: _nameController,
+                enabled: !_isSaving,
+                onChanged: (_) => setState(() => _nameError = null),
+              ),
+            ),
+            const Gap(AppTokens.space12),
+            AppFormField(
+              label: AppText.fieldPhoneOptional,
+              child: AppTextField(
+                key: const Key('borrower_phone_field'),
+                controller: _phoneController,
+                enabled: !_isSaving,
+                keyboardType: TextInputType.phone,
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const Gap(AppTokens.space12),
+            AppFormField(
+              label: AppText.fieldAddressOptional,
+              child: AppTextField(
+                key: const Key('borrower_address_field'),
+                controller: _addressController,
+                enabled: !_isSaving,
+                multiline: true,
+                maxLines: 2,
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const Gap(AppTokens.space24),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                AppButton.ghost(
+                  enabled: !_isSaving,
+                  onPressed: _requestClose,
+                  child: const Text(AppText.actionCancel),
+                ),
                 const Gap(AppTokens.space8),
-                Text(
-                  _photoError!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                  textAlign: TextAlign.center,
+                AppButton(
+                  key: const Key('borrower_save_btn'),
+                  enabled: !_isSaving,
+                  onPressed: _save,
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: AppTokens.iconSizeSmall,
+                          height: AppTokens.iconSizeSmall,
+                          child: CircularProgressIndicator(
+                            strokeWidth: AppTokens.space2,
+                          ),
+                        )
+                      : const Text(AppText.actionSave),
                 ),
               ],
-              const Gap(AppTokens.space16),
-              AppFormField(
-                label: 'Name *',
-                errorText: _nameError,
-                child: AppInput(
-                  key: const Key('borrower_name_field'),
-                  controller: _nameController,
-                  enabled: !_isSaving,
-                  textInputAction: TextInputAction.next,
-                  onChanged: (_) => setState(() => _nameError = null),
-                ),
-              ),
-              const Gap(AppTokens.space12),
-              AppFormField(
-                label: 'Phone (optional)',
-                child: AppInput(
-                  key: const Key('borrower_phone_field'),
-                  controller: _phoneController,
-                  enabled: !_isSaving,
-                  keyboardType: TextInputType.phone,
-                  textInputAction: TextInputAction.next,
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-              const Gap(AppTokens.space12),
-              AppFormField(
-                label: 'Address (optional)',
-                child: AppInput(
-                  key: const Key('borrower_address_field'),
-                  controller: _addressController,
-                  enabled: !_isSaving,
-                  maxLines: 2,
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-              const Gap(AppTokens.space24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  AppButton.ghost(
-                    enabled: !_isSaving,
-                    onPressed: _requestClose,
-                    child: const Text(AppText.actionCancel),
-                  ),
-                  const Gap(AppTokens.space8),
-                  AppButton(
-                    key: const Key('borrower_save_btn'),
-                    enabled: !_isSaving,
-                    onPressed: _save,
-                    child: _isSaving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text(AppText.actionSave),
-                  ),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -22,6 +22,17 @@ class DateOnly implements Comparable<DateOnly> {
     return value;
   }
 
+  static DateOnly _validated(int y, int m, int d, String raw) {
+    if (m < 1 || m > 12 || d < 1 || d > 31) {
+      throw FormatException('Invalid calendar date: "$raw"');
+    }
+    final check = DateTime.utc(y, m, d);
+    if (check.year != y || check.month != m || check.day != d) {
+      throw FormatException('Invalid calendar date: "$raw"');
+    }
+    return DateOnly(y, m, d);
+  }
+
   factory DateOnly.parse(String text) {
     final trimmed = text.trim();
     if (trimmed.length < 10) {
@@ -32,7 +43,7 @@ class DateOnly implements Comparable<DateOnly> {
       final m = _parsePositiveDigits(trimmed, 5, 2);
       final d = _parsePositiveDigits(trimmed, 8, 2);
       if (y >= 0 && m >= 0 && d >= 0) {
-        return DateOnly(y, m, d);
+        return _validated(y, m, d, text);
       }
     }
     final datePart = trimmed.substring(0, 10);
@@ -44,7 +55,7 @@ class DateOnly implements Comparable<DateOnly> {
     final y = int.parse(parts[0]);
     final m = int.parse(parts[1]);
     final d = int.parse(parts[2]);
-    return DateOnly(y, m, d);
+    return _validated(y, m, d, text);
   }
 
   String toBackupString() => '${toIsoDateString()}T00:00:00';

@@ -1,4 +1,4 @@
-/// Domain exceptions for MoneyLending (Step 3, D58, D62, D68).
+/// Domain exceptions for MoneyLending (Step 2, Step 3, D58, D62, D68, D71, D81).
 ///
 /// Exceptions carry structured data (IDs, counts, dates, amounts) for UI/AppText
 /// rendering — never user-facing copy duplicated from `AppText.messageTable`.
@@ -6,6 +6,31 @@ library;
 
 import 'date_only.dart';
 import 'money.dart';
+
+/// Thrown when SQLCipher is unavailable at runtime (`PRAGMA cipher_version` empty, D71).
+class DatabaseCipherMissingException implements Exception {
+  const DatabaseCipherMissingException([
+    this.detail = 'sqlcipher_missing',
+  ]);
+
+  final String detail;
+
+  @override
+  String toString() => 'DatabaseCipherMissingException: $detail';
+}
+
+/// Thrown when an existing database file cannot be opened (missing/wrong key or corrupt, D71).
+/// Startup stops before `sweepOrphans()` and shows the unreadable-database screen.
+class DatabaseUnreadableException implements Exception {
+  const DatabaseUnreadableException([
+    this.detail = 'database_unreadable',
+  ]);
+
+  final String detail;
+
+  @override
+  String toString() => 'DatabaseUnreadableException: $detail';
+}
 
 /// Thrown when an arithmetic operation or partial product exceeds signed 64-bit range.
 class MoneyOverflowException implements Exception {
@@ -46,6 +71,16 @@ class InvalidRateException implements Exception {
 
   @override
   String toString() => 'InvalidRateException: invalid rate ${rate.paise} paise/g';
+}
+
+/// Thrown when setting a default item category that does not match any listed category (D81).
+class InvalidCategoryException implements Exception {
+  const InvalidCategoryException(this.name);
+
+  final String name;
+
+  @override
+  String toString() => 'InvalidCategoryException: unknown category "$name"';
 }
 
 /// Thrown when image validation fails (size, format, or pixel limit).
@@ -251,6 +286,8 @@ class RefundDueException implements Exception {
   final String recordId;
   final int overpaymentPaise;
 
+  Money get amount => Money(overpaymentPaise);
+
   @override
   String toString() =>
       'RefundDueException: Record $recordId has overpayment of $overpaymentPaise paise';
@@ -310,7 +347,7 @@ class BackupValidationException implements Exception {
   }
 }
 
-/// Thrown when a chosen backup folder is inside the app's own data directory (D38).
+/// Thrown when a chosen backup folder is invalid (inside app data D38 or not Documents D78).
 /// User-visible wording comes from `AppText` (never stored on the exception).
 class BackupFolderException implements Exception {
   const BackupFolderException([this.detail = 'folder_inside_app_data']);
@@ -319,4 +356,64 @@ class BackupFolderException implements Exception {
 
   @override
   String toString() => 'BackupFolderException: $detail';
+}
+
+/// Thrown when available disk space is below the Step 10 free-space guard (D89).
+class InsufficientDiskSpaceException implements Exception {
+  const InsufficientDiskSpaceException({
+    required this.requiredBytes,
+    required this.availableBytes,
+  });
+
+  final int requiredBytes;
+  final int availableBytes;
+
+  @override
+  String toString() =>
+      'InsufficientDiskSpaceException: required $requiredBytes, available $availableBytes';
+}
+
+/// Thrown when an encrypted backup or folder requires a recovery code or password (D83).
+class BackupKeyRequiredException implements Exception {
+  const BackupKeyRequiredException({
+    required this.keyIdHex,
+    required this.hasPassword,
+  });
+
+  final String keyIdHex;
+  final bool hasPassword;
+
+  @override
+  String toString() => 'BackupKeyRequiredException: key $keyIdHex';
+}
+
+/// Thrown when a recovery code or backup password fails key verification (D83).
+class BackupEncryptionException implements Exception {
+  const BackupEncryptionException([this.code = 'wrong_secret']);
+
+  final String code;
+
+  @override
+  String toString() => 'BackupEncryptionException: $code';
+}
+
+/// Thrown when a backup envelope, chunk authentication tag, gzip stream, or manifest fails (D83, D84).
+class BackupDamagedException implements Exception {
+  const BackupDamagedException([this.detail = 'backup_damaged']);
+
+  final String detail;
+
+  @override
+  String toString() => 'BackupDamagedException: $detail';
+}
+
+/// Thrown when a Backup Envelope has `envelopeVersion > 1` (D83).
+class BackupEnvelopeVersionException implements Exception {
+  const BackupEnvelopeVersionException(this.envelopeVersion);
+
+  final int envelopeVersion;
+
+  @override
+  String toString() =>
+      'BackupEnvelopeVersionException: unsupported envelopeVersion $envelopeVersion';
 }

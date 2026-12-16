@@ -5,12 +5,11 @@ import '../../../core/clock/today_provider.dart';
 import '../../../core/domain/date_only.dart';
 import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/ledger_record.dart';
-import '../../../core/domain/money.dart';
-import '../../../core/format/format.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/record_detail_provider.dart';
 
-/// Settle dialog/sheet (Step 7, D54, D70).
+/// Settle dialog/sheet (Step 7, D54, D70, D82).
 class SettleDialog extends ConsumerStatefulWidget {
   const SettleDialog({
     super.key,
@@ -56,6 +55,7 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
   }
 
   Future<void> _confirmSettle(LedgerRecord record, DateOnly today) async {
+    if (_isSaving) return;
     final dateValid = _dateKey.currentState?.validateNow() ?? true;
     final settledOn = _settledDate;
     if (!dateValid || settledOn == null || _dateError != null) return;
@@ -72,7 +72,7 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
       return;
     }
 
-    if (fin.totalDue > Money.zero) {
+    if (preview.hasUnpaidBalance) {
       final confirmed = await showAppDialog<bool>(
         context: context,
         builder: (dialogContext) => AppDialog.alert(
@@ -120,7 +120,7 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
       if (!mounted) return;
       setState(() {
         _isSaving = false;
-        _errorText = 'Record is already ${e.actualStatus}.';
+        _errorText = AppText.formatRecordAlreadyStatus(e.actualStatus);
       });
     } on ItemPledgedException catch (e) {
       if (mounted) {
@@ -129,12 +129,12 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
           _errorText = e.toString();
         });
       }
-    } on RefundDueException {
+    } on RefundDueException catch (e) {
       final labels = RecordLabels.forType(record.type);
       if (mounted) {
         setState(() {
           _isSaving = false;
-          _errorText = labels.formatSettleRefund(fin.overpaymentAmount);
+          _errorText = labels.formatSettleRefund(e.amount);
         });
       }
     } on Object catch (e) {
@@ -161,9 +161,15 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
     final fin = preview.financials;
     final theme = Theme.of(context);
     final colors = context.appColors;
+    final canConfirm = !(_isSaving ||
+        preview.hasRefundDue ||
+        _settledDate == null ||
+        _dateError != null);
 
-    return AppShortcuts(
-      onClose: _isSaving ? null : () => closeAppModal<LedgerRecord?>(context),
+    return AppFormScope(
+      onSubmit: canConfirm ? () => _confirmSettle(liveRecord, today) : null,
+      onCancel: _isSaving ? null : () => closeAppModal<LedgerRecord?>(context),
+      enablePopScope: false,
       child: SingleChildScrollView(
         key: const Key('settle_dialog'),
         padding: EdgeInsets.fromLTRB(
@@ -180,17 +186,15 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
               children: [
                 AppIconBadge(
                   icon: AppIcons.check,
-                  size: 36,
+                  size: AppTokens.space40,
                   backgroundColor: theme.colorScheme.secondaryContainer,
                   foregroundColor: theme.colorScheme.secondary,
                 ),
                 const Gap(AppTokens.space12),
                 Expanded(
                   child: Text(
-                    '${AppText.actionSettle} ${liveRecord.transactionId}',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    AppText.formatSettleHeader(liveRecord.transactionId),
+                    style: theme.textTheme.titleMedium,
                   ),
                 ),
                 AppIconButton.ghost(
@@ -211,6 +215,7 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
                 todayForFutureCheck: today,
                 label: AppText.pdfSettledOnLabel,
                 enabled: !_isSaving,
+                isLastField: true,
                 onChanged: (d) {
                   setState(() {
                     _settledDate = d;
@@ -228,30 +233,33 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${labels.interestLabel}: ${formatCurrency(fin.totalInterest)}',
+                    AppText.formatLabelAmount(
+                      labels.interestLabel,
+                      fin.totalInterest,
+                    ),
                   ),
                   Text(
-                    '${labels.receivedLabel}: ${formatCurrency(fin.totalPaid)}',
+                    AppText.formatLabelAmount(
+                      labels.receivedLabel,
+                      fin.totalPaid,
+                    ),
                   ),
                   const Gap(AppTokens.space4),
                   if (preview.hasRefundDue)
                     Text(
                       labels.formatSettleRefund(fin.overpaymentAmount),
                       key: const Key('settle_refund_blocker_text'),
-                      style: theme.textTheme.bodySmall?.copyWith(
+                      style: theme.textTheme.labelMedium?.copyWith(
                         color: colors.red,
-                        fontWeight: FontWeight.w600,
                       ),
                     )
                   else
                     Text(
-                      fin.totalDue > Money.zero
-                          ? 'Unpaid balance (write-off): ${formatCurrency(fin.totalDue)}'
-                          : 'Balance due: ${formatCurrency(Money.zero)}',
+                      preview.hasUnpaidBalance
+                          ? AppText.formatUnpaidWriteOffPreview(fin.totalDue)
+                          : AppText.formatBalanceDueZero(),
                       key: const Key('settle_balance_preview_text'),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: theme.textTheme.titleSmall,
                     ),
                 ],
               ),
@@ -277,16 +285,15 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
                 ),
                 AppButton(
                   key: const Key('settle_confirm_btn'),
-                  enabled: !(_isSaving ||
-                      preview.hasRefundDue ||
-                      _settledDate == null ||
-                      _dateError != null),
+                  enabled: canConfirm,
                   onPressed: () => _confirmSettle(liveRecord, today),
                   child: _isSaving
                       ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          width: AppTokens.iconSizeSmall,
+                          height: AppTokens.iconSizeSmall,
+                          child: CircularProgressIndicator(
+                            strokeWidth: AppTokens.space2,
+                          ),
                         )
                       : const Text(AppText.actionSettle),
                 ),

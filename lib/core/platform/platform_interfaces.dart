@@ -181,7 +181,7 @@ abstract interface class PhotoPickerService {
 /// Alias matching Step 6.2 documentation wording.
 typedef ImagePickerService = PhotoPickerService;
 
-/// Window screenshot & Recents preview protection (Android FLAG_SECURE when app lock is enabled).
+/// Window screenshot & Recents preview protection (Android `FLAG_SECURE`: always on in release builds per D91; respects app lock otherwise).
 abstract interface class ScreenSecurityService {
   Future<void> setSecureScreenEnabled(bool enabled);
 }
@@ -189,6 +189,7 @@ abstract interface class ScreenSecurityService {
 /// Canonical notification channel IDs (D65, D69, Step 11).
 abstract final class AppNotificationChannels {
   static const String alerts = 'moneylending_alerts';
+  @Deprecated('Removed in Rev 6.30 D80 — delete after Phase 10 cleanup')
   static const String overshoot = 'moneylending_overshoot';
   static const String backup = 'moneylending_backup';
   static const String backupFailed = 'moneylending_backup_failed';
@@ -200,7 +201,9 @@ abstract final class AppNotificationIds {
   static const int backupFailed = 2002;
   static const int overdueGroupSummary = 3000;
   static const int overdueBase = 3001;
+  @Deprecated('Removed in Rev 6.30 D80 — delete after Phase 10 cleanup')
   static const int overshootGroupSummary = 4000;
+  @Deprecated('Removed in Rev 6.30 D80 — delete after Phase 10 cleanup')
   static const int overshootBase = 4001;
 }
 
@@ -220,4 +223,12 @@ abstract interface class NotificationService {
   Future<void> cancel(int notificationId);
   Future<String?> getInitialRoutePayload();
   void setRoutePayloadHandler(void Function(String payload)? handler);
+}
+
+/// Platform free-space check service (D89, Step 10 Free-space guard).
+/// Android implements via `StatFs` MethodChannel; Windows via `win32` `GetDiskFreeSpaceEx`.
+/// Returns `null` only if the platform cannot report free space.
+abstract interface class DiskSpaceService {
+  Future<int?> getFreeSpaceBytes(String directoryPath);
+  Future<int?> getBackupFolderFreeSpaceBytes(BackupFolderRef ref);
 }

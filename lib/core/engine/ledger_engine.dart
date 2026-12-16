@@ -7,11 +7,11 @@
 // 4. INTEREST AND PAYMENTS: calculateInterestForPeriod, monthly interest,
 //    allocatePayment, reallocatePayments, checkPaymentInsert, checkPaymentDelete,
 //    legacyRuleTotalDue, calculateRecordFinancials, FinancialsSummaryFigures
-// 5. COLLATERAL AND RISK: usableRate, computeRecordRisks, computeCollectionAlerts,
-//    computeRiskSummary, oldestStaleRateDate, computeCollateralOverdue,
-//    lastActivityDate, getOverdue, mergeOverdueRecords, overdueBannerCount,
-//    categoriesMissingRates, resolveProfitState
-// 6. AGGREGATES: getDashboard, getBorrowerReports, getLenderReports, getMonthlyInterest
+// 5. COLLATERAL AND RISK: usableRate, oldestStaleRateDate,
+//    computeCollateralOverdue, lastActivityDate, getOverdue, mergeOverdueRecords,
+//    overdueBannerCount, categoriesMissingRates, resolveProfitState
+// 6. AGGREGATES: getDashboard, getBorrowerReports, getLenderReports,
+//    getMonthlyInterest, getProfitReport (D74)
 // 7. IDS: prefix functions, formatDisplayId, parseSequence, nextSequence,
 //    accepted ID pattern checks
 // 8. DECISION RULES: shouldNotify, shouldRunAutomaticBackup (D42/D66),
@@ -22,14 +22,17 @@ import 'dart:math' as math;
 
 import '../domain/caps.dart';
 import '../domain/dashboard_stats.dart';
+import '../domain/data_check.dart';
 import '../domain/date_only.dart';
 import '../domain/enums.dart';
 import '../domain/exceptions.dart';
 import '../domain/financials.dart';
 import '../domain/ledger_item.dart';
 import '../domain/ledger_record.dart';
+import '../domain/ledger_row.dart';
 import '../domain/money.dart';
 import '../domain/overdue.dart';
+import '../domain/party.dart';
 import '../domain/payment.dart';
 import '../domain/payment_check.dart';
 import '../domain/record_type.dart';
@@ -133,7 +136,7 @@ int roundHalfAwayFromZero(int numerator, int denominator) {
   final quotient = numVal ~/ denVal;
   final remainder = numVal.remainder(denVal).abs();
 
-  if (remainder >= (denVal + 1) ~/ 2) {
+  if (remainder >= (denVal ~/ 2) + (denVal & 1)) {
     return numVal >= 0 ? quotient + 1 : quotient - 1;
   }
   return quotient;
@@ -780,6 +783,28 @@ Financials calculateRecordFinancials(LedgerRecord record, DateOnly targetDate) {
   );
 }
 
+/// Calculates financial figures for one paged [LedgerRow] without loading items (D88).
+Financials calculateLedgerRowFinancials(LedgerRow row, DateOnly targetDate) {
+  final synthetic = LedgerRecord(
+    id: row.id,
+    transactionId: row.transactionId,
+    txnSeq: row.txnSeq,
+    type: row.type,
+    startDate: row.startDate,
+    principalAmount: row.principalAmount,
+    interestRate: row.interestRate,
+    endDate: row.endDate,
+    status: row.status,
+    settledDate: row.settledDate,
+    calculatedInterest: row.calculatedInterest,
+    linkedRecordId: row.linkedRecordId,
+    createdAt: 0,
+    updatedAt: 0,
+    payments: row.payments,
+  );
+  return calculateRecordFinancials(synthetic, targetDate);
+}
+
 Financials _calculateActiveFinancialsWithSums(
   LedgerRecord record,
   DateOnly targetDate,
@@ -938,10 +963,19 @@ PaymentCheckResult checkPaymentInsert({
           .compareTo(parseNumericSequenceFromId(b.paymentId));
     });
 
-  // Refund checks (J.3, R621-4, Step 7):
-  // (1) refundBeforePayment: running net totalPaid must never dip below zero;
-  // (2) refundTooLarge: validated against the live overpaymentAmount (`today`).
+  // Refund checks (Step 3, J.3):
+  // Checked in exact spec order: (1) refundTooLarge against live overpaymentAmount,
+  // then (2) refundBeforePayment (running net totalPaid must never dip below zero).
   if (isRefund) {
+    final liveFin = calculateRecordFinancials(record, today);
+    if (enteredAmount! > liveFin.overpaymentAmount) {
+      return PaymentCheckResult(
+        PaymentCheck.refundTooLarge,
+        onDate: date,
+        excess: liveFin.overpaymentAmount,
+      );
+    }
+
     var runningNet = Money.zero;
     for (final p in replayedPayments) {
       runningNet += p.amount;
@@ -951,15 +985,6 @@ PaymentCheckResult checkPaymentInsert({
           onDate: p.date,
         );
       }
-    }
-
-    final liveFin = calculateRecordFinancials(record, today);
-    if (enteredAmount! > liveFin.overpaymentAmount) {
-      return PaymentCheckResult(
-        PaymentCheck.refundTooLarge,
-        onDate: date,
-        excess: liveFin.overpaymentAmount,
-      );
     }
 
     return PaymentCheckResult.ok;
@@ -1131,6 +1156,7 @@ DateOnly? oldestStaleRateDate(List<ItemRate> currentRates, DateOnly today) {
 }
 
 /// Computes collection risks across all ACTIVE Borrower records (§3.3).
+@Deprecated('Removed in Rev 6.30 D80 — delete after Phase 6 Dashboard cleanup')
 List<RecordRisk> computeRecordRisks(
   List<LedgerRecord> records,
   List<ItemRate> rates,
@@ -1275,11 +1301,13 @@ List<RecordRisk> computeRecordRisks(
 }
 
 /// Risk Summary figures for Dashboard (Step 1, Step 5).
+@Deprecated('Removed in Rev 6.30 D80 — delete after Phase 6 Dashboard cleanup')
 typedef RiskSummaryFigures = ({
   int atRiskCount,
   Money totalExposure,
 });
 
+@Deprecated('Removed in Rev 6.30 D80 — delete after Phase 6 Dashboard cleanup')
 RiskSummaryFigures computeRiskSummary(List<RecordRisk> risks) {
   var count = 0;
   var exposurePaise = 0;
@@ -1293,6 +1321,7 @@ RiskSummaryFigures computeRiskSummary(List<RecordRisk> risks) {
 }
 
 /// Emits collection alerts from computed risks (§3.4); safe records omitted.
+@Deprecated('Removed in Rev 6.30 D80 — delete after Phase 6 Dashboard cleanup')
 List<CollectionAlert> alertsFromRisks(List<RecordRisk> risks) {
   final alerts = <CollectionAlert>[];
   for (final r in risks) {
@@ -1345,10 +1374,13 @@ List<CollectionAlert> alertsFromRisks(List<RecordRisk> risks) {
   return alerts;
 }
 
+@Deprecated('Removed in Rev 6.30 D80 — delete after Phase 6 Dashboard cleanup')
 List<CollectionAlert> computeCollectionAlerts(List<RecordRisk> risks) =>
     alertsFromRisks(risks);
 
-/// Collateral-based overdue check across ACTIVE Borrower AND Lender records (§3.3).
+/// Collateral-based overdue check across ACTIVE Borrower AND Lender records (§3.3, D80).
+/// Populates `lastActivityDate`, `totalDueToday`, `collateralValueToday`, and
+/// `totalDueIn2Months` for every flagged record.
 List<OverdueRecord> computeCollateralOverdue(
   List<LedgerRecord> records,
   List<ItemRate> rates,
@@ -1383,17 +1415,6 @@ List<OverdueRecord> computeCollateralOverdue(
       sums.principalPaid,
       sums.totalPaid,
     );
-
-    if (currentVal <= fin.totalDue) {
-      overdue.add(
-        OverdueRecord(
-          record: record,
-          reasons: const [OverdueReason.collateralBreachedNow],
-        ),
-      );
-      continue;
-    }
-
     final projFin = _calculateActiveFinancialsWithSums(
       record,
       projDate,
@@ -1401,11 +1422,30 @@ List<OverdueRecord> computeCollateralOverdue(
       sums.principalPaid,
       sums.totalPaid,
     );
+
+    if (currentVal <= fin.totalDue) {
+      overdue.add(
+        OverdueRecord(
+          record: record,
+          reasons: const [OverdueReason.collateralBreachedNow],
+          lastActivityDate: lastActivityDate(record),
+          totalDueToday: fin.totalDue,
+          collateralValueToday: currentVal,
+          totalDueIn2Months: projFin.totalDue,
+        ),
+      );
+      continue;
+    }
+
     if (projFin.totalDue >= currentVal) {
       overdue.add(
         OverdueRecord(
           record: record,
           reasons: const [OverdueReason.collateralProjected2Months],
+          lastActivityDate: lastActivityDate(record),
+          totalDueToday: fin.totalDue,
+          collateralValueToday: currentVal,
+          totalDueIn2Months: projFin.totalDue,
         ),
       );
     }
@@ -1424,7 +1464,7 @@ DateOnly lastActivityDate(LedgerRecord record) {
   return latest;
 }
 
-/// Activity-based overdue evaluation (default 30+ days without payment activity).
+/// Activity-based overdue evaluation (default 30+ days without payment activity, D80).
 List<OverdueRecord> getOverdue(
   List<LedgerRecord> records,
   DateOnly today, {
@@ -1433,13 +1473,17 @@ List<OverdueRecord> getOverdue(
   final overdue = <OverdueRecord>[];
   for (final r in records) {
     if (!r.status.isActive) continue;
-    final diff = daysBetween(lastActivityDate(r), today);
+    final lastAct = lastActivityDate(r);
+    final diff = daysBetween(lastAct, today);
     if (diff >= thresholdDays) {
+      final fin = calculateRecordFinancials(r, today);
       overdue.add(
         OverdueRecord(
           record: r,
           reasons: const [OverdueReason.noActivity],
           daysWithoutActivity: diff,
+          lastActivityDate: lastAct,
+          totalDueToday: fin.totalDue,
         ),
       );
     }
@@ -1459,12 +1503,21 @@ int _overdueReasonRank(OverdueReason r) {
 }
 
 /// Merges activity-based and collateral-based overdue lists into one row per record,
-/// preserving ALL active reasons ordered by severity (Step 8, Step 11A).
+/// preserving ALL active reasons (ordered by severity) and all D80 engine figures.
 List<OverdueRecord> mergeOverdueRecords(
   List<OverdueRecord> activityBased,
   List<OverdueRecord> collateralBased,
 ) {
-  final byId = <String, ({LedgerRecord record, Set<OverdueReason> reasons, int days})>{};
+  final byId = <String,
+      ({
+        LedgerRecord record,
+        Set<OverdueReason> reasons,
+        int days,
+        DateOnly? lastActivity,
+        Money totalDueToday,
+        Money? collateralValueToday,
+        Money? totalDueIn2Months,
+      })>{};
 
   void addItem(OverdueRecord o) {
     final existing = byId[o.record.id];
@@ -1473,16 +1526,25 @@ List<OverdueRecord> mergeOverdueRecords(
         record: o.record,
         reasons: {...o.reasons},
         days: o.daysWithoutActivity,
+        lastActivity: o.lastActivityDate ?? lastActivityDate(o.record),
+        totalDueToday: o.totalDueToday,
+        collateralValueToday: o.collateralValueToday,
+        totalDueIn2Months: o.totalDueIn2Months,
       );
     } else {
       existing.reasons.addAll(o.reasons);
-      if (o.daysWithoutActivity > existing.days) {
-        byId[o.record.id] = (
-          record: existing.record,
-          reasons: existing.reasons,
-          days: o.daysWithoutActivity,
-        );
-      }
+      byId[o.record.id] = (
+        record: existing.record,
+        reasons: existing.reasons,
+        days: math.max(existing.days, o.daysWithoutActivity),
+        lastActivity: existing.lastActivity ?? o.lastActivityDate,
+        totalDueToday: o.collateralValueToday != null
+            ? o.totalDueToday
+            : existing.totalDueToday,
+        collateralValueToday:
+            o.collateralValueToday ?? existing.collateralValueToday,
+        totalDueIn2Months: o.totalDueIn2Months ?? existing.totalDueIn2Months,
+      );
     }
   }
 
@@ -1500,6 +1562,10 @@ List<OverdueRecord> mergeOverdueRecords(
       record: entry.record,
       reasons: sortedReasons,
       daysWithoutActivity: entry.days,
+      lastActivityDate: entry.lastActivity,
+      totalDueToday: entry.totalDueToday,
+      collateralValueToday: entry.collateralValueToday,
+      totalDueIn2Months: entry.totalDueIn2Months,
     );
   }).toList();
 }
@@ -1516,37 +1582,85 @@ int overdueBannerCount(
   return mergeOverdueRecords(activity, collateral).length;
 }
 
-/// INTENTIONAL accrual-based profit calculation (FIX-PROFIT-SCOPE-1, §3.4):
-/// `netProfit = borrowerFinancials.totalInterest - lenderFinancials.totalInterest`.
-/// Accrual basis, deliberately: do not replace with outstandingInterest or totalDue.
+({
+  Money totalInterest,
+  Money writtenOff,
+  Money accruedFigure,
+  Money cashFigure,
+}) _profitFiguresForRecord(LedgerRecord record, DateOnly today) {
+  final f = calculateRecordFinancials(record, today);
+  final writtenOff = record.status.isSettled ? f.totalDue : Money.zero;
+  final writtenOffPrincipal =
+      record.status.isSettled ? f.outstandingPrincipal : Money.zero;
+  return (
+    totalInterest: f.totalInterest,
+    writtenOff: writtenOff,
+    accruedFigure: f.totalInterest - writtenOff,
+    cashFigure: f.interestPaid - writtenOffPrincipal,
+  );
+}
+
+/// Resolves deal-level [ProfitState] for a Lender record (§3.4, D74):
+/// - Subtracts ALL Lender records linked to the Borrower record once (never double-counting).
+/// - Accounts for write-offs on settled Borrower and Lender records.
+/// - Returns [NetProfit] ONLY when the Borrower record AND every linked Lender record
+///   are SETTLED; otherwise [InterimProfit].
+/// - Returns [NoProfit] when `linkedRecordId` is null or unresolvable.
 ProfitState resolveProfitState({
   required LedgerRecord lenderRecord,
   required DateOnly today,
   LedgerRecord? linkedRecord,
   List<LedgerRecord>? allRecords,
 }) {
-  if (lenderRecord.linkedRecordId == null) {
+  final targetId = lenderRecord.linkedRecordId;
+  if (targetId == null) {
     return const NoProfit();
   }
 
   var linked = linkedRecord;
   if (linked == null && allRecords != null) {
     for (final r in allRecords) {
-      if (r.id == lenderRecord.linkedRecordId) {
+      if (r.id == targetId && r.type == RecordType.borrower) {
         linked = r;
         break;
       }
     }
   }
-  if (linked == null) return const NoProfit();
+  if (linked == null || linked.type != RecordType.borrower) {
+    return const NoProfit();
+  }
 
-  final borrowerFin = calculateRecordFinancials(linked, today);
-  final lenderFin = calculateRecordFinancials(lenderRecord, today);
-  final profit = borrowerFin.totalInterest - lenderFin.totalInterest;
+  final dealLenders = <LedgerRecord>[];
+  if (allRecords != null) {
+    for (final r in allRecords) {
+      if (r.type == RecordType.lender && r.linkedRecordId == linked.id) {
+        dealLenders.add(r);
+      }
+    }
+  }
+  if (!dealLenders.any((r) => r.id == lenderRecord.id)) {
+    dealLenders.add(lenderRecord);
+  }
 
-  if (linked.status == RecordStatus.active) return InterimProfit(profit);
-  if (linked.status == RecordStatus.settled) return NetProfit(profit);
-  return const NoProfit();
+  final bFig = _profitFiguresForRecord(linked, today);
+  var lenderAccruedSumPaise = 0;
+  var allLendersSettled = true;
+  for (final l in dealLenders) {
+    final lFig = _profitFiguresForRecord(l, today);
+    lenderAccruedSumPaise = safeAdd(lenderAccruedSumPaise, lFig.accruedFigure.paise);
+    if (!l.status.isSettled) {
+      allLendersSettled = false;
+    }
+  }
+
+  final dealAccruedProfit = Money(
+    safeSubtract(bFig.accruedFigure.paise, lenderAccruedSumPaise),
+  );
+  final isFinal = linked.status.isSettled && allLendersSettled;
+
+  return isFinal
+      ? NetProfit(dealAccruedProfit, lenderRecordCount: dealLenders.length)
+      : InterimProfit(dealAccruedProfit, lenderRecordCount: dealLenders.length);
 }
 
 // ============================================================================
@@ -1743,6 +1857,211 @@ List<MonthlyEarning> getMonthlyInterest(List<LedgerRecord> records) {
         );
       }(),
   ];
+}
+
+/// Cash-basis monthly interest earnings from SQL-aggregated [MonthlyInterestRow]s (D88).
+/// SQL sums `payments.interestPaid` by month and record type; engine builds `MonthlyEarning`.
+List<MonthlyEarning> getMonthlyInterestFromRows(
+  Iterable<MonthlyInterestRow> rows,
+) {
+  final receivedMap = <String, Money>{};
+  final paidMap = <String, Money>{};
+  final monthsSet = <String>{};
+
+  for (final r in rows) {
+    final key =
+        '${r.year.toString().padLeft(4, '0')}-${r.month.toString().padLeft(2, '0')}';
+    monthsSet.add(key);
+    if (r.recordType == RecordType.borrower) {
+      receivedMap[key] = (receivedMap[key] ?? Money.zero) + r.interestPaidSum;
+    } else if (r.recordType == RecordType.lender) {
+      paidMap[key] = (paidMap[key] ?? Money.zero) + r.interestPaidSum;
+    }
+  }
+
+  final sortedKeys = monthsSet.toList()..sort();
+  return [
+    for (final k in sortedKeys)
+      () {
+        final parts = k.split('-');
+        final rec = receivedMap[k] ?? Money.zero;
+        final pd = paidMap[k] ?? Money.zero;
+        return MonthlyEarning(
+          year: int.parse(parts[0]),
+          month: int.parse(parts[1]),
+          interestReceived: rec,
+          interestPaid: pd,
+          net: rec - pd,
+        );
+      }(),
+  ];
+}
+
+ProfitTotals _sumProfitDeals(List<ProfitDeal> deals) {
+  var earned = 0;
+  var cost = 0;
+  var writtenOff = 0;
+  var accrued = 0;
+  var cash = 0;
+  for (final d in deals) {
+    earned = safeAdd(earned, d.interestEarned.paise);
+    cost = safeAdd(cost, d.interestCost.paise);
+    writtenOff = safeAdd(writtenOff, d.writtenOff.paise);
+    accrued = safeAdd(accrued, d.accruedProfit.paise);
+    cash = safeAdd(cash, d.cashProfit.paise);
+  }
+  return ProfitTotals(
+    interestEarned: Money(earned),
+    interestCost: Money(cost),
+    writtenOff: Money(writtenOff),
+    accruedProfit: Money(accrued),
+    cashProfit: Money(cash),
+  );
+}
+
+int _compareRecordsNewestFirst(LedgerRecord a, LedgerRecord b) {
+  final dateCmp = b.startDate.compareTo(a.startDate);
+  if (dateCmp != 0) return dateCmp;
+  return parseNumericSequenceFromId(b.transactionId)
+      .compareTo(parseNumericSequenceFromId(a.transactionId));
+}
+
+/// Builds the full Profit report across ALL active and settled records (§3.4, D74).
+///
+/// Every record is counted exactly once across three sections:
+/// 1. Own money (Borrower records with no linked Lender records)
+/// 2. Linked to borrowed money (Borrower record + all Lender records linked to it)
+/// 3. Borrowing not linked (Lender records with null or unresolvable `linkedRecordId`)
+ProfitReport getProfitReport(List<LedgerRecord> records, DateOnly today) {
+  final borrowersById = <String, LedgerRecord>{};
+  for (final r in records) {
+    if (r.type == RecordType.borrower) {
+      borrowersById[r.id] = r;
+    }
+  }
+
+  final lendersByBorrowerId = <String, List<LedgerRecord>>{};
+  final unlinkedLenders = <LedgerRecord>[];
+
+  for (final r in records) {
+    if (r.type != RecordType.lender) continue;
+    final linkId = r.linkedRecordId;
+    if (linkId != null && borrowersById.containsKey(linkId)) {
+      lendersByBorrowerId.putIfAbsent(linkId, () => []).add(r);
+    } else {
+      unlinkedLenders.add(r);
+    }
+  }
+
+  final ownMoneyDeals = <ProfitDeal>[];
+  final linkedDeals = <ProfitDeal>[];
+
+  final sortedBorrowers = borrowersById.values.toList()
+    ..sort(_compareRecordsNewestFirst);
+
+  for (final b in sortedBorrowers) {
+    final bFig = _profitFiguresForRecord(b, today);
+    final linkedLenders = lendersByBorrowerId[b.id];
+
+    if (linkedLenders == null || linkedLenders.isEmpty) {
+      ownMoneyDeals.add(
+        ProfitDeal(
+          kind: ProfitDealKind.ownMoney,
+          primaryRecord: b,
+          interestEarned: bFig.totalInterest,
+          interestCost: Money.zero,
+          writtenOff: bFig.writtenOff,
+          accruedProfit: bFig.accruedFigure,
+          cashProfit: bFig.cashFigure,
+          isFinal: b.status.isSettled,
+        ),
+      );
+      continue;
+    }
+
+    final sortedLenders = List<LedgerRecord>.from(linkedLenders)
+      ..sort(_compareRecordsNewestFirst);
+
+    var costPaise = 0;
+    var lenderCashPaise = 0;
+    var allLendersSettled = true;
+
+    for (final l in sortedLenders) {
+      final lFig = _profitFiguresForRecord(l, today);
+      costPaise = safeAdd(costPaise, lFig.accruedFigure.paise);
+      lenderCashPaise = safeAdd(lenderCashPaise, lFig.cashFigure.paise);
+      if (!l.status.isSettled) {
+        allLendersSettled = false;
+      }
+    }
+
+    final interestCost = Money(costPaise);
+    final accruedProfit = Money(
+      safeSubtract(bFig.accruedFigure.paise, costPaise),
+    );
+    final cashProfit = Money(
+      safeSubtract(bFig.cashFigure.paise, lenderCashPaise),
+    );
+
+    linkedDeals.add(
+      ProfitDeal(
+        kind: ProfitDealKind.linkedToBorrowed,
+        primaryRecord: b,
+        linkedLenderRecords: List.unmodifiable(sortedLenders),
+        interestEarned: bFig.totalInterest,
+        interestCost: interestCost,
+        writtenOff: bFig.writtenOff,
+        accruedProfit: accruedProfit,
+        cashProfit: cashProfit,
+        isFinal: b.status.isSettled && allLendersSettled,
+      ),
+    );
+  }
+
+  unlinkedLenders.sort(_compareRecordsNewestFirst);
+  final unlinkedDeals = <ProfitDeal>[];
+  for (final l in unlinkedLenders) {
+    final lFig = _profitFiguresForRecord(l, today);
+    unlinkedDeals.add(
+      ProfitDeal(
+        kind: ProfitDealKind.unlinkedBorrowing,
+        primaryRecord: l,
+        interestEarned: Money.zero,
+        interestCost: lFig.accruedFigure,
+        writtenOff: Money.zero,
+        accruedProfit: -lFig.accruedFigure,
+        cashProfit: -lFig.cashFigure,
+        isFinal: l.status.isSettled,
+      ),
+    );
+  }
+
+  final ownTotals = _sumProfitDeals(ownMoneyDeals);
+  final linkedTotals = _sumProfitDeals(linkedDeals);
+  final unlinkedTotals = _sumProfitDeals(unlinkedDeals);
+
+  final grandTotals = ProfitTotals(
+    interestEarned:
+        ownTotals.interestEarned + linkedTotals.interestEarned + unlinkedTotals.interestEarned,
+    interestCost:
+        ownTotals.interestCost + linkedTotals.interestCost + unlinkedTotals.interestCost,
+    writtenOff:
+        ownTotals.writtenOff + linkedTotals.writtenOff + unlinkedTotals.writtenOff,
+    accruedProfit:
+        ownTotals.accruedProfit + linkedTotals.accruedProfit + unlinkedTotals.accruedProfit,
+    cashProfit:
+        ownTotals.cashProfit + linkedTotals.cashProfit + unlinkedTotals.cashProfit,
+  );
+
+  return ProfitReport(
+    ownMoneyDeals: List.unmodifiable(ownMoneyDeals),
+    linkedDeals: List.unmodifiable(linkedDeals),
+    unlinkedBorrowingDeals: List.unmodifiable(unlinkedDeals),
+    ownMoneyTotals: ownTotals,
+    linkedTotals: linkedTotals,
+    unlinkedTotals: unlinkedTotals,
+    grandTotals: grandTotals,
+  );
 }
 
 // ============================================================================
@@ -1942,4 +2261,369 @@ int pinLockoutSchedule(int failedAttempts) {
   if (failedAttempts < 5) return 0;
   final shift = math.min(failedAttempts - 5, 5);
   return math.min(900, 30 * (1 << shift));
+}
+
+/// Cross-batch state for streaming `checkLedgerBatch` over 500-record batches (D90).
+class LedgerCheckContext {
+  LedgerCheckContext({
+    required this.borrowerIds,
+    required this.lenderIds,
+    required this.recordTypeById,
+    required this.itemRecordIdByItemId,
+  });
+
+  final Set<String> borrowerIds;
+  final Set<String> lenderIds;
+  final Map<String, RecordType> recordTypeById;
+  final Map<String, String> itemRecordIdByItemId;
+  final Set<String> seenTransactionIds = <String>{};
+  final Set<String> seenPaymentIds = <String>{};
+  final Map<String, String> activePledgedSourceOwner = <String, String>{};
+}
+
+/// Checks party display IDs for invalid patterns or duplicates (D90).
+List<DataCheckIssue> checkPartyDisplayIds({
+  required Iterable<Borrower> borrowers,
+  required Iterable<Lender> lenders,
+}) {
+  final issues = <DataCheckIssue>[];
+  final seenBorrowers = <String>{};
+  for (final b in borrowers) {
+    if (!isValidDisplayId(b.displayId, IdKind.borrower)) {
+      issues.add(
+        DataCheckIssue(
+          kind: DataCheckIssueKind.invalidOrDuplicateId,
+          transactionId: b.displayId,
+          detail: 'Invalid borrower displayId "${b.displayId}"',
+        ),
+      );
+    } else if (!seenBorrowers.add(b.displayId)) {
+      issues.add(
+        DataCheckIssue(
+          kind: DataCheckIssueKind.invalidOrDuplicateId,
+          transactionId: b.displayId,
+          detail: 'Duplicate borrower displayId "${b.displayId}"',
+        ),
+      );
+    }
+  }
+
+  final seenLenders = <String>{};
+  for (final l in lenders) {
+    if (!isValidDisplayId(l.displayId, IdKind.lender)) {
+      issues.add(
+        DataCheckIssue(
+          kind: DataCheckIssueKind.invalidOrDuplicateId,
+          transactionId: l.displayId,
+          detail: 'Invalid lender displayId "${l.displayId}"',
+        ),
+      );
+    } else if (!seenLenders.add(l.displayId)) {
+      issues.add(
+        DataCheckIssue(
+          kind: DataCheckIssueKind.invalidOrDuplicateId,
+          transactionId: l.displayId,
+          detail: 'Duplicate lender displayId "${l.displayId}"',
+        ),
+      );
+    }
+  }
+  return issues;
+}
+
+/// Checks one batch of records against all pure D90 engine invariants.
+List<DataCheckIssue> checkLedgerBatch({
+  required Iterable<LedgerRecord> records,
+  required LedgerCheckContext ctx,
+  required DateOnly today,
+}) {
+  final issues = <DataCheckIssue>[];
+
+  for (final rec in records) {
+    // 1. Transaction ID pattern & uniqueness
+    if (!isValidDisplayId(rec.transactionId, IdKind.transaction)) {
+      issues.add(
+        DataCheckIssue(
+          kind: DataCheckIssueKind.invalidOrDuplicateId,
+          recordId: rec.id,
+          transactionId: rec.transactionId,
+          detail: 'Invalid transactionId "${rec.transactionId}"',
+        ),
+      );
+    } else if (!ctx.seenTransactionIds.add(rec.transactionId)) {
+      issues.add(
+        DataCheckIssue(
+          kind: DataCheckIssueKind.invalidOrDuplicateId,
+          recordId: rec.id,
+          transactionId: rec.transactionId,
+          detail: 'Duplicate transactionId "${rec.transactionId}"',
+        ),
+      );
+    }
+
+    // 2. txnSeq matches parsed transactionId (D88, D90)
+    final expectedSeq = parseNumericSequenceFromId(rec.transactionId);
+    if (rec.txnSeq != expectedSeq) {
+      issues.add(
+        DataCheckIssue(
+          kind: DataCheckIssueKind.txnSeqMismatch,
+          recordId: rec.id,
+          transactionId: rec.transactionId,
+          detail:
+              'txnSeq ${rec.txnSeq} differs from parsed sequence $expectedSeq',
+        ),
+      );
+    }
+
+    // 3. Party invariant
+    if (rec.type.isBorrower) {
+      if (rec.borrowerId == null ||
+          rec.borrowerId!.isEmpty ||
+          rec.lenderId != null ||
+          !ctx.borrowerIds.contains(rec.borrowerId)) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.partyInvariantBroken,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            detail: 'Borrower record has invalid party assignment',
+          ),
+        );
+      }
+    } else {
+      if (rec.lenderId == null ||
+          rec.lenderId!.isEmpty ||
+          rec.borrowerId != null ||
+          !ctx.lenderIds.contains(rec.lenderId)) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.partyInvariantBroken,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            detail: 'Lender record has invalid party assignment',
+          ),
+        );
+      }
+    }
+
+    // 4. Custody link rules (D79, D90)
+    if (rec.type.isBorrower &&
+        rec.linkedRecordId != null &&
+        rec.linkedRecordId!.isNotEmpty) {
+      issues.add(
+        DataCheckIssue(
+          kind: DataCheckIssueKind.custodyLinkBroken,
+          recordId: rec.id,
+          transactionId: rec.transactionId,
+          detail: 'Borrower record cannot carry linkedRecordId',
+        ),
+      );
+    }
+    if (rec.type.isLender &&
+        rec.linkedRecordId != null &&
+        rec.linkedRecordId!.isNotEmpty) {
+      final linkedType = ctx.recordTypeById[rec.linkedRecordId!];
+      if (linkedType != RecordType.borrower) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.custodyLinkBroken,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            detail:
+                'Lender record linkedRecordId does not point to a Borrower record',
+          ),
+        );
+      }
+    }
+
+    for (final item in rec.items) {
+      final srcId = item.sourceItemId;
+      if (srcId == null || srcId.isEmpty) continue;
+
+      if (rec.type.isBorrower) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.custodyLinkBroken,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            detail: 'Borrower-record item cannot carry sourceItemId',
+          ),
+        );
+        continue;
+      }
+
+      final srcOwnerRecId = ctx.itemRecordIdByItemId[srcId];
+      if (srcOwnerRecId == null ||
+          rec.linkedRecordId == null ||
+          srcOwnerRecId != rec.linkedRecordId) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.custodyLinkBroken,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            detail:
+                'Item sourceItemId points outside the linked Borrower record',
+          ),
+        );
+      }
+
+      if (rec.status.isActive) {
+        final existingHolder = ctx.activePledgedSourceOwner[srcId];
+        if (existingHolder != null && existingHolder != rec.id) {
+          issues.add(
+            DataCheckIssue(
+              kind: DataCheckIssueKind.custodyLinkBroken,
+              recordId: rec.id,
+              transactionId: rec.transactionId,
+              detail:
+                  'Source item $srcId is pledged by multiple active Lender records',
+            ),
+          );
+        } else {
+          ctx.activePledgedSourceOwner[srcId] = rec.id;
+        }
+      }
+    }
+
+    // 5. Financial invariant: outstandingInterest + outstandingPrincipal == totalDue
+    final fin = calculateRecordFinancials(rec, today);
+    if ((fin.outstandingInterest + fin.outstandingPrincipal) != fin.totalDue) {
+      issues.add(
+        DataCheckIssue(
+          kind: DataCheckIssueKind.outstandingSplitMismatch,
+          recordId: rec.id,
+          transactionId: rec.transactionId,
+          detail:
+              'outstandingInterest + outstandingPrincipal differs from totalDue',
+        ),
+      );
+    }
+
+    // 6. Payment ID patterns, duplicate IDs, split sum, sign rule (D52), running net paid
+    final sortedPayments = List<Payment>.from(rec.payments)
+      ..sort((a, b) {
+        final dateCmp = a.date.compareTo(b.date);
+        if (dateCmp != 0) return dateCmp;
+        return parseNumericSequenceFromId(a.paymentId)
+            .compareTo(parseNumericSequenceFromId(b.paymentId));
+      });
+
+    var runningNet = Money.zero;
+    var reportedNegativeNet = false;
+
+    for (final p in sortedPayments) {
+      if (!isValidDisplayId(p.paymentId, IdKind.payment)) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.invalidOrDuplicateId,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            onDate: p.date,
+            detail: 'Invalid paymentId "${p.paymentId}"',
+          ),
+        );
+      } else if (!ctx.seenPaymentIds.add(p.paymentId)) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.invalidOrDuplicateId,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            onDate: p.date,
+            detail: 'Duplicate paymentId "${p.paymentId}"',
+          ),
+        );
+      }
+
+      if ((p.interestPaid + p.principalPaid) != p.amount) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.paymentSplitSumMismatch,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            onDate: p.date,
+            detail: 'Payment ${p.paymentId} split does not sum to amount',
+          ),
+        );
+      }
+
+      final signValid = p.amount.isNegative
+          ? (p.interestPaid.isZero && p.principalPaid == p.amount)
+          : (!p.interestPaid.isNegative && !p.principalPaid.isNegative);
+      if (!signValid) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.paymentSplitSignInvalid,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            onDate: p.date,
+            detail: 'Payment ${p.paymentId} breaks D52 split sign rule',
+          ),
+        );
+      }
+
+      runningNet += p.amount;
+      if (runningNet.isNegative && !reportedNegativeNet) {
+        reportedNegativeNet = true;
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.negativeRunningNetPaid,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            onDate: p.date,
+            detail:
+                'Running net amount paid dips below zero on ${p.date.toIsoDateString()}',
+          ),
+        );
+      }
+    }
+
+    // 7. Active record stored splits match reallocatePayments()
+    if (rec.status.isActive && rec.payments.isNotEmpty) {
+      final expected = reallocatePayments(rec);
+      final expectedById = {for (final p in expected) p.id: p};
+      for (final p in rec.payments) {
+        final exp = expectedById[p.id];
+        if (exp == null ||
+            p.interestPaid != exp.interestPaid ||
+            p.principalPaid != exp.principalPaid) {
+          issues.add(
+            DataCheckIssue(
+              kind: DataCheckIssueKind.activeSplitDrift,
+              recordId: rec.id,
+              transactionId: rec.transactionId,
+              onDate: p.date,
+              detail:
+                  'Active payment ${p.paymentId} split differs from reallocatePayments()',
+            ),
+          );
+          break;
+        }
+      }
+    }
+  }
+
+  return issues;
+}
+
+/// Pure engine data check over a complete ledger snapshot (D90).
+/// Read-only; returns every issue without mutating data.
+List<DataCheckIssue> checkLedger({
+  required List<LedgerRecord> records,
+  required List<Borrower> borrowers,
+  required List<Lender> lenders,
+  required DateOnly today,
+}) {
+  final ctx = LedgerCheckContext(
+    borrowerIds: {for (final b in borrowers) b.id},
+    lenderIds: {for (final l in lenders) l.id},
+    recordTypeById: {for (final r in records) r.id: r.type},
+    itemRecordIdByItemId: {
+      for (final r in records)
+        for (final i in r.items) i.id: r.id,
+    },
+  );
+  return [
+    ...checkPartyDisplayIds(borrowers: borrowers, lenders: lenders),
+    ...checkLedgerBatch(records: records, ctx: ctx, today: today),
+  ];
 }

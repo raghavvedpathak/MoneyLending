@@ -22,12 +22,16 @@ class BorrowerRecordRowData {
     required this.record,
     required this.financials,
     required this.monthlyInterest,
+    required this.showRefundBanner,
+    required this.showFullySettledBanner,
     this.linkedLenderSummary,
   });
 
   final LedgerRecord record;
   final Financials financials;
   final Money monthlyInterest;
+  final bool showRefundBanner;
+  final bool showFullySettledBanner;
   final String? linkedLenderSummary;
 }
 
@@ -67,14 +71,19 @@ final borrowerDetailViewProvider = Provider.autoDispose
   final settingsAsync = ref.watch(appSettingsProvider);
   final today = ref.watch(todayProvider);
 
-  if (borrowerAsync.isLoading || recordsAsync.isLoading) {
-    return const UiState.loading();
-  }
   if (borrowerAsync.hasError) {
     return UiState.error(borrowerAsync.error.toString());
   }
   if (recordsAsync.hasError) {
     return UiState.error(recordsAsync.error.toString());
+  }
+  if (allRecordsAsync.hasError) {
+    return UiState.error(allRecordsAsync.error.toString());
+  }
+  if (borrowerAsync.isLoading ||
+      recordsAsync.isLoading ||
+      allRecordsAsync.isLoading) {
+    return const UiState.loading();
   }
 
   final borrower = borrowerAsync.asData?.value;
@@ -110,9 +119,8 @@ final borrowerDetailViewProvider = Provider.autoDispose
   final rows = <BorrowerRecordRowData>[];
 
   for (final rec in records) {
-    final fin = calculateRecordFinancials(rec, today);
-    final monthlyInterest =
-        calculateMonthlyInterestAmount(rec.principalAmount, rec.interestRate);
+    final summary = computeFinancialsSummary(rec, today);
+    final fin = summary.financials;
 
     if (rec.status.isActive) {
       activeCount++;
@@ -135,7 +143,9 @@ final borrowerDetailViewProvider = Provider.autoDispose
       BorrowerRecordRowData(
         record: rec,
         financials: fin,
-        monthlyInterest: monthlyInterest,
+        monthlyInterest: summary.monthlyInterest,
+        showRefundBanner: fin.overpaymentAmount > Money.zero,
+        showFullySettledBanner: summary.isFullySettledByExistingPayments,
         linkedLenderSummary: linkedSummary,
       ),
     );

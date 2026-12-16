@@ -1,5 +1,5 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../domain/money.dart';
 import '../format/format.dart';
@@ -23,7 +23,7 @@ class TwoDecimalTextInputFormatter extends TextInputFormatter {
   }
 }
 
-/// Form input for [Money] in `core/ui` (Step 1, D57).
+/// Form input for [Money] in `core/ui`, built on [AppTextField] (Step 1, D57, D82).
 /// Accepts digits and one decimal point, refuses a 3rd decimal digit, yields `Money?`.
 class MoneyInputField extends StatefulWidget {
   const MoneyInputField({
@@ -38,8 +38,9 @@ class MoneyInputField extends StatefulWidget {
     this.enabled = true,
     this.allowUnformattedDecimalValidation = false,
     this.focusNode,
-    this.textInputAction,
-    this.onSubmitted,
+    this.isLastField = false,
+    @Deprecated('Use isLastField + AppFormScope (D82)') this.textInputAction,
+    @Deprecated('Use AppFormScope (D82)') this.onSubmitted,
   });
 
   final Money? value;
@@ -52,6 +53,7 @@ class MoneyInputField extends StatefulWidget {
   final bool enabled;
   final bool allowUnformattedDecimalValidation;
   final FocusNode? focusNode;
+  final bool isLastField;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
 
@@ -110,31 +112,45 @@ class _MoneyInputFieldState extends State<MoneyInputField> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final effectiveLast = widget.isLastField ||
+        widget.textInputAction == TextInputAction.done ||
+        widget.textInputAction == TextInputAction.go ||
+        widget.textInputAction == TextInputAction.send;
+
+    Widget field = AppTextField(
+      controller: _controller,
+      focusNode: widget.focusNode,
+      enabled: widget.enabled,
+      hintText: widget.hintText,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      isLastField: effectiveLast,
+      inputFormatters: widget.allowUnformattedDecimalValidation
+          ? [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))]
+          : [
+              FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
+              TwoDecimalTextInputFormatter(),
+            ],
+      leading: Text(
+        AppText.currencySymbol,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      onChanged: _handleChange,
+    );
+
+    if (widget.onSubmitted != null) {
+      field = AppFormScope(
+        onSubmit: () => widget.onSubmitted!(_controller.text),
+        enablePopScope: false,
+        child: field,
+      );
+    }
+
     return AppFormField(
       label: widget.label,
       errorText: widget.errorText,
-      child: AppInput(
-        controller: _controller,
-        focusNode: widget.focusNode,
-        enabled: widget.enabled,
-        placeholder: widget.hintText != null ? Text(widget.hintText!) : null,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        textInputAction: widget.textInputAction,
-        onSubmitted: widget.onSubmitted,
-        inputFormatters: widget.allowUnformattedDecimalValidation
-            ? [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))]
-            : [
-                FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
-                TwoDecimalTextInputFormatter(),
-              ],
-        leading: Text(
-          AppText.currencySymbol,
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        onChanged: _handleChange,
-      ),
+      child: field,
     );
   }
 }

@@ -64,13 +64,21 @@ void main() {
         ownerDisplayId: 'TRAN092601',
       );
 
-      expect(savedB.relativePath, startsWith('borrowers/CUST26-27-01_'));
+      expect(savedB.relativePath, startsWith('borrowers/2026-09/CUST26-27-01_'));
       expect(savedB.relativePath, endsWith('.jpg'));
-      expect(savedB.thumbRelativePath, equals('thumbs/${savedB.fileName}'));
+      expect(savedB.shardMonth, equals('2026-09'));
+      expect(
+        savedB.thumbRelativePath,
+        equals('thumbs/2026-09/${savedB.fileName}'),
+      );
 
-      expect(savedI.relativePath, startsWith('ornaments/TRAN092601_'));
+      expect(savedI.relativePath, startsWith('ornaments/2026-09/TRAN092601_'));
       expect(savedI.relativePath, endsWith('.jpg'));
-      expect(savedI.thumbRelativePath, equals('thumbs/${savedI.fileName}'));
+      expect(savedI.shardMonth, equals('2026-09'));
+      expect(
+        savedI.thumbRelativePath,
+        equals('thumbs/2026-09/${savedI.fileName}'),
+      );
 
       expect(File(photoStore.resolveFullPath(savedB.relativePath)).existsSync(), isTrue);
       expect(File(photoStore.resolveThumbPath(savedB.relativePath)).existsSync(), isTrue);

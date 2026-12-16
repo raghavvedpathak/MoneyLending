@@ -945,7 +945,9 @@ void main() {
       final currentRates = await rateRepo.getCurrentRatesOnce();
       expect(currentRates.length, equals(2));
       expect(
-        currentRates.firstWhere((r) => r.itemCategory == 'Gold').ratePerUnit,
+        currentRates
+            .firstWhere((r) => r.itemCategory.toLowerCase() == 'gold')
+            .ratePerUnit,
         equals(const Money(650000)),
       );
       expect(

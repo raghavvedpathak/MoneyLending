@@ -7,7 +7,6 @@ import 'package:synchronized/synchronized.dart';
 
 import '../../clock/clock.dart';
 import '../../clock/today_provider.dart';
-
 import '../../domain/app_settings.dart';
 import '../../domain/audit_entry.dart';
 import '../../domain/custody.dart';
@@ -16,18 +15,22 @@ import '../../domain/party.dart';
 import '../../domain/photo_store.dart';
 import '../../domain/repositories.dart';
 import '../../domain/risk.dart';
+import '../../engine/ledger_engine.dart';
 import '../../media/io_photo_store.dart';
 import '../../platform/platform_interfaces.dart';
 import '../../platform/platform_providers.dart';
 import '../backup/backup_coordinator.dart';
 import '../backup/backup_restore_service.dart';
-import '../database/database.dart' show AppDatabase;
+import '../data_check_service.dart';
+import '../database/database.dart'
+    show AppDatabase, SecureStorageDatabaseKeyStore;
 import '../repositories/drift_audit_repository.dart';
 import '../repositories/drift_borrower_repository.dart';
 import '../repositories/drift_item_rate_repository.dart';
 import '../repositories/drift_lender_repository.dart';
 import '../repositories/drift_record_repository.dart';
 import '../repositories/drift_settings_repository.dart';
+import '../repositories/photo_backup_ledger.dart';
 
 /// App-private root directory for `images/` (D30, D69).
 /// Always inside `getApplicationSupportDirectory()` on BOTH Android and Windows.
@@ -56,13 +59,15 @@ final insertLockProvider = Provider<Lock>((ref) => Lock());
 /// Shared in-process rate upsert lock (keepAlive).
 final rateUpsertLockProvider = Provider<Lock>((ref) => Lock());
 
-/// KeepAlive PhotoStore provider (D30, Step 4).
+/// KeepAlive PhotoStore provider (D30, Step 4, D89).
 final photoStoreProvider = Provider<PhotoStore>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final imagesRoot = ref.watch(imagesRootPathProvider);
+  final diskSpace = ref.watch(diskSpaceServiceProvider);
   return IoPhotoStore(
     imagesRootPath: imagesRoot,
     loadReferencedPaths: db.getReferencedPhotoPaths,
+    diskSpaceService: diskSpace,
   );
 });
 
@@ -107,7 +112,30 @@ final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
       await secureStorage.delete('ml_pin_hash_v1');
       await secureStorage.delete('ml_pin_failed_attempts_v1');
       await secureStorage.delete('ml_pin_lockout_until_utc_ms_v1');
+      try {
+        await const SecureStorageDatabaseKeyStore().deleteBackupMasterKey();
+      } on Object {
+        // Ignore in headless environments lacking secure storage plugin.
+      }
     },
+  );
+});
+
+/// KeepAlive device-local photo backup ledger provider (D87).
+final photoBackupLedgerProvider = Provider<PhotoBackupLedger>((ref) {
+  return PhotoBackupLedger(ref.watch(appDatabaseProvider));
+});
+
+/// KeepAlive read-only data check service provider (D90).
+final dataCheckServiceProvider = Provider<DataCheckService>((ref) {
+  return DataCheckService(
+    db: ref.watch(appDatabaseProvider),
+    recordRepository: ref.watch(recordRepositoryProvider),
+    borrowerRepository: ref.watch(borrowerRepositoryProvider),
+    lenderRepository: ref.watch(lenderRepositoryProvider),
+    auditRepository: ref.watch(auditRepositoryProvider),
+    settingsRepository: ref.watch(settingsRepositoryProvider),
+    photoStore: ref.watch(photoStoreProvider),
   );
 });
 
@@ -178,6 +206,12 @@ final allActiveRecordsProvider = StreamProvider<List<LedgerRecord>>((ref) {
   return ref.watch(recordRepositoryProvider).watchAllActiveRecords();
 });
 
+/// Lightweight O(1) existence check triggered on `dataRevision` (D66, D88).
+final hasAnyRecordsProvider = FutureProvider<bool>((ref) async {
+  ref.watch(appSettingsProvider.select((s) => s.asData?.value.dataRevision));
+  return ref.watch(recordRepositoryProvider).hasAnyRecords();
+});
+
 final allRecordsProvider = StreamProvider<List<LedgerRecord>>((ref) {
   return ref.watch(recordRepositoryProvider).watchAllRecords();
 });
@@ -237,11 +271,16 @@ final currentRatesProvider = StreamProvider<List<ItemRate>>((ref) {
   return ref.watch(itemRateRepositoryProvider).watchCurrentRates();
 });
 
+/// Live ordered item categories (Gold & Silver first, then others A–Z; D81).
+final itemCategoriesProvider = StreamProvider<List<ItemCategoryRate>>((ref) {
+  return ref.watch(itemRateRepositoryProvider).watchCategories();
+});
+
 final appSettingsProvider = StreamProvider<AppSettings>((ref) {
   return ref.watch(settingsRepositoryProvider).watchSettings();
 });
 
-/// Evaluates D66 empty-DB-aware backup reminder banner visibility and status (Step 10).
+/// Evaluates D66 empty-DB-aware backup reminder banner visibility via `ledger_engine.dart` (D56).
 final backupReminderStatusProvider = Provider<
     ({
       bool shouldShow,
@@ -263,19 +302,27 @@ final backupReminderStatusProvider = Provider<
   ref.watch(todayProvider);
   final borrowers = ref.watch(borrowersProvider).asData?.value ?? const [];
   final lenders = ref.watch(lendersProvider).asData?.value ?? const [];
-  final records = ref.watch(allRecordsProvider).asData?.value ?? const [];
+  final activeRecords =
+      ref.watch(allActiveRecordsProvider).asData?.value ?? const [];
+  final hasAnyRecords = activeRecords.isNotEmpty ||
+      (ref.watch(hasAnyRecordsProvider).asData?.value ?? false);
   final hasAnyData =
-      borrowers.isNotEmpty || lenders.isNotEmpty || records.isNotEmpty;
+      borrowers.isNotEmpty || lenders.isNotEmpty || hasAnyRecords;
 
-  final shouldShow = shouldShowBackupReminderBanner(
-    settings,
-    nowUtcEpochMs: Clock.nowUtcEpoch(),
-    hasAnyRecordsOrParties: hasAnyData,
-  );
   final hasFolder = settings.backupFolder != null &&
       settings.backupFolder!.trim().isNotEmpty;
   final hasError = settings.lastBackupError != null &&
       settings.lastBackupError!.trim().isNotEmpty;
+
+  final shouldShow = shouldShowBackupReminder(
+    hasBackupFolder: hasFolder,
+    lastBackupError: settings.lastBackupError,
+    dataRevision: settings.dataRevision,
+    backedUpRevision: settings.backedUpRevision,
+    hasAnyData: hasAnyData,
+    lastBackupUtcEpoch: settings.lastBackupAt,
+    currentUtcEpoch: Clock.nowUtcEpoch(),
+  );
 
   return (
     shouldShow: shouldShow,

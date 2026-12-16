@@ -10,6 +10,7 @@ import '../../../core/domain/party_option.dart';
 import '../../../core/domain/record_type.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/entry_callbacks.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/add_edit_record_provider.dart';
 import '../providers/item_entry_notifier.dart';
@@ -87,6 +88,10 @@ class _AddEditRecordBottomSheetState
   }
 
   Future<void> _discardAndClose(AddEditRecordNotifier notifier) async {
+    if (ref.read(addEditRecordNotifierProvider(_args)).isSaving ||
+        _saveInProgress) {
+      return;
+    }
     await notifier.discardTempPhotos();
     if (mounted) {
       Navigator.of(context).pop<LedgerRecord?>(null);
@@ -122,6 +127,48 @@ class _AddEditRecordBottomSheetState
     }
   }
 
+  /// D75: Confirms removing items copied from the previous Borrower record
+  /// before changing or clearing a Lender record's link.
+  Future<void> _handleSelectLinkedRecord(
+    AddEditRecordState state,
+    AddEditRecordNotifier notifier,
+    LedgerRecord? nextBorrowerRecord, {
+    required Map<String, Borrower> borrowersById,
+  }) async {
+    if (state.linkedRecordId == nextBorrowerRecord?.id) return;
+
+    if (state.hasCopiedItemsFromCurrentLink) {
+      final oldTxId = state.linkedRecordTransactionId ??
+          state.linkedRecordDisplayLabel ??
+          AppText.emptyValueDash;
+      final confirmed = await showAppDialog<bool>(
+        context: context,
+        builder: (dialogCtx) => AppDialog.alert(
+          title: const Text(AppText.relinkRemoveItemsTitle),
+          description: Text(AppText.formatRelinkRemoveCopiedItems(oldTxId)),
+          actions: [
+            AppButton.ghost(
+              key: const Key('relink_confirm_cancel_btn'),
+              onPressed: () => closeAppModal<bool>(dialogCtx, false),
+              child: const Text(AppText.actionCancel),
+            ),
+            AppButton.destructive(
+              key: const Key('relink_confirm_proceed_btn'),
+              onPressed: () => closeAppModal<bool>(dialogCtx, true),
+              child: const Text(AppText.actionRemove),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    await notifier.selectLinkedBorrowerRecord(
+      nextBorrowerRecord,
+      borrowersById: borrowersById,
+    );
+  }
+
   Future<void> _handleSave(AddEditRecordNotifier notifier) async {
     if (_saveInProgress) return;
     final currentBeforeValidate = ref.read(addEditRecordNotifierProvider(_args));
@@ -144,7 +191,7 @@ class _AddEditRecordBottomSheetState
           context: context,
           builder: (dialogContext) {
             return AppDialog.alert(
-              title: const Text('Recalculate payment splits?'),
+              title: const Text(AppText.recalculateSplitsTitle),
               actions: [
                 AppButton.ghost(
                   key: const Key('split_confirm_cancel_btn'),
@@ -154,7 +201,7 @@ class _AddEditRecordBottomSheetState
                 AppButton(
                   key: const Key('split_confirm_proceed_btn'),
                   onPressed: () => closeAppModal<bool>(dialogContext, true),
-                  child: const Text('Update & Recalculate'),
+                  child: const Text(AppText.actionUpdateAndRecalculate),
                 ),
               ],
               child: Column(
@@ -163,10 +210,8 @@ class _AddEditRecordBottomSheetState
                 children: [
                   Text(AppText.formatRecalculatesSplits(preview.paymentCount)),
                   const Gap(AppTokens.space12),
-                  Text(
-                    'Previous Total due: ${formatCurrency(preview.oldTotalDue)}',
-                  ),
-                  Text('New Total due: ${formatCurrency(preview.newTotalDue)}'),
+                  Text(AppText.formatPreviousTotalDue(preview.oldTotalDue)),
+                  Text(AppText.formatNewTotalDue(preview.newTotalDue)),
                 ],
               ),
             );
@@ -243,7 +288,7 @@ class _AddEditRecordBottomSheetState
             icon: state.type.isBorrower
                 ? AppIcons.borrowers
                 : AppIcons.lenders,
-            size: 36,
+            size: AppTokens.space40,
             backgroundColor: colors.partyContainer(
               isBorrower: state.type.isBorrower,
             ),
@@ -258,16 +303,14 @@ class _AddEditRecordBottomSheetState
               children: [
                 Text(
                   state.isEditMode
-                      ? 'Edit Record — ${labels.typeLabel}'
-                      : 'New Record — ${labels.typeLabel}',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                      ? AppText.formatEditRecordHeader(labels.typeLabel)
+                      : AppText.formatNewRecordHeader(labels.typeLabel),
+                  style: theme.textTheme.titleMedium,
                 ),
                 Text(
                   state.type.isBorrower
-                      ? 'Money you lend against collateral items'
-                      : 'Money you borrow from a lender',
+                      ? AppText.recordBorrowerSubtitle
+                      : AppText.recordLenderSubtitle,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -307,9 +350,11 @@ class _AddEditRecordBottomSheetState
             onPressed: () => _handleSave(notifier),
             child: state.isSaving
                 ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    width: AppTokens.iconSizeSmall,
+                    height: AppTokens.iconSizeSmall,
+                    child: CircularProgressIndicator(
+                      strokeWidth: AppTokens.space2,
+                    ),
                   )
                 : const Text(AppText.actionSave),
           ),
@@ -336,7 +381,7 @@ class _AddEditRecordBottomSheetState
         key: _startDateFieldKey,
         value: state.startDate,
         enabled: !state.dateLocked && !state.isSaving,
-        label: '${labels.dateLabel} *',
+        label: AppText.formatRequiredLabel(labels.dateLabel),
         minDate: startMinDate,
         maxDate: startMaxDate,
         todayForFutureCheck: state.today,
@@ -358,8 +403,6 @@ class _AddEditRecordBottomSheetState
         },
         helperText: state.dateLocked ? AppText.dateLockedHint : null,
         errorText: state.startDateError,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => FocusScope.of(context).unfocus(),
         onChanged: notifier.setStartDate,
         onValidationError: notifier.setStartDateValidationError,
       );
@@ -372,8 +415,6 @@ class _AddEditRecordBottomSheetState
         minDate: state.startDate,
         beforeMinErrorBuilder: (_) => AppText.errorEndDateBeforeStart,
         errorText: state.endDateError,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => FocusScope.of(context).unfocus(),
         onChanged: notifier.setEndDate,
         onValidationError: notifier.setEndDateValidationError,
       );
@@ -384,31 +425,27 @@ class _AddEditRecordBottomSheetState
         rawValueText: state.principalText,
         enabled: !state.isSaving,
         allowUnformattedDecimalValidation: true,
-        label: '${labels.amountLabel} *',
+        label: AppText.formatRequiredLabel(labels.amountLabel),
         errorText: state.principalError,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => FocusScope.of(context).unfocus(),
         onRawChanged: notifier.onPrincipalRawChanged,
       );
 
       final rateField = AppFormField(
-        label: 'Interest rate (% per month) *',
+        label: AppText.fieldInterestRatePerMonth,
         errorText: state.interestRateError,
-        child: AppInput(
+        child: AppTextField(
           key: const Key('record_interest_rate_field'),
           controller: _rateController,
           enabled: !state.isSaving,
+          isLastField: true,
           keyboardType:
               const TextInputType.numberWithOptions(decimal: true),
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => FocusScope.of(context).unfocus(),
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
           ],
           trailing: Text(
-            '%',
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w700,
+            AppText.percentSymbol,
+            style: theme.textTheme.labelMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
@@ -428,10 +465,12 @@ class _AddEditRecordBottomSheetState
             children: [
               // Section 1: Party & Optional Borrower Link
               AppGlassSection(
-                title: state.type.isBorrower ? 'Borrower' : 'Lender & Link',
+                title: state.type.isBorrower
+                    ? AppText.sectionBorrowerTitle
+                    : AppText.sectionLenderAndLinkTitle,
                 subtitle: state.type.isBorrower
-                    ? 'Choose who is taking this loan'
-                    : 'Choose lender and optionally link to a borrower record',
+                    ? AppText.sectionBorrowerSubtitle
+                    : AppText.sectionLenderAndLinkSubtitle,
                 icon: state.type.isBorrower
                     ? AppIcons.borrowers
                     : AppIcons.lenders,
@@ -486,8 +525,9 @@ class _AddEditRecordBottomSheetState
                         lendersById: lendersById,
                         linkedLendersByBorrowerRecordId:
                             linkedLendersByBorrowerRecordId,
-                        onSelectLinked: (rec) =>
-                            notifier.selectLinkedBorrowerRecord(
+                        onSelectLinked: (rec) => _handleSelectLinkedRecord(
+                          state,
+                          notifier,
                           rec,
                           borrowersById: borrowersById,
                         ),
@@ -501,8 +541,8 @@ class _AddEditRecordBottomSheetState
 
               // Section 2: Loan Terms & Dates
               AppGlassSection(
-                title: 'Loan Terms & Dates',
-                subtitle: 'Set amount, monthly interest rate, and duration',
+                title: AppText.sectionLoanTermsTitle,
+                subtitle: AppText.sectionLoanTermsSubtitle,
                 icon: AppIcons.calendar,
                 iconBackgroundColor: colors.amberContainer,
                 iconForegroundColor: colors.amber,
@@ -577,11 +617,11 @@ class _AddEditRecordBottomSheetState
               AppGlassSection(
                 title: AppText.pdfCollateralItemsLabel,
                 subtitle: state.items.isEmpty
-                    ? 'Add pledged gold, silver, or other collateral items'
-                    : '${state.items.length} ${state.items.length == 1 ? 'item' : 'items'} added to this record',
+                    ? AppText.sectionCollateralEmptySubtitle
+                    : AppText.formatItemsAddedSubtitle(state.items.length),
                 icon: AppIcons.category,
                 trailing: state.items.isNotEmpty
-                    ? AppBadge(child: Text('${state.items.length}'))
+                    ? AppBadge(child: Text(state.items.length.toString()))
                     : null,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -617,9 +657,8 @@ class _AddEditRecordBottomSheetState
                   child: Text(
                     state.submitError!,
                     key: const Key('record_submit_error'),
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    style: theme.textTheme.labelMedium?.copyWith(
                       color: colors.red,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -641,64 +680,59 @@ class _AddEditRecordBottomSheetState
     final useSingleScrollLayout =
         screenHeight < 700.0 || media.textScaler.scale(14.0) > 20.0;
 
-    return UnsavedChangesPopScope(
+    return AppFormScope(
       hasUnsavedChanges: state.hasUnsavedChanges && !state.isSaving,
-      onDiscard: () => _discardAndClose(notifier),
-      child: CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              _requestClose(state, notifier),
-        },
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: screenHeight * 0.9),
-          child: Padding(
-            padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-            child: useSingleScrollLayout
-                ? SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        headerWidget,
-                        Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: colors.borderSubtle,
-                        ),
-                        keyedFormBody,
-                        Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: colors.borderSubtle,
-                        ),
-                        footerWidget,
-                      ],
-                    ),
-                  )
-                : Column(
+      onSubmit: () => _handleSave(notifier),
+      onCancel: () => _discardAndClose(notifier),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: screenHeight * 0.9),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+          child: useSingleScrollLayout
+              ? SingleChildScrollView(
+                  child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       headerWidget,
                       Divider(
-                        height: 1,
-                        thickness: 1,
+                        height: AppTokens.elevation1,
+                        thickness: AppTokens.elevation1,
                         color: colors.borderSubtle,
                       ),
-                      Flexible(
-                        child: SingleChildScrollView(
-                          child: keyedFormBody,
-                        ),
-                      ),
+                      keyedFormBody,
                       Divider(
-                        height: 1,
-                        thickness: 1,
+                        height: AppTokens.elevation1,
+                        thickness: AppTokens.elevation1,
                         color: colors.borderSubtle,
                       ),
                       footerWidget,
                     ],
                   ),
-          ),
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    headerWidget,
+                    Divider(
+                      height: AppTokens.elevation1,
+                      thickness: AppTokens.elevation1,
+                      color: colors.borderSubtle,
+                    ),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: keyedFormBody,
+                      ),
+                    ),
+                    Divider(
+                      height: AppTokens.elevation1,
+                      thickness: AppTokens.elevation1,
+                      color: colors.borderSubtle,
+                    ),
+                    footerWidget,
+                  ],
+                ),
         ),
       ),
     );
@@ -746,10 +780,8 @@ class _ReadOnlyLockedPartyCard extends StatelessWidget {
               const Gap(AppTokens.space8),
               Expanded(
                 child: Text(
-                  '$name · $displayId',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  AppText.formatPartyAndTransactionId(name, displayId),
+                  style: theme.textTheme.titleSmall,
                 ),
               ),
             ],
@@ -806,18 +838,15 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Linked Borrower Record (read-only · Settled)',
-              style: theme.textTheme.bodySmall?.copyWith(
+              AppText.linkedRecordReadOnlySettledTitle,
+              style: theme.textTheme.labelMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
               ),
             ),
             const Gap(AppTokens.space4),
             Text(
               state.linkedRecordDisplayLabel ?? AppText.emptyValueDash,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              style: theme.textTheme.titleSmall,
             ),
           ],
         ),
@@ -846,19 +875,23 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
       return lenderRecords.map((lr) {
         final lenderName =
             lendersById[lr.lenderId]?.name ?? AppText.emptyValueDash;
-        return '$lenderName (${lr.transactionId})';
+        return AppText.formatPartyWithIdInParens(lenderName, lr.transactionId);
       }).join(', ');
     }
 
     String displayForKey(String key) {
-      if (key == _noneKey) return 'None';
+      if (key == _noneKey) return AppText.optionNone;
       final matched = activeBorrowerRecords.firstWhere(
         (r) => r.id == key,
         orElse: () => activeBorrowerRecords.first,
       );
       final name =
           borrowersById[matched.borrowerId]?.name ?? AppText.emptyValueDash;
-      return '$name · ${matched.transactionId} (${formatDate(matched.startDate)})';
+      return AppText.formatLinkedBorrowerOptionLabel(
+        name,
+        matched.transactionId,
+        matched.startDate,
+      );
     }
 
     final selectedOtherLinked =
@@ -867,11 +900,13 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
     if (activeBorrowerRecords.isEmpty) {
       helperText = AppText.emptyLinkedActiveBorrowerRecords;
     } else if (rec != null) {
-      final base =
-          'Borrower rate: ${formatRate(rec.interestRate)}%/month · Principal ${formatCurrency(rec.principalAmount)}';
-      helperText = selectedOtherLinked.isEmpty
-          ? base
-          : '$base · Linked to ${linkedSummaryFor(selectedOtherLinked)}';
+      helperText = AppText.formatLinkedBorrowerRateHelper(
+        rateBp: rec.interestRate,
+        principal: rec.principalAmount,
+        linkedSummary: selectedOtherLinked.isEmpty
+            ? null
+            : linkedSummaryFor(selectedOtherLinked),
+      );
     } else {
       helperText = null;
     }
@@ -880,46 +915,44 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppFormField(
-          label: 'Linked Borrower Record (optional)',
+          label: AppText.linkedRecordLabelOptional,
           helperText: helperText,
           child: AppSelect<String>(
             key: const Key('linked_borrower_record_dropdown'),
             value: validValue,
             enabled: !state.isSaving,
             searchable: activeBorrowerRecords.length > 3,
-            searchHint: 'Search borrower name, TRAN ID, or linked lender',
+            searchHint: AppText.linkedRecordSearchHint,
             options: [
               const AppSelectOption<String>(
                 value: _noneKey,
-                label: 'None',
+                label: AppText.optionNone,
               ),
               for (final bRec in activeBorrowerRecords)
                 () {
                   final existingLinks = otherLinkedLendersFor(bRec.id);
-                  final baseSub =
-                      'Principal ${formatCurrency(bRec.principalAmount)} · ${formatRate(bRec.interestRate)}%/mo';
-                  final linkedText = existingLinks.isEmpty
+                  final summary = existingLinks.isEmpty
                       ? null
-                      : 'Linked to ${linkedSummaryFor(existingLinks)}';
+                      : linkedSummaryFor(existingLinks);
                   final borrower = borrowersById[bRec.borrowerId];
                   return AppSelectOption<String>(
                     value: bRec.id,
                     label: displayForKey(bRec.id),
-                    subtitle: linkedText == null
-                        ? baseSub
-                        : '$baseSub\n$linkedText',
+                    subtitle: AppText.formatLinkedBorrowerOptionSubtitle(
+                      principal: bRec.principalAmount,
+                      rateBp: bRec.interestRate,
+                      linkedSummary: summary,
+                    ),
                     badgeLabel: existingLinks.isEmpty
                         ? null
-                        : (existingLinks.length == 1
-                            ? 'Linked'
-                            : 'Linked (${existingLinks.length})'),
+                        : AppText.formatLinkedBadgeCount(existingLinks.length),
                     badgeBackgroundColor: existingLinks.isEmpty
                         ? null
                         : semantic.amberContainer,
                     badgeForegroundColor:
                         existingLinks.isEmpty ? null : semantic.amber,
                     searchTerms:
-                        '${borrower?.name ?? ''} ${borrower?.displayId ?? ''} ${bRec.transactionId} ${linkedText ?? ''}',
+                        '${borrower?.name ?? ''} ${borrower?.displayId ?? ''} ${bRec.transactionId} ${summary ?? ''}',
                   );
                 }(),
             ],
@@ -946,10 +979,9 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Collateral items from linked Borrower record:',
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  AppText.linkedItemsChecklistHeading,
+                  style: theme.textTheme.labelMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const Gap(AppTokens.space8),
@@ -996,13 +1028,18 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${item.name} (${item.itemCategory})',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w500,
+                AppText.formatItemNameWithCategory(
+                  item.name,
+                  item.itemCategory,
                 ),
+                style: theme.textTheme.labelMedium,
               ),
               Text(
-                '${formatWeight(item.weightMg)} g · ${formatRate(item.purityBp)}% · ${formatCurrency(item.itemValue)}',
+                AppText.formatItemSummarySpecs(
+                  weightMg: item.weightMg,
+                  purityBp: item.purityBp,
+                  itemValue: item.itemValue,
+                ),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -1021,7 +1058,10 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
 
     if (pledgedOut) {
       final tooltipMessage = holding != null
-          ? '${holding.holdingPartyName} (${holding.holdingTransactionId})'
+          ? AppText.formatPartyWithIdInParens(
+              holding.holdingPartyName,
+              holding.holdingTransactionId,
+            )
           : AppText.chipCurrentlyPledgedOut;
       return AppTooltip(
         builder: (_) => Text(tooltipMessage),
@@ -1062,10 +1102,8 @@ class _CommittedItemCard extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${d.name} (${d.itemCategory})',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  AppText.formatItemNameWithCategory(d.name, d.itemCategory),
+                  style: theme.textTheme.labelLarge,
                 ),
               ),
               if (row.isPledgedOut)
@@ -1076,20 +1114,26 @@ class _CommittedItemCard extends ConsumerWidget {
                   ),
                 ),
               AppTooltip(
-                builder: (_) => const Text('Edit item'),
+                builder: (_) => const Text(AppText.tooltipEditItem),
                 child: AppIconButton.ghost(
                   key: ValueKey('edit_item_btn_$index'),
                   onPressed: onEdit,
-                  icon: const Icon(AppIcons.edit, size: 18),
+                  icon: const Icon(
+                    AppIcons.edit,
+                    size: AppTokens.iconSizeSmall,
+                  ),
                 ),
               ),
               if (onRemove != null)
                 AppTooltip(
-                  builder: (_) => const Text('Remove item'),
+                  builder: (_) => const Text(AppText.tooltipRemoveItem),
                   child: AppIconButton.ghost(
                     key: ValueKey('remove_item_btn_$index'),
                     onPressed: onRemove,
-                    icon: const Icon(AppIcons.delete, size: 18),
+                    icon: const Icon(
+                      AppIcons.delete,
+                      size: AppTokens.iconSizeSmall,
+                    ),
                   ),
                 ),
             ],
@@ -1104,23 +1148,26 @@ class _CommittedItemCard extends ConsumerWidget {
             runSpacing: AppTokens.space6,
             children: [
               AppBadge.secondary(
-                child: Text('Weight: ${formatWeight(d.weightMg)} g'),
+                child: Text(AppText.formatItemWeightBadge(d.weightMg)),
               ),
               AppBadge.secondary(
-                child: Text('Purity: ${formatRate(d.purityBp)}%'),
+                child: Text(AppText.formatItemPurityBadge(d.purityBp)),
               ),
               AppBadge.secondary(
-                child: Text('Fine: ${formatWeight(fineMg)} g'),
+                child: Text(AppText.formatItemFineWeightBadge(fineMg)),
               ),
               AppBadge.secondary(
-                child: Text('Rate: ${formatCurrency(d.rate)}/g'),
+                child: Text(AppText.formatItemRateBadge(d.rate)),
               ),
               AppBadge.secondary(
-                child: Text('Value: ${formatCurrency(d.itemValue)}'),
+                child: Text(AppText.formatItemValueBadge(d.itemValue)),
               ),
               AppBadge(
                 child: Text(
-                  'Lendable: ${formatCurrency(d.lendableAmount)} (${formatRate(d.lendPercentageBp)}%)',
+                  AppText.formatItemLendableBadge(
+                    d.lendableAmount,
+                    d.lendPercentageBp,
+                  ),
                 ),
               ),
             ],
@@ -1148,12 +1195,12 @@ class _CommittedItemCard extends ConsumerWidget {
                     child: LazyPhotoThumbnail(
                       relativePath: d.photos[idx].relativePath,
                       photoStore: photoStore,
-                      width: 48,
-                      height: 48,
+                      width: AppTokens.space48,
+                      height: AppTokens.space48,
                       borderRadius: BorderRadius.circular(AppTokens.radius8),
                       placeholder: Container(
-                        width: 48,
-                        height: 48,
+                        width: AppTokens.space48,
+                        height: AppTokens.space48,
                         decoration: BoxDecoration(
                           color: theme.colorScheme.surfaceContainerHighest,
                           borderRadius:
@@ -1191,10 +1238,12 @@ class _InterestCalculationPreviewCard extends StatelessWidget {
     if (preview.halfMonths != null &&
         preview.estimatedInterest != null &&
         preview.estimatedTotal != null) {
-      final interestLabel =
-          type.isBorrower ? 'interest accrued' : 'interest payable';
-      estimatedPeriodText =
-          'Estimated $interestLabel (${AppText.formatHalfMonthsDuration(preview.halfMonths!)}): ${formatCurrency(preview.estimatedInterest!)} · Total ${formatCurrency(preview.estimatedTotal!)}';
+      estimatedPeriodText = AppText.formatEstimatedInterestPreview(
+        isBorrower: type.isBorrower,
+        halfMonths: preview.halfMonths!,
+        estimatedInterest: preview.estimatedInterest!,
+        estimatedTotal: preview.estimatedTotal!,
+      );
     }
 
     return AppGlassCard(
@@ -1207,15 +1256,14 @@ class _InterestCalculationPreviewCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Monthly interest: ${formatCurrency(preview.monthlyInterest)}/month',
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w600,
+            AppText.formatMonthlyInterestPreview(preview.monthlyInterest),
+            style: theme.textTheme.labelLarge?.copyWith(
               color: colors.onSurface,
               fontFeatures: AppTokens.tabularFigures,
             ),
           ),
           if (estimatedPeriodText != null) ...[
-            const Gap(2),
+            const Gap(AppTokens.space2),
             Text(
               estimatedPeriodText,
               style: theme.textTheme.bodySmall?.copyWith(

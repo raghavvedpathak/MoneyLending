@@ -233,6 +233,15 @@ class Records extends Table with TableInfo {
     requiredDuringInsert: true,
     $customConstraints: 'NOT NULL UNIQUE',
   );
+  late final GeneratedColumn<int> txnSeq = GeneratedColumn<int>(
+    'txn_seq',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 0',
+    defaultValue: const CustomExpression('0'),
+  );
   late final GeneratedColumn<String> type = GeneratedColumn<String>(
     'type',
     aliasedName,
@@ -341,6 +350,7 @@ class Records extends Table with TableInfo {
   List<GeneratedColumn> get $columns => [
     id,
     transactionId,
+    txnSeq,
     type,
     borrowerId,
     lenderId,
@@ -482,6 +492,15 @@ class LedgerItems extends Table with TableInfo {
     requiredDuringInsert: false,
     $customConstraints: 'NULL REFERENCES ledger_items(id)ON DELETE SET NULL',
   );
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 0',
+    defaultValue: const CustomExpression('0'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -496,6 +515,7 @@ class LedgerItems extends Table with TableInfo {
     lendPercentage,
     lendableAmount,
     sourceItemId,
+    sortOrder,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -748,6 +768,16 @@ class Settings extends Table with TableInfo {
     $customConstraints: 'NOT NULL DEFAULT 0',
     defaultValue: const CustomExpression('0'),
   );
+  late final GeneratedColumn<String> defaultItemCategory =
+      GeneratedColumn<String>(
+        'default_item_category',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        $customConstraints: 'NOT NULL DEFAULT \'Gold\'',
+        defaultValue: const CustomExpression('\'Gold\''),
+      );
   late final GeneratedColumn<int> lastBackupAt = GeneratedColumn<int>(
     'last_backup_at',
     aliasedName,
@@ -809,6 +839,15 @@ class Settings extends Table with TableInfo {
         requiredDuringInsert: false,
         $customConstraints: 'NULL',
       );
+  late final GeneratedColumn<String> deviceTag = GeneratedColumn<String>(
+    'device_tag',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT \'\'',
+    defaultValue: const CustomExpression('\'\''),
+  );
   late final GeneratedColumn<String> backupFolder = GeneratedColumn<String>(
     'backup_folder',
     aliasedName,
@@ -845,6 +884,52 @@ class Settings extends Table with TableInfo {
         'NOT NULL DEFAULT 0 CHECK (notification_detail IN (0, 1))',
     defaultValue: const CustomExpression('0'),
   );
+  late final GeneratedColumn<int> dbSuspect = GeneratedColumn<int>(
+    'db_suspect',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 0 CHECK (db_suspect IN (0, 1))',
+    defaultValue: const CustomExpression('0'),
+  );
+  late final GeneratedColumn<int> lastDataCheckAt = GeneratedColumn<int>(
+    'last_data_check_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NULL',
+  );
+  late final GeneratedColumn<int> lastDataCheckIssues = GeneratedColumn<int>(
+    'last_data_check_issues',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NULL',
+  );
+  late final GeneratedColumn<int> backupEncryptionEnabled =
+      GeneratedColumn<int>(
+        'backup_encryption_enabled',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+        $customConstraints:
+            'NOT NULL DEFAULT 1 CHECK (backup_encryption_enabled IN (0, 1))',
+        defaultValue: const CustomExpression('1'),
+      );
+  late final GeneratedColumn<int> lockPromptDismissed = GeneratedColumn<int>(
+    'lock_prompt_dismissed',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints:
+        'NOT NULL DEFAULT 0 CHECK (lock_prompt_dismissed IN (0, 1))',
+    defaultValue: const CustomExpression('0'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -852,6 +937,7 @@ class Settings extends Table with TableInfo {
     phone,
     address,
     defaultInterestRate,
+    defaultItemCategory,
     lastBackupAt,
     dataRevision,
     backedUpRevision,
@@ -859,10 +945,16 @@ class Settings extends Table with TableInfo {
     autoBackupEnabled,
     restoreToken,
     lastDataBackupFile,
+    deviceTag,
     backupFolder,
     appLockEnabled,
     lockTimeoutMinutes,
     notificationDetail,
+    dbSuspect,
+    lastDataCheckAt,
+    lastDataCheckIssues,
+    backupEncryptionEnabled,
+    lockPromptDismissed,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1093,6 +1185,23 @@ class RecordAudit extends Table with TableInfo {
     requiredDuringInsert: false,
     $customConstraints: 'NULL',
   );
+  late final GeneratedColumn<String> prevHash = GeneratedColumn<String>(
+    'prev_hash',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'NULL',
+  );
+  late final GeneratedColumn<String> hash = GeneratedColumn<String>(
+    'hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT \'\'',
+    defaultValue: const CustomExpression('\'\''),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1103,6 +1212,8 @@ class RecordAudit extends Table with TableInfo {
     changedAt,
     oldValue,
     newValue,
+    prevHash,
+    hash,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1127,6 +1238,52 @@ class RecordAudit extends Table with TableInfo {
   bool get dontWriteConstraints => true;
 }
 
+class PhotoBackupState extends Table with TableInfo {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  PhotoBackupState(this.attachedDatabase, [this._alias]);
+  late final GeneratedColumn<String> file = GeneratedColumn<String>(
+    'file',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  late final GeneratedColumn<int> copiedAt = GeneratedColumn<int>(
+    'copied_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  @override
+  List<GeneratedColumn> get $columns => [file, copiedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'photo_backup_state';
+  @override
+  Set<GeneratedColumn> get $primaryKey => {file};
+  @override
+  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
+    throw UnsupportedError('TableInfo.map in schema verification code');
+  }
+
+  @override
+  PhotoBackupState createAlias(String alias) {
+    return PhotoBackupState(attachedDatabase, alias);
+  }
+
+  @override
+  List<String> get customConstraints => const ['PRIMARY KEY(file)'];
+  @override
+  bool get dontWriteConstraints => true;
+}
+
 class DatabaseAtV1 extends GeneratedDatabase {
   DatabaseAtV1(QueryExecutor e) : super(e);
   late final Borrowers borrowers = Borrowers(this);
@@ -1139,25 +1296,38 @@ class DatabaseAtV1 extends GeneratedDatabase {
   late final ItemRates itemRates = ItemRates(this);
   late final RetiredIds retiredIds = RetiredIds(this);
   late final RecordAudit recordAudit = RecordAudit(this);
-  late final Index recordsStatusTypeIdx = Index(
-    'records_status_type_idx',
-    'CREATE INDEX records_status_type_idx ON records (status, type)',
+  late final PhotoBackupState photoBackupState = PhotoBackupState(this);
+  late final Index borrowersNameNocaseIdx = Index(
+    'borrowers_name_nocase_idx',
+    'CREATE INDEX borrowers_name_nocase_idx ON borrowers (name COLLATE NOCASE)',
   );
-  late final Index recordsBorrowerIdIdx = Index(
-    'records_borrower_id_idx',
-    'CREATE INDEX records_borrower_id_idx ON records (borrower_id)',
+  late final Index lendersNameNocaseIdx = Index(
+    'lenders_name_nocase_idx',
+    'CREATE INDEX lenders_name_nocase_idx ON lenders (name COLLATE NOCASE)',
   );
-  late final Index recordsLenderIdIdx = Index(
-    'records_lender_id_idx',
-    'CREATE INDEX records_lender_id_idx ON records (lender_id)',
+  late final Index recordsStartDateTxnSeqIdx = Index(
+    'records_start_date_txn_seq_idx',
+    'CREATE INDEX records_start_date_txn_seq_idx ON records (start_date DESC, txn_seq DESC)',
+  );
+  late final Index recordsStatusStartDateTxnSeqIdx = Index(
+    'records_status_start_date_txn_seq_idx',
+    'CREATE INDEX records_status_start_date_txn_seq_idx ON records (status, start_date DESC, txn_seq DESC)',
+  );
+  late final Index recordsBorrowerIdStartDateIdx = Index(
+    'records_borrower_id_start_date_idx',
+    'CREATE INDEX records_borrower_id_start_date_idx ON records (borrower_id, start_date)',
+  );
+  late final Index recordsLenderIdStartDateIdx = Index(
+    'records_lender_id_start_date_idx',
+    'CREATE INDEX records_lender_id_start_date_idx ON records (lender_id, start_date)',
   );
   late final Index recordsLinkedRecordIdIdx = Index(
     'records_linked_record_id_idx',
     'CREATE INDEX records_linked_record_id_idx ON records (linked_record_id)',
   );
-  late final Index ledgerItemsRecordIdIdx = Index(
-    'ledger_items_record_id_idx',
-    'CREATE INDEX ledger_items_record_id_idx ON ledger_items (record_id)',
+  late final Index ledgerItemsRecordIdSortOrderIdx = Index(
+    'ledger_items_record_id_sort_order_idx',
+    'CREATE INDEX ledger_items_record_id_sort_order_idx ON ledger_items (record_id, sort_order)',
   );
   late final Index ledgerItemsSourceItemIdIdx = Index(
     'ledger_items_source_item_id_idx',
@@ -1167,17 +1337,21 @@ class DatabaseAtV1 extends GeneratedDatabase {
     'item_images_item_id_idx',
     'CREATE INDEX item_images_item_id_idx ON item_images (item_id)',
   );
-  late final Index paymentsRecordIdIdx = Index(
-    'payments_record_id_idx',
-    'CREATE INDEX payments_record_id_idx ON payments (record_id)',
+  late final Index paymentsRecordIdDateIdx = Index(
+    'payments_record_id_date_idx',
+    'CREATE INDEX payments_record_id_date_idx ON payments (record_id, date)',
+  );
+  late final Index paymentsDateRecordIdInterestPaidIdx = Index(
+    'payments_date_record_id_interest_paid_idx',
+    'CREATE INDEX payments_date_record_id_interest_paid_idx ON payments (date, record_id, interest_paid)',
   );
   late final Index recordAuditEntityIdx = Index(
     'record_audit_entity_idx',
     'CREATE INDEX record_audit_entity_idx ON record_audit (entity_kind, entity_id)',
   );
-  late final Index recordAuditChangedAtIdx = Index(
-    'record_audit_changed_at_idx',
-    'CREATE INDEX record_audit_changed_at_idx ON record_audit (changed_at)',
+  late final Index recordAuditChangedAtIdDescIdx = Index(
+    'record_audit_changed_at_id_desc_idx',
+    'CREATE INDEX record_audit_changed_at_id_desc_idx ON record_audit (changed_at DESC, id DESC)',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -1194,16 +1368,21 @@ class DatabaseAtV1 extends GeneratedDatabase {
     itemRates,
     retiredIds,
     recordAudit,
-    recordsStatusTypeIdx,
-    recordsBorrowerIdIdx,
-    recordsLenderIdIdx,
+    photoBackupState,
+    borrowersNameNocaseIdx,
+    lendersNameNocaseIdx,
+    recordsStartDateTxnSeqIdx,
+    recordsStatusStartDateTxnSeqIdx,
+    recordsBorrowerIdStartDateIdx,
+    recordsLenderIdStartDateIdx,
     recordsLinkedRecordIdIdx,
-    ledgerItemsRecordIdIdx,
+    ledgerItemsRecordIdSortOrderIdx,
     ledgerItemsSourceItemIdIdx,
     itemImagesItemIdIdx,
-    paymentsRecordIdIdx,
+    paymentsRecordIdDateIdx,
+    paymentsDateRecordIdInterestPaidIdx,
     recordAuditEntityIdx,
-    recordAuditChangedAtIdx,
+    recordAuditChangedAtIdDescIdx,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([

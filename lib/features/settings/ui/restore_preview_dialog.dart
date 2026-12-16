@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/domain/backup_models.dart';
 import '../../../core/domain/money.dart';
 import '../../../core/format/format.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 
 /// Displays the D39 / D60 pre-restore confirmation summary before

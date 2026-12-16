@@ -19,6 +19,8 @@ class LenderRecordRowData {
     required this.financials,
     required this.monthlyInterest,
     required this.profitState,
+    required this.showRefundBanner,
+    required this.showFullySettledBanner,
     this.linkedBorrowerLabel,
   });
 
@@ -26,15 +28,16 @@ class LenderRecordRowData {
   final Financials financials;
   final Money monthlyInterest;
   final ProfitState profitState;
+  final bool showRefundBanner;
+  final bool showFullySettledBanner;
   final String? linkedBorrowerLabel;
 }
 
-/// Resolved state for [LenderDetailScreen] (§3.4, Step 7, D56).
+/// Resolved state for [LenderDetailScreen] (§3.4, Step 7, D56, D74).
 ///
-/// INTENTIONAL accrual-based profit calculation (v1-37 FIX-PROFIT-SCOPE-1):
-/// `netProfit = borrowerFinancials.totalInterest - lenderFinancials.totalInterest`,
-/// computed via `resolveProfitState(...)` with `today` captured on load.
-/// Do not replace with outstandingInterest or totalDue; a cash-basis figure would be a new field.
+/// Computes deal-level accrual profit via `resolveProfitState(...)` across all
+/// linked Lender records in the deal, accounting for write-offs and returning
+/// `NetProfit` only when the Borrower record and every linked Lender record are settled.
 @immutable
 class LenderDetailData {
   const LenderDetailData({
@@ -64,8 +67,8 @@ class LenderDetailData {
   final Map<String, String> linkedBorrowerLabelByRecordId;
 }
 
-/// Resolves [ProfitState], financials, active summary totals, and Lender-only
-/// records for one [lenderId].
+/// Resolves deal-level [ProfitState], financials, active summary totals, and
+/// Lender-only records for one [lenderId] (§3.4, D74).
 final lenderDetailDataProvider =
     Provider.autoDispose.family<AsyncValue<LenderDetailData>, String>(
   (ref, lenderId) {
@@ -76,9 +79,6 @@ final lenderDetailDataProvider =
     final settingsAsync = ref.watch(appSettingsProvider);
     final today = ref.watch(todayProvider);
 
-    if (lenderAsync.isLoading || lenderRecordsAsync.isLoading) {
-      return const AsyncLoading();
-    }
     if (lenderAsync.hasError) {
       return AsyncError(lenderAsync.error!, lenderAsync.stackTrace!);
     }
@@ -87,6 +87,17 @@ final lenderDetailDataProvider =
         lenderRecordsAsync.error!,
         lenderRecordsAsync.stackTrace!,
       );
+    }
+    if (allRecordsAsync.hasError) {
+      return AsyncError(
+        allRecordsAsync.error!,
+        allRecordsAsync.stackTrace!,
+      );
+    }
+    if (lenderAsync.isLoading ||
+        lenderRecordsAsync.isLoading ||
+        allRecordsAsync.isLoading) {
+      return const AsyncLoading();
     }
 
     final lender = lenderAsync.asData?.value;
@@ -117,9 +128,8 @@ final lenderDetailDataProvider =
     var activeTotalDue = Money.zero;
 
     for (final rec in records) {
-      final fin = calculateRecordFinancials(rec, today);
-      final monthlyInterest =
-          calculateMonthlyInterestAmount(rec.principalAmount, rec.interestRate);
+      final summary = computeFinancialsSummary(rec, today);
+      final fin = summary.financials;
       if (rec.status.isActive) {
         activeCount++;
         activePrincipal += rec.principalAmount;
@@ -127,7 +137,7 @@ final lenderDetailDataProvider =
         activeTotalDue += fin.totalDue;
       }
 
-      // INTENTIONAL accrual-based profit calculation (FIX-PROFIT-SCOPE-1)
+      // Deal-level accrual profit across all linked Lender records (§3.4, D74)
       final profitState = resolveProfitState(
         lenderRecord: rec,
         allRecords: allRecords,
@@ -153,8 +163,10 @@ final lenderDetailDataProvider =
         LenderRecordRowData(
           record: rec,
           financials: fin,
-          monthlyInterest: monthlyInterest,
+          monthlyInterest: summary.monthlyInterest,
           profitState: profitState,
+          showRefundBanner: fin.overpaymentAmount > Money.zero,
+          showFullySettledBanner: summary.isFullySettledByExistingPayments,
           linkedBorrowerLabel: linkedLabel,
         ),
       );

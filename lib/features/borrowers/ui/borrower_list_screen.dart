@@ -3,14 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/domain/party.dart';
 import '../../../core/domain/photo_store.dart';
-import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/borrower_list_provider.dart';
 import 'add_edit_borrower_dialog.dart';
 
-/// Borrowers list pane (or full screen in Compact/Medium) (Step 5, D30–D33, D56).
+/// Borrowers list pane (or full screen in Compact/Medium) (Step 5, D30–D33, D56, D82).
 class BorrowerListScreen extends ConsumerStatefulWidget {
   const BorrowerListScreen({
     super.key,
@@ -70,11 +70,11 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: AppInput(
+                      child: AppTextField(
                         key: const Key('borrower_search_field'),
                         controller: _searchController,
-                        placeholder:
-                            const Text('Search borrowers or CUST ID'),
+                        hintText: AppText.borrowerSearchHint,
+                        isLastField: true,
                         leading: const Icon(
                           AppIcons.search,
                           size: AppTokens.iconSizeSmall,
@@ -82,10 +82,13 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                         trailing: filter.searchQuery.isNotEmpty
                             ? ExcludeFocus(
                                 child: AppIconButton.ghost(
-                                  width: 28,
-                                  height: 28,
+                                  width: AppTokens.space32,
+                                  height: AppTokens.space32,
                                   padding: EdgeInsets.zero,
-                                  icon: const Icon(AppIcons.close, size: 16),
+                                  icon: const Icon(
+                                    AppIcons.close,
+                                    size: AppTokens.iconSizeSmall,
+                                  ),
                                   onPressed: () {
                                     _searchController.clear();
                                     filterNotifier.setSearchQuery('');
@@ -100,9 +103,12 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                     AppButton.tonal(
                       key: const Key('borrowers_new_btn'),
                       size: AppButtonSize.sm,
-                      leading: const Icon(AppIcons.add, size: 16),
+                      leading: const Icon(
+                        AppIcons.add,
+                        size: AppTokens.iconSizeSmall,
+                      ),
                       onPressed: () => AddEditBorrowerDialog.show(context),
-                      child: const Text('New'),
+                      child: const Text(AppText.actionNew),
                     ),
                   ],
                 ),
@@ -115,11 +121,14 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                   children: [
                     FilterChip(
                       key: const Key('borrowers_sort_toggle_chip'),
-                      avatar: const Icon(AppIcons.history, size: 14),
+                      avatar: const Icon(
+                        AppIcons.history,
+                        size: AppTokens.iconSizeSmall,
+                      ),
                       label: Text(
                         filter.newestFirst
-                            ? 'Newest → Oldest'
-                            : 'Oldest → Newest',
+                            ? AppText.sortNewestToOldest
+                            : AppText.sortOldestToNewest,
                       ),
                       selected: false,
                       onSelected: (_) => filterNotifier.toggleSortOrder(),
@@ -127,16 +136,17 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                       visualDensity: VisualDensity.compact,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
+                        horizontal: AppTokens.space6,
+                        vertical: AppTokens.space2,
                       ),
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      labelPadding: const EdgeInsets.symmetric(
+                        horizontal: AppTokens.space4,
+                      ),
                     ),
                     Text(
-                      '$totalCount ${totalCount == 1 ? 'borrower' : 'borrowers'}',
-                      style: theme.textTheme.labelSmall?.copyWith(
+                      AppText.formatBorrowerCount(totalCount),
+                      style: theme.textTheme.labelMedium?.copyWith(
                         color: colors.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -158,8 +168,10 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                     icon: AppIcons.borrowers,
                     title: AppText.emptyBorrowers,
                     subtitle: filter.searchQuery.trim().isEmpty
-                        ? 'Add a borrower to start tracking money lent and collateral.'
-                        : 'No borrowers matched "${filter.searchQuery.trim()}".',
+                        ? AppText.emptyBorrowersSubtitle
+                        : AppText.formatNoBorrowersMatched(
+                            filter.searchQuery.trim(),
+                          ),
                   )
                 : ListView.separated(
                     padding: EdgeInsets.fromLTRB(
@@ -178,10 +190,14 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                       final String dateSpanLabel;
                       if (row.latestDate != null && row.firstDate != null) {
                         dateSpanLabel = row.latestDate == row.firstDate
-                            ? 'Date: ${formatDate(row.latestDate!)}'
-                            : 'Newest: ${formatDate(row.latestDate!)} · First: ${formatDate(row.firstDate!)}';
+                            ? AppText.formatPartyDateSingle(row.latestDate!)
+                            : AppText.formatPartyDateRange(
+                                row.latestDate!,
+                                row.firstDate!,
+                              );
                       } else {
-                        dateSpanLabel = 'Added: ${formatDate(row.createdDate)}';
+                        dateSpanLabel =
+                            AppText.formatPartyAddedDate(row.createdDate);
                       }
 
                       return RepaintBoundary(
@@ -202,17 +218,16 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                             ),
                             title: Text(
                               b.name,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
+                              style: theme.textTheme.titleSmall,
                             ),
                             subtitle: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  b.phone == null || b.phone!.trim().isEmpty
-                                      ? b.displayId
-                                      : '${b.displayId} · ${b.phone}',
+                                  AppText.formatPartyIdWithPhone(
+                                    b.displayId,
+                                    b.phone,
+                                  ),
                                 ),
                                 Text(
                                   dateSpanLabel,
@@ -222,10 +237,10 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                                   ),
                                 ),
                                 if (row.activeCount > 0) ...[
-                                  const Gap(4),
+                                  const Gap(AppTokens.space4),
                                   Wrap(
                                     spacing: AppTokens.space6,
-                                    runSpacing: 4,
+                                    runSpacing: AppTokens.space4,
                                     crossAxisAlignment:
                                         WrapCrossAlignment.center,
                                     children: [
@@ -235,11 +250,16 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                                         foregroundColor:
                                             semantic.borrowerAccent,
                                         child: Text(
-                                          '${row.activeCount} active · ${formatCurrency(row.activeDue)}',
+                                          AppText.formatPartyActiveDue(
+                                            row.activeCount,
+                                            row.activeDue,
+                                          ),
                                         ),
                                       ),
                                       Text(
-                                        'Interest: ${formatCurrency(row.activeInterest)}',
+                                        AppText.formatBorrowerActiveInterest(
+                                          row.activeInterest,
+                                        ),
                                         key: ValueKey(
                                           'borrower_row_interest_${b.id}',
                                         ),
@@ -256,10 +276,14 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                               ],
                             ),
                             trailing: AppTooltip(
-                              builder: (_) => const Text('Edit Borrower'),
+                              builder: (_) =>
+                                  const Text(AppText.tooltipEditBorrower),
                               child: AppIconButton.ghost(
                                 key: ValueKey('borrower_edit_${b.id}'),
-                                icon: const Icon(AppIcons.edit, size: 18),
+                                icon: const Icon(
+                                  AppIcons.edit,
+                                  size: AppTokens.iconSizeSmall,
+                                ),
                                 onPressed: () => AddEditBorrowerDialog.show(
                                   context,
                                   borrower: b,
@@ -289,7 +313,7 @@ class BorrowerThumbnailAvatar extends StatelessWidget {
     super.key,
     required this.borrower,
     required this.photoStore,
-    this.radius = 22,
+    this.radius = AppTokens.space24,
   });
 
   final Borrower borrower;

@@ -15,6 +15,7 @@ abstract final class PlatformServiceRegistry {
   static PinSecureStorage Function()? pinSecureStorageFactory;
   static NotificationService Function()? notificationServiceFactory;
   static AlertService Function(AlertDependencies deps)? alertServiceFactory;
+  static DiskSpaceService Function()? diskSpaceFactory;
 }
 
 class _UnregisteredPhotoPickerService implements PhotoPickerService {
@@ -282,6 +283,25 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
     return factory();
   }
   return const _NoopNotificationService();
+});
+
+class _NoopDiskSpaceService implements DiskSpaceService {
+  const _NoopDiskSpaceService();
+
+  @override
+  Future<int?> getFreeSpaceBytes(String directoryPath) async => null;
+
+  @override
+  Future<int?> getBackupFolderFreeSpaceBytes(BackupFolderRef ref) async => null;
+}
+
+/// Overridable provider for OS free-space checks (D89, Step 10 Free-space guard).
+final diskSpaceServiceProvider = Provider<DiskSpaceService>((ref) {
+  final factory = PlatformServiceRegistry.diskSpaceFactory;
+  if (factory != null) {
+    return factory();
+  }
+  return const _NoopDiskSpaceService();
 });
 
 /// Holds processed JPEG bytes recovered at startup via Android `retrieveLostData()`

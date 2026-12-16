@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -99,10 +101,25 @@ class AddEditRecordState {
   final String? linkedRecordId;
   final DateOnly? linkedRecordStartDate;
   final String? linkedRecordDisplayLabel;
+  final String? linkedRecordTransactionId;
   final bool linkedRecordIsReadOnlySettled;
   final List<LedgerItem> linkedRecordItems;
   final Set<String> linkedPledgedOutItemIds;
   final Set<String> linkedCheckedSourceItemIds;
+
+  bool get hasCopiedItemsFromCurrentLink {
+    if (linkedRecordId == null) return false;
+    final currentLinkSourceIds = {
+      ...linkedCheckedSourceItemIds,
+      for (final item in linkedRecordItems) item.id,
+    };
+    if (currentLinkSourceIds.isEmpty) return false;
+    return items.any(
+      (r) =>
+          r.draft.sourceItemId != null &&
+          currentLinkSourceIds.contains(r.draft.sourceItemId),
+    );
+  }
 
   // Borrower-edit constraints (when editing an active Borrower record)
   final Set<String> borrowerPledgedOutItemIds;
@@ -129,6 +146,7 @@ class AddEditRecordState {
   final bool userEditedInterestRate;
 
   // Collateral items + active item sub-form
+  final String defaultItemCategory;
   final List<EditableItemRow> items;
   final ItemSubFormState subForm;
   final int nextDraftSeq;
@@ -153,6 +171,7 @@ class AddEditRecordState {
     this.linkedRecordId,
     this.linkedRecordStartDate,
     this.linkedRecordDisplayLabel,
+    this.linkedRecordTransactionId,
     this.linkedRecordIsReadOnlySettled = false,
     this.linkedRecordItems = const [],
     this.linkedPledgedOutItemIds = const {},
@@ -173,6 +192,7 @@ class AddEditRecordState {
     this.interestRateBp,
     this.interestRateError,
     this.userEditedInterestRate = false,
+    this.defaultItemCategory = 'Gold',
     this.items = const [],
     this.subForm = const ItemSubFormState(),
     this.nextDraftSeq = 1,
@@ -334,6 +354,7 @@ class AddEditRecordState {
     bool clearLinkedRecord = false,
     DateOnly? linkedRecordStartDate,
     String? linkedRecordDisplayLabel,
+    String? linkedRecordTransactionId,
     bool? linkedRecordIsReadOnlySettled,
     List<LedgerItem>? linkedRecordItems,
     Set<String>? linkedPledgedOutItemIds,
@@ -361,6 +382,7 @@ class AddEditRecordState {
     String? interestRateError,
     bool clearInterestRateError = false,
     bool? userEditedInterestRate,
+    String? defaultItemCategory,
     List<EditableItemRow>? items,
     ItemSubFormState? subForm,
     int? nextDraftSeq,
@@ -390,6 +412,9 @@ class AddEditRecordState {
       linkedRecordDisplayLabel: clearLinkedRecord
           ? null
           : (linkedRecordDisplayLabel ?? this.linkedRecordDisplayLabel),
+      linkedRecordTransactionId: clearLinkedRecord
+          ? null
+          : (linkedRecordTransactionId ?? this.linkedRecordTransactionId),
       linkedRecordIsReadOnlySettled: clearLinkedRecord
           ? false
           : (linkedRecordIsReadOnlySettled ??
@@ -431,6 +456,7 @@ class AddEditRecordState {
           : (interestRateError ?? this.interestRateError),
       userEditedInterestRate:
           userEditedInterestRate ?? this.userEditedInterestRate,
+      defaultItemCategory: defaultItemCategory ?? this.defaultItemCategory,
       items: items ?? this.items,
       subForm: subForm ?? this.subForm,
       nextDraftSeq: nextDraftSeq ?? this.nextDraftSeq,
@@ -479,9 +505,15 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
       final settingsRepo = ref.read(settingsRepositoryProvider);
 
       if (arg.recordId == null) {
-        // NEW mode: pre-fill interestRate from settings.defaultInterestRate when > 0 (R6-4)
+        // NEW mode: pre-fill interestRate from settings.defaultInterestRate (R6-4)
+        // and pre-select settings.defaultItemCategory in the fresh item sub-form (D81).
         final settings = await settingsRepo.getSettingsOnce();
         if (!ref.mounted || gen != _loadGeneration) return;
+
+        final defaultCat = settings.defaultItemCategory.trim().isEmpty
+            ? defaultBuiltInItemCategory
+            : settings.defaultItemCategory.trim();
+        final initialDate = state.startDate ?? today;
 
         var rateText = state.interestRateText;
         var rateBp = state.interestRateBp;
@@ -494,10 +526,18 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
         state = state.copyWith(
           isLoading: false,
           today: today,
-          startDate: state.startDate ?? today,
+          startDate: initialDate,
           interestRateText: rateText,
           interestRateBp: rateBp,
+          defaultItemCategory: defaultCat,
+          subForm: state.subForm.category == null
+              ? ItemSubFormState(category: defaultCat)
+              : state.subForm,
         );
+        if (state.subForm.editingDraftKey == null && !state.subForm.userEditedRate) {
+          final activeCat = state.subForm.category ?? defaultCat;
+          await _autoFillSubFormRate(activeCat, initialDate);
+        }
         return;
       }
 
@@ -508,10 +548,16 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
       if (loaded == null) {
         state = state.copyWith(
           isLoading: false,
-          loadError: 'Record not found',
+          loadError: AppText.errorRecordNotFound,
         );
         return;
       }
+
+      final settings = await settingsRepo.getSettingsOnce();
+      if (!ref.mounted || gen != _loadGeneration) return;
+      final defaultCat = settings.defaultItemCategory.trim().isEmpty
+          ? defaultBuiltInItemCategory
+          : settings.defaultItemCategory.trim();
 
       final hasPayments = loaded.payments.isNotEmpty;
       String? lockedName;
@@ -530,6 +576,7 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
       // Linked record details (for Lender records)
       DateOnly? linkedStart;
       String? linkedLabel;
+      String? linkedTxId;
       bool linkedReadOnlySettled = false;
       List<LedgerItem> linkedItems = const [];
       Set<String> linkedPledgedIds = const {};
@@ -546,6 +593,7 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
         if (!ref.mounted || gen != _loadGeneration) return;
         if (linkedRec != null) {
           linkedStart = linkedRec.startDate;
+          linkedTxId = linkedRec.transactionId;
           final linkedBorrower = linkedRec.borrowerId != null
               ? await borrowerRepo.getBorrowerById(linkedRec.borrowerId!)
               : null;
@@ -608,6 +656,7 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
         linkedRecordId: loaded.linkedRecordId,
         linkedRecordStartDate: linkedStart,
         linkedRecordDisplayLabel: linkedLabel,
+        linkedRecordTransactionId: linkedTxId,
         linkedRecordIsReadOnlySettled: linkedReadOnlySettled,
         linkedRecordItems: linkedItems,
         linkedPledgedOutItemIds: linkedPledgedIds,
@@ -623,9 +672,12 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
         interestRateText: formatRate(loaded.interestRate),
         interestRateBp: loaded.interestRate,
         userEditedInterestRate: true,
+        defaultItemCategory: defaultCat,
         items: editableItems,
+        subForm: ItemSubFormState(category: defaultCat),
         nextDraftSeq: seq,
       );
+      await _autoFillSubFormRate(defaultCat, loaded.startDate);
     } catch (e) {
       if (!ref.mounted || gen != _loadGeneration) return;
       state = state.copyWith(
@@ -652,20 +704,57 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
     );
   }
 
+  List<EditableItemRow> _detachSourceItems(
+    List<EditableItemRow> rows,
+    Set<String> sourceIdsToDetach,
+  ) {
+    return [
+      for (final row in rows)
+        if (row.draft.sourceItemId != null &&
+            sourceIdsToDetach.contains(row.draft.sourceItemId))
+          row.copyWith(
+            draft: ItemDraft(
+              id: row.draft.id,
+              name: row.draft.name,
+              itemCategory: row.draft.itemCategory,
+              description: row.draft.description,
+              weightMg: row.draft.weightMg,
+              purityBp: row.draft.purityBp,
+              rate: row.draft.rate,
+              itemValue: row.draft.itemValue,
+              lendPercentageBp: row.draft.lendPercentageBp,
+              lendableAmount: row.draft.lendableAmount,
+              sourceItemId: null,
+              photos: row.draft.photos,
+            ),
+          )
+        else
+          row,
+    ];
+  }
+
   Future<void> selectLinkedBorrowerRecord(
     LedgerRecord? borrowerRecord, {
     required Map<String, Borrower> borrowersById,
+    bool keepCopiedItems = false,
   }) async {
     if (state.type.isBorrower || state.linkedRecordIsReadOnlySettled) return;
 
+    final prevLinkedSourceIds = <String>{
+      ...state.linkedCheckedSourceItemIds,
+      for (final i in state.linkedRecordItems) i.id,
+    };
+
     if (borrowerRecord == null) {
-      // Remove any copies previously added via linked selection
-      final remaining = state.items
-          .where((row) =>
-              row.draft.sourceItemId == null ||
-              !state.linkedCheckedSourceItemIds
-                  .contains(row.draft.sourceItemId))
-          .toList();
+      final remaining = keepCopiedItems
+          ? _detachSourceItems(state.items, prevLinkedSourceIds)
+          : state.items
+              .where(
+                (row) =>
+                    row.draft.sourceItemId == null ||
+                    !prevLinkedSourceIds.contains(row.draft.sourceItemId),
+              )
+              .toList();
       state = state.copyWith(
         clearLinkedRecord: true,
         items: remaining,
@@ -684,17 +773,15 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
         borrowersById[borrowerRecord.borrowerId]?.name ?? AppText.emptyValueDash;
     final label = '$bName · ${borrowerRecord.transactionId}';
 
-    // Remove previously auto-copied items from prior linked selection (if link changed)
-    final prevLinkedSourceIds = {
-      for (final i in state.linkedRecordItems) i.id,
-    };
-    final nonLinkedItems = state.items
-        .where(
-          (row) =>
-              row.draft.sourceItemId == null ||
-              !prevLinkedSourceIds.contains(row.draft.sourceItemId),
-        )
-        .toList();
+    final nonLinkedItems = keepCopiedItems
+        ? _detachSourceItems(state.items, prevLinkedSourceIds)
+        : state.items
+            .where(
+              (row) =>
+                  row.draft.sourceItemId == null ||
+                  !prevLinkedSourceIds.contains(row.draft.sourceItemId),
+            )
+            .toList();
 
     final alreadyLinkedSourceIds = {
       for (final row in nonLinkedItems)
@@ -721,6 +808,7 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
       linkedRecordId: borrowerRecord.id,
       linkedRecordStartDate: borrowerRecord.startDate,
       linkedRecordDisplayLabel: label,
+      linkedRecordTransactionId: borrowerRecord.transactionId,
       linkedRecordIsReadOnlySettled: false,
       linkedRecordItems: borrowerRecord.items,
       linkedPledgedOutItemIds: pledgedIds,
@@ -834,7 +922,7 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
         err = null;
       case DecimalParseStatus.notPositive:
       case DecimalParseStatus.invalid:
-        err = 'Amount must be greater than zero';
+        err = AppText.errorAmountMustBePositive;
       case DecimalParseStatus.tooManyDecimals:
         err = AppText.errorUseAtMost2Decimals;
       case DecimalParseStatus.exceedsMax:
@@ -891,17 +979,27 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
     state = state.copyWith(subForm: state.subForm.copyWith(name: value));
   }
 
-  Future<void> updateSubFormCategory(String? category) async {
+  Future<void> updateSubFormCategory(
+    String? category, {
+    bool userPicked = true,
+  }) async {
+    final trimmed = category?.trim();
+    final hasCategory = trimmed != null && trimmed.isNotEmpty;
     state = state.copyWith(
       subForm: state.subForm.copyWith(
-        category: category,
-        clearCategory: category == null,
+        category: hasCategory ? trimmed : null,
+        clearCategory: !hasCategory,
+        userPickedCategory: userPicked,
+        categoryHasNoRate: false,
         userEditedRate: false,
+        rateText: hasCategory ? state.subForm.rateText : '',
+        usedTodayRateFallback: false,
+        clearFallbackDate: true,
       ),
     );
     final refDate = state.startDate ?? state.today;
-    if (category != null && category.trim().isNotEmpty) {
-      await _autoFillSubFormRate(category, refDate);
+    if (hasCategory) {
+      await _autoFillSubFormRate(trimmed, refDate);
     }
   }
 
@@ -922,11 +1020,23 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
       currentRates: currentRates,
       category: category,
     );
-    if (resolved.rate == null) return;
+    if (resolved.rate == null) {
+      state = state.copyWith(
+        subForm: state.subForm.copyWith(
+          rateText: '',
+          categoryHasNoRate: true,
+          userEditedRate: false,
+          usedTodayRateFallback: false,
+          clearFallbackDate: true,
+        ),
+      );
+      return;
+    }
 
     state = state.copyWith(
       subForm: state.subForm.copyWith(
         rateText: formatMoneyForInput(resolved.rate!),
+        categoryHasNoRate: false,
         userEditedRate: false,
         usedTodayRateFallback: resolved.usedTodayFallback,
         fallbackAsOfDate: resolved.usedTodayFallback ? date : null,
@@ -1061,7 +1171,9 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
   }
 
   void clearOrCancelSubForm() {
-    state = state.copyWith(subForm: const ItemSubFormState());
+    final defaultCat = state.defaultItemCategory;
+    state = state.copyWith(subForm: ItemSubFormState(category: defaultCat));
+    unawaited(_autoFillSubFormRate(defaultCat, state.startDate ?? state.today));
   }
 
   void removeItemAt(int index) {
@@ -1076,8 +1188,9 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
     }
 
     var nextSubForm = state.subForm;
-    if (nextSubForm.editingDraftKey == row.draftKey) {
-      nextSubForm = const ItemSubFormState();
+    final resetSubForm = nextSubForm.editingDraftKey == row.draftKey;
+    if (resetSubForm) {
+      nextSubForm = ItemSubFormState(category: state.defaultItemCategory);
     }
 
     state = state.copyWith(
@@ -1085,6 +1198,14 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
       linkedCheckedSourceItemIds: updatedChecked,
       subForm: nextSubForm,
     );
+    if (resetSubForm) {
+      unawaited(
+        _autoFillSubFormRate(
+          state.defaultItemCategory,
+          state.startDate ?? state.today,
+        ),
+      );
+    }
   }
 
   /// Validates and commits the active [subForm] into [state.items]. Returns `true` if added.
@@ -1127,12 +1248,14 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
       );
     }
 
+    final defaultCat = state.defaultItemCategory;
     state = state.copyWith(
       items: updatedItems,
-      subForm: const ItemSubFormState(),
+      subForm: ItemSubFormState(category: defaultCat),
       nextDraftSeq: seq,
       clearSubmitError: true,
     );
+    unawaited(_autoFillSubFormRate(defaultCat, state.startDate ?? state.today));
     return true;
   }
 
@@ -1270,8 +1393,12 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
       if (!ref.mounted) return null;
       state = state.copyWith(
         isSaving: false,
-        submitError:
-            'Linked record ${e.recordId} is ${e.actualStatus} and cannot be linked.',
+        submitError: e.recordId != state.recordId
+            ? AppText.formatLinkedRecordStatusError(
+                e.recordId,
+                e.actualStatus,
+              )
+            : AppText.formatRecordStatusMismatchError(e.actualStatus),
       );
       return null;
     } on ItemPledgedException catch (e) {
@@ -1311,8 +1438,16 @@ final addEditRecordNotifierProvider = NotifierProvider.autoDispose
   AddEditRecordNotifier.new,
 );
 
+/// Categories with optional current market rates (D81) exposed to `ItemEntrySubForm`
+/// so `core/ui` never imports `core/data/`.
+final recordEntryCategoriesProvider =
+    Provider<AsyncValue<List<ItemCategoryRate>>>((ref) {
+  return ref.watch(itemCategoriesProvider);
+});
+
 /// Current item market rates exposed to `ItemEntrySubForm` so `core/ui` never
 /// imports `core/data/`.
+@Deprecated('Use recordEntryCategoriesProvider (D81)')
 final recordEntryRatesProvider = Provider<AsyncValue<List<ItemRate>>>((ref) {
   return ref.watch(currentRatesProvider);
 });
@@ -1344,8 +1479,6 @@ final recordEntryContextProvider = Provider<RecordEntryContextData>((ref) {
   final activeRecords =
       ref.watch(allActiveRecordsProvider).asData?.value ??
           const <LedgerRecord>[];
-  final allRecords =
-      ref.watch(allRecordsProvider).asData?.value ?? activeRecords;
 
   final borrowersById = {for (final b in borrowers) b.id: b};
   final lendersById = {for (final l in lenders) l.id: l};
@@ -1364,13 +1497,11 @@ final recordEntryContextProvider = Provider<RecordEntryContextData>((ref) {
     } else if (rec.lenderId != null) {
       activeCountByLender[rec.lenderId!] =
           (activeCountByLender[rec.lenderId!] ?? 0) + 1;
-    }
-  }
-  for (final rec in allRecords) {
-    if (rec.type.isLender && rec.linkedRecordId != null) {
-      linkedLendersByBorrowerRecordId
-          .putIfAbsent(rec.linkedRecordId!, () => <LedgerRecord>[])
-          .add(rec);
+      if (rec.linkedRecordId != null) {
+        linkedLendersByBorrowerRecordId
+            .putIfAbsent(rec.linkedRecordId!, () => <LedgerRecord>[])
+            .add(rec);
+      }
     }
   }
 
@@ -1422,7 +1553,7 @@ final recordEntryPhotoStoreProvider = Provider<PhotoStore>((ref) {
   return ref.watch(photoStoreProvider);
 });
 
-final recordEntryCanTakePhotoProvider = Provider.autoDispose<bool>((ref) {
+final recordEntryCanTakePhotoProvider = Provider<bool>((ref) {
   return ref.watch(photoPickerServiceProvider).canTakePhoto;
 });
 

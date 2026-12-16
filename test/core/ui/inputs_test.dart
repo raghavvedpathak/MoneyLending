@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/clock/clock.dart';
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/domain/money.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 
 void main() {
@@ -22,7 +23,7 @@ void main() {
         ),
       );
 
-      final finder = find.byType(AppInput);
+      final finder = find.byType(AppTextField);
       expect(finder, findsOneWidget);
 
       // Enter valid 2 decimal input
@@ -69,14 +70,14 @@ void main() {
                   label: 'Date',
                   onChanged: (date) => receivedDate = date,
                 ),
-                AppInput(focusNode: otherFocusNode),
+                AppTextField(focusNode: otherFocusNode),
               ],
             ),
           ),
         ),
       );
 
-      final dateField = find.byType(AppInput).first;
+      final dateField = find.byType(AppTextField).first;
       focusNode.requestFocus();
       await tester.pump();
       // Verify real keystroke-by-keystroke typing (20092026 -> 20/09/2026)
@@ -121,7 +122,7 @@ void main() {
                   label: 'Date',
                   onChanged: (date) => receivedDate = date,
                 ),
-                AppInput(focusNode: otherFocusNode),
+                AppTextField(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -130,7 +131,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(AppInput).first, '8/5/26');
+      await tester.enterText(find.byType(AppTextField).first, '8/5/26');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -158,7 +159,7 @@ void main() {
                   label: 'Date',
                   onChanged: (date) => receivedDate = date,
                 ),
-                AppInput(focusNode: otherFocusNode),
+                AppTextField(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -167,7 +168,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(AppInput).first, '8-5-26');
+      await tester.enterText(find.byType(AppTextField).first, '8-5-26');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -190,7 +191,7 @@ void main() {
             body: Column(
               children: [
                 DateInputField(focusNode: focusNode, label: 'Date'),
-                AppInput(focusNode: otherFocusNode),
+                AppTextField(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -199,7 +200,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(AppInput).first, '8/5-26');
+      await tester.enterText(find.byType(AppTextField).first, '8/5-26');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -221,7 +222,7 @@ void main() {
             body: Column(
               children: [
                 DateInputField(focusNode: focusNode, label: 'Date'),
-                AppInput(focusNode: otherFocusNode),
+                AppTextField(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -230,7 +231,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(AppInput).first, '31/02/2026');
+      await tester.enterText(find.byType(AppTextField).first, '31/02/2026');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -238,7 +239,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(AppInput).first, '15/13/2026');
+      await tester.enterText(find.byType(AppTextField).first, '15/13/2026');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -264,7 +265,7 @@ void main() {
                   minDate: const DateOnly(2026, 1, 1),
                   maxDate: const DateOnly(2026, 12, 31),
                 ),
-                AppInput(focusNode: otherFocusNode),
+                AppTextField(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -273,7 +274,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(AppInput).first, '01/01/2025');
+      await tester.enterText(find.byType(AppTextField).first, '01/01/2025');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -300,7 +301,7 @@ void main() {
                   maxDate: const DateOnly(2026, 9, 20),
                   todayForFutureCheck: const DateOnly(2026, 9, 20),
                 ),
-                AppInput(focusNode: otherFocusNode),
+                AppTextField(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -309,7 +310,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(AppInput).first, '21/09/2026');
+      await tester.enterText(find.byType(AppTextField).first, '21/09/2026');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -337,7 +338,7 @@ void main() {
                   label: 'Date',
                   onChanged: (d) => receivedDate = d,
                 ),
-                AppInput(focusNode: otherFocusNode),
+                AppTextField(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -346,7 +347,7 @@ void main() {
 
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(AppInput).first, '');
+      await tester.enterText(find.byType(AppTextField).first, '');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -421,7 +422,7 @@ void main() {
                   label: 'Date',
                   maxDate: const DateOnly(2026, 9, 15),
                 ),
-                AppInput(focusNode: otherFocusNode),
+                AppTextField(focusNode: otherFocusNode),
               ],
             ),
           ),
@@ -431,7 +432,7 @@ void main() {
       // Entering 18/09/2026 (> maxDate 15 Sep, <= today 20 Sep) must say "Date cannot be after ..."
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(AppInput).first, '18/09/2026');
+      await tester.enterText(find.byType(AppTextField).first, '18/09/2026');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();
@@ -441,7 +442,7 @@ void main() {
       // Entering malformed 3-digit year 8/5/123 must be rejected as invalid date
       focusNode.requestFocus();
       await tester.pump();
-      await tester.enterText(find.byType(AppInput).first, '8/5/123');
+      await tester.enterText(find.byType(AppTextField).first, '8/5/123');
       await tester.pump();
       otherFocusNode.requestFocus();
       await tester.pumpAndSettle();

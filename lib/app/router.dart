@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/data/providers/repository_providers.dart';
 import '../core/navigation/app_route.dart';
 import '../core/navigation/navigation_helpers.dart';
+import '../core/ui/app_text.dart';
 import '../core/ui/app_ui.dart';
+import '../core/ui/new_record_launcher.dart';
 import '../features/borrowers/ui/borrower_detail_screen.dart';
 import '../features/borrowers/ui/borrower_list_screen.dart';
 import '../features/dashboard/ui/dashboard_screen.dart';
@@ -14,6 +17,7 @@ import '../features/lenders/ui/lender_list_screen.dart';
 import '../features/record_entry/ui/record_detail_screen.dart';
 import '../features/reports/ui/reports_screen.dart';
 import '../features/settings/ui/audit_log_screen.dart';
+import '../features/settings/ui/data_check_screen.dart';
 import '../features/settings/ui/item_rates_screen.dart';
 import '../features/settings/ui/settings_screen.dart';
 import 'app_launchers.dart';
@@ -61,9 +65,7 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
               GoRoute(
                 path: AppRoute.dashboardPattern,
                 builder: (context, state) {
-                  final focusAlerts =
-                      state.uri.queryParameters['focus'] == 'alerts';
-                  return _DashboardRouteAdapter(focusAlerts: focusAlerts);
+                  return const _DashboardRouteAdapter();
                 },
               ),
             ],
@@ -184,7 +186,7 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
             ],
           ),
 
-          // Branch 3: Reports (5 sub-tabs + /reports/overdue sub-route)
+          // Branch 3: Reports (4 sub-tabs: Overview, Borrowers, Lenders, Profit + /reports/overdue sub-route, D74)
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -231,6 +233,16 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
                       reverseTransitionDuration: AppTokens.durationFast,
                       transitionsBuilder: buildSmoothRouteTransition,
                       child: const AuditLogScreen(),
+                    ),
+                  ),
+                  GoRoute(
+                    path: AppRoute.dataCheckSubPattern,
+                    pageBuilder: (context, state) => CustomTransitionPage<void>(
+                      key: state.pageKey,
+                      transitionDuration: AppTokens.durationMedium,
+                      reverseTransitionDuration: AppTokens.durationFast,
+                      transitionsBuilder: buildSmoothRouteTransition,
+                      child: const DataCheckScreen(),
                     ),
                   ),
                 ],
@@ -560,15 +572,17 @@ class _AppShellScaffold extends StatelessWidget {
 /// Bridges Dashboard Overdue banner navigation (`router.go(OverdueReportRoute)`)
 /// with clean Back-to-Dashboard support (§Step 5 Gate).
 class _DashboardRouteAdapter extends ConsumerWidget {
-  final bool focusAlerts;
-
-  const _DashboardRouteAdapter({required this.focusAlerts});
+  const _DashboardRouteAdapter();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final reminder = ref.watch(backupReminderStatusProvider);
     return DashboardScreen(
-      focusAlerts: focusAlerts,
       backupBannerSlot: BackupReminderBanner(
+        shouldShow: reminder.shouldShow,
+        hasFolder: reminder.hasFolder,
+        hasError: reminder.hasError,
+        lastBackupError: reminder.lastBackupError,
         onOpenBackupSettings: () => context.go(AppRoute.settings.path),
       ),
       onOpenOverdue: () {
@@ -577,6 +591,8 @@ class _DashboardRouteAdapter extends ConsumerWidget {
             .setFromDashboard(true);
         context.go(AppRoute.reportsOverdue.path);
       },
+      onOpenDataCheck: () => openPush(context, AppRoute.settingsDataCheck),
+      onOpenSettings: () => context.go(AppRoute.settings.path),
     );
   }
 }
@@ -602,6 +618,17 @@ class _PartiesTabScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text(AppText.tabBorrowersAndLenders),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: AppTokens.space8),
+            child: AppButton.ghost(
+              size: AppButtonSize.sm,
+              leading: const Icon(Icons.add_rounded, size: 18),
+              onPressed: () => showNewRecordTypeMenuAndSheet(context),
+              child: const Text(AppText.actionNewRecord),
+            ),
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Divider(

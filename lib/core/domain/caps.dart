@@ -1,5 +1,11 @@
 import 'money.dart';
 
+/// Built-in item categories always listed first even before a rate is set (Step 4, D81).
+const List<String> builtInItemCategories = <String>['Gold', 'Silver'];
+
+/// Default item category on a fresh install or fallback when an imported category is unknown (D81).
+const String defaultBuiltInItemCategory = 'Gold';
+
 /// §1.1 Hard caps & limits validated in the UI, repositories, and importer (D10, D68).
 abstract final class LedgerCaps {
   /// Maximum principal for a loan: ₹100 crore (10^11 paise).

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -19,6 +20,7 @@ import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/navigation/app_route.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/features/borrowers/ui/add_edit_borrower_dialog.dart';
 import 'package:path/path.dart' as p;
@@ -468,12 +470,23 @@ void main() {
         );
         expect(find.text('Record Detail'), findsNothing);
 
-        // 5. Opening from Dashboard alert card at >= 840 dp pushes full screen (never two-pane!) and Back returns to Dashboard
+        // 5. Opening ItemRates via Manage button from Dashboard and Back returns to Dashboard;
+        //    pushing RecordDetailRoute externally at >= 840 dp opens full screen (never two-pane!) and Back returns to Dashboard
         tester.view.physicalSize = const Size(1280, 800);
         router.go('/dashboard');
         await _pumpUntilSettled(tester);
 
-        await tester.tap(find.byKey(ValueKey('alert_card_${rec.id}')));
+        await tester.tap(find.byKey(const Key('dash_manage_rates_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.itemRatesScreenTitle), findsOneWidget);
+        await tester.tap(find.byType(AppBackButton));
+        await _pumpUntilSettled(tester);
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          equals('/dashboard'),
+        );
+
+        unawaited(router.push(AppRoute.recordDetail(rec.id).path));
         await _pumpUntilSettled(tester);
         expect(find.text('Record Detail'), findsOneWidget);
         expect(find.byType(NavigationRail), findsNothing); // full screen!

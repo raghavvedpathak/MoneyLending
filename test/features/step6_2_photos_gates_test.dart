@@ -28,6 +28,7 @@ import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/media/photo_pipeline.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/core/ui/full_screen_photo_viewer.dart';
 import 'package:money_lending/features/record_entry/ui/add_edit_record_sheet.dart';
@@ -524,9 +525,13 @@ void main() {
           await tester.tap(find.byKey(const Key('item_subform_commit_btn')));
           await _pumpUntilSettled(tester);
 
-          final auditsBefore =
-              (await container.read(auditRepositoryProvider).watchForRecord(rec.id).first)
-                  .length;
+          final auditsBefore = (await tester.runAsync(
+            () => container
+                .read(auditRepositoryProvider)
+                .watchForRecord(rec.id)
+                .first,
+          ))!
+              .length;
           await tester.tap(find.byKey(const Key('record_save_btn')));
           for (int tick = 0; tick < 80; tick++) {
             await tester.runAsync(
@@ -538,10 +543,12 @@ void main() {
           await _pumpUntilSettled(tester);
 
           expect(find.text('Recalculate payment splits?'), findsNothing);
-          final auditsAfter = await container
-              .read(auditRepositoryProvider)
-              .watchForRecord(rec.id)
-              .first;
+          final auditsAfter = (await tester.runAsync(
+            () => container
+                .read(auditRepositoryProvider)
+                .watchForRecord(rec.id)
+                .first,
+          ))!;
           expect(auditsAfter.length, auditsBefore + 1);
           expect(
             auditsAfter.where((a) => a.action == AuditAction.record_edit),

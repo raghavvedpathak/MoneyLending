@@ -2,29 +2,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/domain/caps.dart';
 import '../../../core/domain/dashboard_stats.dart';
 import '../../../core/domain/date_only.dart';
 import '../../../core/domain/money.dart';
-import '../../../core/domain/party.dart';
 import '../../../core/domain/risk.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/dashboard_provider.dart';
 
-/// Dashboard tab screen (v1-37 §10.1 tab 1, Step 5, D50, D59, D68).
+/// Dashboard tab screen (Step 5, D22, D59, D68, D80, D81, D82).
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({
     super.key,
-    this.focusAlerts = false,
     this.backupBannerSlot,
     this.onOpenOverdue,
+    this.onOpenDataCheck,
+    this.onOpenSettings,
   });
 
-  final bool focusAlerts;
   final Widget? backupBannerSlot;
   final VoidCallback? onOpenOverdue;
+  final VoidCallback? onOpenDataCheck;
+  final VoidCallback? onOpenSettings;
 
   @override
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
@@ -33,40 +36,6 @@ class DashboardScreen extends ConsumerStatefulWidget {
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _rateCardKey = GlobalKey();
-  final GlobalKey _alertsSectionKey = GlobalKey();
-  bool _scrolledToAlerts = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.focusAlerts) {
-      _scheduleScrollToAlerts();
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant DashboardScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.focusAlerts && !oldWidget.focusAlerts) {
-      _scrolledToAlerts = false;
-      _scheduleScrollToAlerts();
-    }
-  }
-
-  void _scheduleScrollToAlerts() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _scrolledToAlerts) return;
-      final ctx = _alertsSectionKey.currentContext;
-      if (ctx != null) {
-        _scrolledToAlerts = true;
-        Scrollable.ensureVisible(
-          ctx,
-          duration: AppTokens.durationMedium,
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
 
   void _scrollToRateCard() {
     final ctx = _rateCardKey.currentContext;
@@ -85,18 +54,44 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     super.dispose();
   }
 
+  List<ItemCategoryRate> _fallbackCategories(List<ItemRate> rates) {
+    final byLower = <String, ItemRate>{
+      for (final r in rates) r.itemCategory.trim().toLowerCase(): r,
+    };
+    final result = <ItemCategoryRate>[];
+    final seen = <String>{};
+    for (final builtIn in builtInItemCategories) {
+      final key = builtIn.toLowerCase();
+      seen.add(key);
+      final existing = byLower[key];
+      result.add(
+        ItemCategoryRate(
+          category: existing?.itemCategory ?? builtIn,
+          rate: existing,
+        ),
+      );
+    }
+    final extras = byLower.entries
+        .where((e) => !seen.contains(e.key))
+        .map((e) => e.value)
+        .toList()
+      ..sort(
+        (a, b) => a.itemCategory
+            .toLowerCase()
+            .compareTo(b.itemCategory.toLowerCase()),
+      );
+    for (final extra in extras) {
+      result.add(ItemCategoryRate(category: extra.itemCategory, rate: extra));
+    }
+    return result;
+  }
+
   @override
   Widget build(BuildContext context) {
     final uiState = ref.watch(dashboardNotifierProvider);
-    final liveRates = ref.watch(dashboardLiveRatesProvider);
+    final liveCategories = ref.watch(dashboardLiveCategoriesProvider);
     final semantic = context.appColors;
     final isCompact = windowClassOf(context).isCompact;
-
-    if (widget.focusAlerts &&
-        !_scrolledToAlerts &&
-        uiState is UiSuccess<DashboardViewData>) {
-      _scheduleScrollToAlerts();
-    }
 
     return Scaffold(
       appBar: AppBar(
@@ -105,7 +100,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           children: [
             AppBrandLogo(
               key: Key('dashboard_brand_logo'),
-              size: 30,
+              size: AppTokens.iconSizeLarge,
             ),
             Gap(AppTokens.space12),
             Flexible(
@@ -126,7 +121,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     child: AppButton(
                       key: const Key('new_record_fab'),
                       size: AppButtonSize.sm,
-                      leading: const Icon(AppIcons.add, size: 16),
+                      leading: const Icon(
+                        AppIcons.add,
+                        size: AppTokens.iconSizeSmall,
+                      ),
                       onPressed: () => showNewRecordTypeMenuAndSheet(context),
                       child: const Text(AppText.actionNewRecord),
                     ),
@@ -170,13 +168,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             UiSuccess<DashboardViewData>(:final data) => _DashboardBody(
                 scrollController: _scrollController,
                 rateCardKey: _rateCardKey,
-                alertsSectionKey: _alertsSectionKey,
                 data: data,
-                liveRates: liveRates ?? data.debouncedRates,
+                categories:
+                    liveCategories ?? _fallbackCategories(data.debouncedRates),
                 backupBannerSlot: widget.backupBannerSlot,
                 onTapStaleRatesBanner: _scrollToRateCard,
                 onTapOverdueBanner: widget.onOpenOverdue ??
                     () => context.go(AppRoute.reportsOverdue.path),
+                onTapDataCheckBanner: widget.onOpenDataCheck ??
+                    () => openPush(context, AppRoute.settingsDataCheck),
+                onOpenSettings: widget.onOpenSettings ??
+                    () => context.go(AppRoute.settings.path),
+                onRetryDatabaseCheck: () => ref
+                    .read(dashboardNotifierProvider.notifier)
+                    .retryDatabaseCheck(),
+                onDismissAppLockBanner: () => ref
+                    .read(dashboardNotifierProvider.notifier)
+                    .dismissAppLockBanner(),
               ),
           },
         ),
@@ -189,28 +197,37 @@ class _DashboardBody extends StatelessWidget {
   const _DashboardBody({
     required this.scrollController,
     required this.rateCardKey,
-    required this.alertsSectionKey,
     required this.data,
-    required this.liveRates,
+    required this.categories,
     required this.backupBannerSlot,
     required this.onTapStaleRatesBanner,
     required this.onTapOverdueBanner,
+    required this.onTapDataCheckBanner,
+    required this.onOpenSettings,
+    required this.onRetryDatabaseCheck,
+    required this.onDismissAppLockBanner,
   });
 
   final ScrollController scrollController;
   final GlobalKey rateCardKey;
-  final GlobalKey alertsSectionKey;
   final DashboardViewData data;
-  final List<ItemRate> liveRates;
+  final List<ItemCategoryRate> categories;
   final Widget? backupBannerSlot;
   final VoidCallback onTapStaleRatesBanner;
   final VoidCallback onTapOverdueBanner;
+  final VoidCallback onTapDataCheckBanner;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onRetryDatabaseCheck;
+  final VoidCallback onDismissAppLockBanner;
 
   @override
   Widget build(BuildContext context) {
     final isCompact = windowClassOf(context).isCompact;
-    final bottomPadding =
-        MediaQuery.paddingOf(context).bottom + (isCompact ? 88.0 : 32.0);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final bottomPadding = bottomInset +
+        (isCompact
+            ? AppTokens.space48 + AppTokens.space40
+            : AppTokens.space32);
 
     return SingleChildScrollView(
       controller: scrollController,
@@ -224,13 +241,40 @@ class _DashboardBody extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 1. Backup reminder banner (Step 10)
+            // 1. Database check failed banner (D89)
+            if (data.dbSuspect) ...[
+              _DbSuspectBanner(
+                onRestore: onOpenSettings,
+                onTryAgain: onRetryDatabaseCheck,
+              ),
+              const Gap(AppTokens.space12),
+            ],
+
+            // 2. Backup reminder banner (Step 10)
             if (backupBannerSlot != null) ...[
               backupBannerSlot!,
               const Gap(AppTokens.space12),
             ],
 
-            // 2. Overdue banner (D59): directly below backup banner, above Rate Management Card
+            // 3. Data check issue banner (D90)
+            if (data.dataCheckIssues > 0) ...[
+              _DataCheckBanner(
+                issueCount: data.dataCheckIssues,
+                onTap: onTapDataCheckBanner,
+              ),
+              const Gap(AppTokens.space12),
+            ],
+
+            // 4. App lock is off banner (D91)
+            if (data.showAppLockOffBanner) ...[
+              _AppLockOffBanner(
+                onSetPin: onOpenSettings,
+                onDismiss: onDismissAppLockBanner,
+              ),
+              const Gap(AppTokens.space12),
+            ],
+
+            // 5. Overdue banner (D59, D80): only overdue/collateral signal on Dashboard
             if (data.overdueBannerCount > 0) ...[
               _OverdueBanner(
                 count: data.overdueBannerCount,
@@ -239,14 +283,14 @@ class _DashboardBody extends StatelessWidget {
               const Gap(AppTokens.space12),
             ],
 
-            // 3. (0) Rate Management Card (with D50 Add category row)
+            // 6. Rate Management Card (Gold & Silver first, no Add category row; D81)
             _RateManagementCard(
               key: rateCardKey,
-              rates: liveRates,
+              categories: categories,
             ),
             const Gap(AppTokens.space12),
 
-            // 4. Stale-rate banner: directly after Rate Management Card, before Risk Summary
+            // 7. Stale-rate banner: directly after Rate Management Card, before Borrowers card
             if (data.oldestStaleRateDate != null) ...[
               _StaleRateBanner(
                 oldestDate: data.oldestStaleRateDate!,
@@ -255,17 +299,218 @@ class _DashboardBody extends StatelessWidget {
               const Gap(AppTokens.space12),
             ],
 
-            // 5. (1) Collection Alert Section: between Rate Management Card and Summary Cards
-            Container(
-              key: alertsSectionKey,
-              child: _CollectionAlertSection(data: data),
-            ),
-            const Gap(AppTokens.space16),
-
-            // 6. (2) Borrowers, (3) Lenders, (4) Net Interest (accrued) cards
+            // 8. Borrowers, Lenders, Net interest (accrued) summary cards
             _SummaryCardsGrid(stats: data.stats),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _DbSuspectBanner extends StatelessWidget {
+  const _DbSuspectBanner({
+    required this.onRestore,
+    required this.onTryAgain,
+  });
+
+  final VoidCallback onRestore;
+  final VoidCallback onTryAgain;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = context.appColors;
+    return Material(
+      key: const Key('dash_db_suspect_banner'),
+      color: semantic.redContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTokens.space16,
+          vertical: AppTokens.space12,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  AppIcons.errorOutline,
+                  color: semantic.red,
+                  size: AppTokens.iconSizeSmall,
+                ),
+                const Gap(AppTokens.space12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppText.databaseCheckFailedTitle,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                      const Gap(AppTokens.space4),
+                      Text(
+                        AppText.databaseCheckFailedDescription,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const Gap(AppTokens.space8),
+            Wrap(
+              spacing: AppTokens.space8,
+              runSpacing: AppTokens.space4,
+              alignment: WrapAlignment.end,
+              children: [
+                AppButton.outline(
+                  key: const Key('dash_db_restore_btn'),
+                  size: AppButtonSize.sm,
+                  onPressed: onRestore,
+                  child: const Text(AppText.actionRestoreFromBackup),
+                ),
+                AppButton.tonal(
+                  key: const Key('dash_db_retry_btn'),
+                  size: AppButtonSize.sm,
+                  onPressed: onTryAgain,
+                  child: const Text(AppText.actionTryAgain),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DataCheckBanner extends StatelessWidget {
+  const _DataCheckBanner({
+    required this.issueCount,
+    required this.onTap,
+  });
+
+  final int issueCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = context.appColors;
+    return Material(
+      key: const Key('dash_data_check_banner'),
+      color: semantic.redContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTokens.space16,
+            vertical: AppTokens.space12,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                AppIcons.errorOutline,
+                color: semantic.red,
+                size: AppTokens.iconSizeSmall,
+              ),
+              const Gap(AppTokens.space12),
+              Expanded(
+                child: Text(
+                  AppText.formatDataCheckBanner(issueCount),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              const Icon(
+                AppIcons.arrowForward,
+                size: AppTokens.iconSizeSmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppLockOffBanner extends StatelessWidget {
+  const _AppLockOffBanner({
+    required this.onSetPin,
+    required this.onDismiss,
+  });
+
+  final VoidCallback onSetPin;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppGlassCard(
+      key: const Key('dash_app_lock_off_banner'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTokens.space16,
+        vertical: AppTokens.space12,
+      ),
+      child: Wrap(
+        spacing: AppTokens.space12,
+        runSpacing: AppTokens.space8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                AppIcons.lock,
+                color: theme.colorScheme.primary,
+                size: AppTokens.iconSizeSmall,
+              ),
+              const Gap(AppTokens.space12),
+              Flexible(
+                child: Text(
+                  AppText.appLockOffBannerMessage,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: AppTokens.space8,
+            runSpacing: AppTokens.space4,
+            children: [
+              AppButton.tonal(
+                key: const Key('dash_set_pin_btn'),
+                size: AppButtonSize.sm,
+                onPressed: onSetPin,
+                child: const Text(AppText.actionSetPin),
+              ),
+              AppButton.ghost(
+                key: const Key('dash_dismiss_lock_btn'),
+                size: AppButtonSize.sm,
+                onPressed: onDismiss,
+                child: const Text(AppText.actionDoNotRemindMe),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -285,6 +530,7 @@ class _OverdueBanner extends StatelessWidget {
     final theme = Theme.of(context);
     final semantic = context.appColors;
     return Material(
+      key: const Key('dash_overdue_banner'),
       color: semantic.amberContainer,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTokens.radius12),
@@ -309,13 +555,15 @@ class _OverdueBanner extends StatelessWidget {
               Expanded(
                 child: Text(
                   AppText.formatOverdueBanner(count),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                  style: theme.textTheme.labelLarge?.copyWith(
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
               ),
-              const Icon(AppIcons.arrowForward, size: 18),
+              const Icon(
+                AppIcons.arrowForward,
+                size: AppTokens.iconSizeSmall,
+              ),
             ],
           ),
         ),
@@ -338,6 +586,7 @@ class _StaleRateBanner extends StatelessWidget {
     final theme = Theme.of(context);
     final semantic = context.appColors;
     return Material(
+      key: const Key('dash_stale_rate_banner'),
       color: semantic.amberContainer,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTokens.radius12),
@@ -362,9 +611,8 @@ class _StaleRateBanner extends StatelessWidget {
               Expanded(
                 child: Text(
                   AppText.formatStaleRatesBanner(oldestDate),
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  style: theme.textTheme.labelMedium?.copyWith(
                     color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -379,94 +627,83 @@ class _StaleRateBanner extends StatelessWidget {
 class _RateManagementCard extends StatelessWidget {
   const _RateManagementCard({
     super.key,
-    required this.rates,
+    required this.categories,
   });
 
-  final List<ItemRate> rates;
+  final List<ItemCategoryRate> categories;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final sortedRates = List<ItemRate>.from(rates)
-      ..sort(
-        (a, b) => a.itemCategory
-            .toLowerCase()
-            .compareTo(b.itemCategory.toLowerCase()),
-      );
+    final isCompact = windowClassOf(context).isCompact;
 
     return AppGlassCard(
       padding: const EdgeInsets.all(AppTokens.space16),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isTightHeader = constraints.maxWidth < 340 ||
-              MediaQuery.textScalerOf(context).scale(14) > 20;
-          final manageButton = AppButton.ghost(
-            key: const Key('dash_manage_rates_btn'),
-            size: AppButtonSize.sm,
-            onPressed: () => openPush(context, AppRoute.settingsItemRates),
-            trailing: const Icon(AppIcons.arrowForward, size: 16),
-            child: const Text('Manage'),
-          );
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  AppIconBadge(
-                    icon: AppIcons.category,
-                    backgroundColor: colors.primaryContainer,
-                    foregroundColor: colors.primary,
-                  ),
-                  const Gap(AppTokens.space12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          AppText.dashboardRateManagementTitle,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        Text(
-                          'Update live market rates per gram',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!isTightHeader) manageButton,
-                ],
+              AppIconBadge(
+                icon: AppIcons.category,
+                backgroundColor: colors.primaryContainer,
+                foregroundColor: colors.primary,
               ),
-              if (isTightHeader) ...[
-                const Gap(AppTokens.space6),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: manageButton,
-                ),
-              ],
               const Gap(AppTokens.space12),
-              if (sortedRates.isEmpty) ...[
-                Text(
-                  AppText.emptyItemCategories,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppText.dashboardRateManagementTitle,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    Text(
+                      AppText.dashboardRateManagementSubtitle,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
                 ),
-                const Gap(AppTokens.space8),
-              ] else
-                for (var i = 0; i < sortedRates.length; i++) ...[
-                  if (i > 0) const Gap(AppTokens.space8),
-                  _RateCategoryRow(
-                    key: ValueKey('dash_rate_${sortedRates[i].itemCategory}'),
-                    rate: sortedRates[i],
+              ),
+              if (!isCompact)
+                AppButton.ghost(
+                  key: const Key('dash_manage_rates_btn'),
+                  size: AppButtonSize.sm,
+                  onPressed: () => openPush(context, AppRoute.settingsItemRates),
+                  trailing: const Icon(
+                    AppIcons.arrowForward,
+                    size: AppTokens.iconSizeSmall,
                   ),
-                ],
-              const Gap(AppTokens.space12),
-              _AddCategoryRow(existingRates: sortedRates),
+                  child: const Text(AppText.dashboardManageRates),
+                ),
             ],
-          );
-        },
+          ),
+          if (isCompact) ...[
+            const Gap(AppTokens.space6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: AppButton.ghost(
+                key: const Key('dash_manage_rates_btn'),
+                size: AppButtonSize.sm,
+                onPressed: () => openPush(context, AppRoute.settingsItemRates),
+                trailing: const Icon(
+                  AppIcons.arrowForward,
+                  size: AppTokens.iconSizeSmall,
+                ),
+                child: const Text(AppText.dashboardManageRates),
+              ),
+            ),
+          ],
+          const Gap(AppTokens.space12),
+          for (var i = 0; i < categories.length; i++) ...[
+            if (i > 0) const Gap(AppTokens.space8),
+            _RateCategoryRow(
+              key: ValueKey('dash_rate_${categories[i].category}'),
+              categoryRate: categories[i],
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -475,10 +712,10 @@ class _RateManagementCard extends StatelessWidget {
 class _RateCategoryRow extends ConsumerStatefulWidget {
   const _RateCategoryRow({
     super.key,
-    required this.rate,
+    required this.categoryRate,
   });
 
-  final ItemRate rate;
+  final ItemCategoryRate categoryRate;
 
   @override
   ConsumerState<_RateCategoryRow> createState() => _RateCategoryRowState();
@@ -491,22 +728,24 @@ class _RateCategoryRowState extends ConsumerState<_RateCategoryRow> {
   @override
   void initState() {
     super.initState();
-    _editedRate = widget.rate.ratePerUnit;
+    _editedRate = widget.categoryRate.rate?.ratePerUnit;
   }
 
   @override
   void didUpdateWidget(covariant _RateCategoryRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.rate.ratePerUnit != widget.rate.ratePerUnit ||
-        oldWidget.rate.effectiveDate != widget.rate.effectiveDate) {
-      _editedRate = widget.rate.ratePerUnit;
+    final oldRate = oldWidget.categoryRate.rate;
+    final newRate = widget.categoryRate.rate;
+    if (oldRate?.ratePerUnit != newRate?.ratePerUnit ||
+        oldRate?.effectiveDate != newRate?.effectiveDate) {
+      _editedRate = newRate?.ratePerUnit;
     }
   }
 
   Future<void> _onUpdatePressed() async {
     final notifier = ref.read(dashboardNotifierProvider.notifier);
     final err = await notifier.updateCategoryRate(
-      category: widget.rate.itemCategory,
+      category: widget.categoryRate.category,
       rate: _editedRate,
     );
     if (!mounted) return;
@@ -517,467 +756,85 @@ class _RateCategoryRowState extends ConsumerState<_RateCategoryRow> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(AppTokens.space12),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppTokens.radius12),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.75),
-        ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final narrow = constraints.maxWidth < 460;
-          final labelBlock = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.rate.itemCategory,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(
-                'Effective: ${formatDate(widget.rate.effectiveDate)}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          );
+    final isCompact = windowClassOf(context).isCompact;
+    final currentRate = widget.categoryRate.rate;
 
-          final input = MoneyInputField(
-            key: Key('dash_rate_input_${widget.rate.itemCategory}'),
-            value: _editedRate,
-            label: 'Rate (₹/g)',
-            errorText: _errorText,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _onUpdatePressed(),
-            onChanged: (v) {
-              setState(() {
-                _editedRate = v;
-                _errorText = null;
-              });
-            },
-          );
-
-          final button = AppButton.tonal(
-            key: Key('dash_rate_update_${widget.rate.itemCategory}'),
-            onPressed: _onUpdatePressed,
-            child: const Text('Update'),
-          );
-
-          if (narrow) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                labelBlock,
-                const Gap(AppTokens.space8),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(child: input),
-                    const Gap(AppTokens.space8),
-                    button,
-                  ],
-                ),
-              ],
-            );
-          }
-
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(flex: 2, child: labelBlock),
-              const Gap(AppTokens.space12),
-              Expanded(flex: 2, child: input),
-              const Gap(AppTokens.space8),
-              button,
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// D50 / D68 Add category row at the bottom of the Dashboard Rate Management Card.
-class _AddCategoryRow extends ConsumerStatefulWidget {
-  const _AddCategoryRow({required this.existingRates});
-
-  final List<ItemRate> existingRates;
-
-  @override
-  ConsumerState<_AddCategoryRow> createState() => _AddCategoryRowState();
-}
-
-class _AddCategoryRowState extends ConsumerState<_AddCategoryRow> {
-  final TextEditingController _nameController = TextEditingController();
-  Money? _rate;
-  String? _errorText;
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _onAddPressed() async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    try {
-      final err = await ref.read(dashboardNotifierProvider.notifier).addCategory(
-            name: _nameController.text,
-            rate: _rate,
-            existingRates: widget.existingRates,
-          );
-      if (!mounted) return;
-      if (err == null) {
-        _nameController.clear();
-        setState(() {
-          _rate = null;
-          _errorText = null;
-        });
-      } else {
-        setState(() => _errorText = err);
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final semantic = context.appColors;
-
-    return Container(
-      padding: const EdgeInsets.all(AppTokens.space12),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppTokens.radius12),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.75),
-        ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final narrow = constraints.maxWidth < 460;
-          final nameField = AppFormField(
-            label: 'Add category',
-            child: AppInput(
-              key: const Key('dash_add_category_name'),
-              controller: _nameController,
-              enabled: !_saving,
-              placeholder: const Text('Category name'),
-              textInputAction: TextInputAction.next,
-              onChanged: (_) {
-                if (_errorText != null) setState(() => _errorText = null);
-              },
-            ),
-          );
-          final rateField = MoneyInputField(
-            key: const Key('dash_add_category_rate'),
-            value: _rate,
-            label: 'Rate (₹/g)',
-            enabled: !_saving,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _onAddPressed(),
-            onChanged: (v) {
-              setState(() {
-                _rate = v;
-                _errorText = null;
-              });
-            },
-          );
-          final addBtn = AppIconButton.tonal(
-            key: const Key('dash_add_category_btn'),
-            enabled: !_saving,
-            tooltip: 'Add category',
-            icon: const Icon(AppIcons.add, size: AppTokens.iconSizeSmall),
-            onPressed: _onAddPressed,
-          );
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (narrow) ...[
-                nameField,
-                const Gap(AppTokens.space8),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(child: rateField),
-                    const Gap(AppTokens.space8),
-                    addBtn,
-                  ],
-                ),
-              ] else
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(flex: 2, child: nameField),
-                    const Gap(AppTokens.space8),
-                    Expanded(flex: 2, child: rateField),
-                    const Gap(AppTokens.space8),
-                    addBtn,
-                  ],
-                ),
-              if (_errorText != null) ...[
-                const Gap(AppTokens.space8),
-                Text(
-                  _errorText!,
-                  key: const Key('dash_add_category_error'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: semantic.red,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _CollectionAlertSection extends StatelessWidget {
-  const _CollectionAlertSection({required this.data});
-
-  final DashboardViewData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final semantic = context.appColors;
-    final safe = data.atRiskCount == 0;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final labelBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const AppSectionHeader(
-          title: AppText.dashboardCollectionsTitle,
+        Text(
+          widget.categoryRate.category,
+          style: theme.textTheme.titleSmall,
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppTokens.space16,
-            vertical: AppTokens.space12,
-          ),
-          decoration: BoxDecoration(
-            color: safe ? semantic.greenContainer : semantic.redContainer,
-            borderRadius: BorderRadius.circular(AppTokens.radius12),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                safe ? AppIcons.check : AppIcons.warning,
-                size: AppTokens.iconSizeSmall,
-                color: safe ? semantic.green : semantic.red,
-              ),
-              const Gap(AppTokens.space8),
-              Expanded(
-                child: Text(
-                  safe
-                      ? AppText.allRecordsSafeToday
-                      : AppText.formatRiskSummary(
-                          data.atRiskCount,
-                          data.totalAtRiskExposure,
-                        ),
-                  key: const Key('dashboard_risk_summary'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: safe ? semantic.green : semantic.red,
-                  ),
-                ),
-              ),
-            ],
+        Text(
+          currentRate == null
+              ? AppText.rateNotSet
+              : AppText.formatEffectiveDate(currentRate.effectiveDate),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
           ),
         ),
-        if (data.atRiskCards.isNotEmpty) ...[
-          const Gap(AppTokens.space12),
-          for (final risk in data.atRiskCards) ...[
-            _AlertRecordCard(
-              key: ValueKey('alert_card_${risk.record.id}'),
-              risk: risk,
-              borrower: data.borrowersById[risk.record.borrowerId],
-              onTap: () =>
-                  openPush(context, AppRoute.recordDetail(risk.record.id)),
-            ),
-            const Gap(AppTokens.space12),
-          ],
-        ],
       ],
     );
-  }
-}
 
-class _AlertRecordCard extends StatelessWidget {
-  const _AlertRecordCard({
-    super.key,
-    required this.risk,
-    required this.borrower,
-    required this.onTap,
-  });
+    final input = MoneyInputField(
+      key: Key('dash_rate_input_${widget.categoryRate.category}'),
+      value: _editedRate,
+      label: AppText.ratePerGramLabel,
+      errorText: _errorText,
+      isLastField: true,
+      onChanged: (v) {
+        setState(() {
+          _editedRate = v;
+          _errorText = null;
+        });
+      },
+    );
 
-  final RecordRisk risk;
-  final Borrower? borrower;
-  final VoidCallback onTap;
+    final button = AppButton.tonal(
+      key: Key('dash_rate_update_${widget.categoryRate.category}'),
+      onPressed: _onUpdatePressed,
+      child: const Text(AppText.actionUpdate),
+    );
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final semantic = context.appColors;
-    final name = borrower?.name ?? AppText.emptyValueDash;
-    final custId = borrower?.displayId ?? AppText.emptyValueDash;
-
-    return AppCard(
-      backgroundColor: semantic.redContainer,
-      borderColor: semantic.red.withValues(alpha: 0.35),
-      padding: EdgeInsets.zero,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(AppTokens.space16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: AppTokens.space8,
-                    runSpacing: AppTokens.space4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+    return AppFormScope(
+      onSubmit: _onUpdatePressed,
+      enablePopScope: false,
+      child: Container(
+        padding: const EdgeInsets.all(AppTokens.space12),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(AppTokens.radius12),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.75),
+          ),
+        ),
+        child: isCompact
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  labelBlock,
+                  const Gap(AppTokens.space8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
-                        name,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      AppBadge.outline(
-                        child: Text('$custId · ${risk.record.transactionId}'),
-                      ),
+                      Expanded(child: input),
+                      const Gap(AppTokens.space8),
+                      button,
                     ],
                   ),
-                ),
-                const Icon(AppIcons.arrowForward, size: 18),
-              ],
-            ),
-            const Gap(AppTokens.space12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppTokens.space12),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface.withValues(alpha: 0.78),
-                borderRadius: BorderRadius.circular(AppTokens.radius12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  if (!risk.hasCollateral) ...[
-                    const AppBadge.secondary(
-                      child: Text(AppText.noCollateralChip),
-                    ),
-                  ] else ...[
-                    if (risk.currentCollateralValue == null &&
-                        risk.missingRateCategories.isNotEmpty) ...[
-                      Wrap(
-                        spacing: AppTokens.space8,
-                        runSpacing: AppTokens.space6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          for (final cat in risk.missingRateCategories)
-                            AppBadge(
-                              backgroundColor: semantic.amberContainer,
-                              foregroundColor: semantic.amber,
-                              child: Text(AppText.formatRateMissingChip(cat)),
-                            ),
-                          Text(
-                            'Due today: ${formatCurrency(risk.totalDue)}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ] else ...[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            risk.collateralDrop
-                                ? AppIcons.warning
-                                : AppIcons.check,
-                            color: risk.collateralDrop
-                                ? semantic.red
-                                : semantic.green,
-                            size: AppTokens.iconSizeSmall,
-                          ),
-                          const Gap(AppTokens.space8),
-                          Expanded(
-                            child: Text(
-                              'Collateral today ${formatCurrency(risk.currentCollateralValue ?? Money.zero)} → Due today ${formatCurrency(risk.totalDue)}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    const Gap(AppTokens.space6),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          risk.overshoot ? AppIcons.warning : AppIcons.check,
-                          color: risk.overshoot ? semantic.red : semantic.green,
-                          size: AppTokens.iconSizeSmall,
-                        ),
-                        const Gap(AppTokens.space8),
-                        Expanded(
-                          child: Text(
-                            'Due in 2 months ${formatCurrency(risk.projectedOutstanding)} → Item value at lending ${formatCurrency(risk.itemValueAtLending)}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                  Expanded(flex: 2, child: labelBlock),
+                  const Gap(AppTokens.space12),
+                  Expanded(flex: 2, child: input),
+                  const Gap(AppTokens.space8),
+                  button,
                 ],
               ),
-            ),
-            const Gap(AppTokens.space12),
-            Row(
-              children: [
-                Icon(
-                  AppIcons.warning,
-                  color: semantic.red,
-                  size: 16,
-                ),
-                const Gap(AppTokens.space6),
-                Expanded(
-                  child: Text(
-                    AppText.contactBorrowerNow,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: semantic.red,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1023,12 +880,10 @@ class _SummaryCardsGrid extends StatelessWidget {
                       children: [
                         Text(
                           AppText.dashboardBorrowersTitle,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: theme.textTheme.titleSmall,
                         ),
                         Text(
-                          '${AppText.dashboardBorrowersSubtitle} · To collect',
+                          AppText.dashboardBorrowersCaption,
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
@@ -1036,7 +891,10 @@ class _SummaryCardsGrid extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(AppIcons.arrowForward, size: 18),
+                  const Icon(
+                    AppIcons.arrowForward,
+                    size: AppTokens.iconSizeSmall,
+                  ),
                 ],
               ),
               const Gap(AppTokens.space12),
@@ -1050,7 +908,7 @@ class _SummaryCardsGrid extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Total due',
+                        AppText.dashboardTotalDueLabel,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
@@ -1058,7 +916,6 @@ class _SummaryCardsGrid extends StatelessWidget {
                       Text(
                         formatCurrency(stats.totalDueBorrowers),
                         style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
                           color: semantic.borrowerAccent,
                           fontFeatures: AppTokens.tabularFigures,
                         ),
@@ -1066,7 +923,11 @@ class _SummaryCardsGrid extends StatelessWidget {
                     ],
                   ),
                   AppBadge.secondary(
-                    child: Text('Active records: ${stats.activeBorrowerCount}'),
+                    child: Text(
+                      AppText.formatActiveRecordsCount(
+                        stats.activeBorrowerCount,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -1074,11 +935,11 @@ class _SummaryCardsGrid extends StatelessWidget {
               AppKpiGrid(
                 items: [
                   AppKpiTileData(
-                    label: 'Principal lent',
+                    label: AppText.dashboardPrincipalLentLabel,
                     value: formatCurrency(stats.totalPrincipalLent),
                   ),
                   AppKpiTileData(
-                    label: 'Interest accrued',
+                    label: AppText.dashboardInterestAccruedLabel,
                     value: formatCurrency(
                       stats.totalInterestAccruedBorrowers,
                     ),
@@ -1111,12 +972,10 @@ class _SummaryCardsGrid extends StatelessWidget {
                       children: [
                         Text(
                           AppText.dashboardLendersTitle,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: theme.textTheme.titleSmall,
                         ),
                         Text(
-                          '${AppText.dashboardLendersSubtitle} · To pay',
+                          AppText.dashboardLendersCaption,
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
@@ -1124,7 +983,10 @@ class _SummaryCardsGrid extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(AppIcons.arrowForward, size: 18),
+                  const Icon(
+                    AppIcons.arrowForward,
+                    size: AppTokens.iconSizeSmall,
+                  ),
                 ],
               ),
               const Gap(AppTokens.space12),
@@ -1138,7 +1000,7 @@ class _SummaryCardsGrid extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Total due to lenders',
+                        AppText.dashboardTotalDueLendersLabel,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
@@ -1146,7 +1008,6 @@ class _SummaryCardsGrid extends StatelessWidget {
                       Text(
                         formatCurrency(stats.totalDueLenders),
                         style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
                           color: semantic.lenderAccent,
                           fontFeatures: AppTokens.tabularFigures,
                         ),
@@ -1154,7 +1015,9 @@ class _SummaryCardsGrid extends StatelessWidget {
                     ],
                   ),
                   AppBadge.secondary(
-                    child: Text('Active records: ${stats.activeLenderCount}'),
+                    child: Text(
+                      AppText.formatActiveRecordsCount(stats.activeLenderCount),
+                    ),
                   ),
                 ],
               ),
@@ -1162,11 +1025,11 @@ class _SummaryCardsGrid extends StatelessWidget {
               AppKpiGrid(
                 items: [
                   AppKpiTileData(
-                    label: 'Principal borrowed',
+                    label: AppText.dashboardPrincipalBorrowedLabel,
                     value: formatCurrency(stats.totalPrincipalBorrowed),
                   ),
                   AppKpiTileData(
-                    label: 'Interest payable',
+                    label: AppText.dashboardInterestPayableLabel,
                     value: formatCurrency(
                       stats.totalInterestPayableLenders,
                     ),
@@ -1201,12 +1064,10 @@ class _SummaryCardsGrid extends StatelessWidget {
                       children: [
                         Text(
                           AppText.dashboardNetInterestLabel,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: theme.textTheme.titleSmall,
                         ),
                         Text(
-                          'Earned on lending minus owed on borrowing',
+                          AppText.dashboardNetInterestCaption,
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
@@ -1221,7 +1082,6 @@ class _SummaryCardsGrid extends StatelessWidget {
                 formatCurrency(stats.netInterest),
                 key: const Key('dashboard_net_interest_value'),
                 style: theme.textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
                   color: isNeg
                       ? semantic.red
                       : (isPos ? semantic.green : null),
@@ -1232,12 +1092,12 @@ class _SummaryCardsGrid extends StatelessWidget {
               AppKpiGrid(
                 items: [
                   AppKpiTileData(
-                    label: 'Earned (Borrowers)',
+                    label: AppText.dashboardEarnedBorrowersLabel,
                     value: formatCurrency(stats.totalInterestAccruedBorrowers),
                     valueColor: semantic.green,
                   ),
                   AppKpiTileData(
-                    label: 'Owed (Lenders)',
+                    label: AppText.dashboardOwedLendersLabel,
                     value: formatCurrency(stats.totalInterestPayableLenders),
                     valueColor: semantic.lenderAccent,
                   ),

@@ -1,6 +1,6 @@
 // ignore_for_file: constant_identifier_names
 
-/// §2 & §3 Enums for Data Layer entities, audit, and domain rules.
+/// §2 & §3 Enums for Data Layer entities, audit, and domain rules (Rev 6.30, D73).
 library;
 
 /// Status of a ledger record (stored as lowercase via textEnum).
@@ -21,15 +21,19 @@ enum LenderType {
   bool get isInstitution => this == LenderType.institution;
 }
 
-/// Entity kinds for the append-only record_audit table.
+/// Entity kinds for the append-only record_audit table (Step 2, D73).
+/// Spec kinds: `borrower`, `lender`, `record` (record & payment actions), `rate`, `backup`.
 enum AuditEntityKind {
   borrower,
   lender,
   record,
+  rate,
+  backup,
+  @Deprecated('Step 2: payment actions use AuditEntityKind.record; remove in Phase 4')
   payment;
 }
 
-/// Actions recorded in the record_audit table.
+/// Actions recorded in the record_audit table (Step 2, D73).
 /// Stored in lowercase with underscores matching action.name.
 enum AuditAction {
   record_create,
@@ -43,5 +47,6 @@ enum AuditAction {
   party_create,
   party_edit,
   party_delete,
+  rate_change,
   restore;
 }

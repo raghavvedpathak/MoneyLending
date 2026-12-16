@@ -20,13 +20,90 @@ class ItemRate {
   final int updatedAt;
 }
 
-/// Sealed class representing Collection Alerts (§3.4).
+/// Category entry with its current market rate, if set (Step 4, D81).
+/// Built-in categories (`Gold`, `Silver`) appear first even when `rate` is null.
+class ItemCategoryRate {
+  const ItemCategoryRate({
+    required this.category,
+    this.rate,
+  });
+
+  final String category;
+  final ItemRate? rate;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ItemCategoryRate &&
+          other.category == category &&
+          other.rate?.id == rate?.id &&
+          other.rate?.ratePerUnit == rate?.ratePerUnit &&
+          other.rate?.effectiveDate == rate?.effectiveDate;
+
+  @override
+  int get hashCode =>
+      Object.hash(category, rate?.id, rate?.ratePerUnit, rate?.effectiveDate);
+}
+
+/// Sealed class representing accrual-basis deal profit on a linked Lender record (§3.4, D74).
+sealed class ProfitState {
+  const ProfitState();
+}
+
+class InterimProfit extends ProfitState {
+  const InterimProfit(this.amount, {this.lenderRecordCount = 1});
+
+  final Money amount;
+  final int lenderRecordCount;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InterimProfit &&
+          other.amount == amount &&
+          other.lenderRecordCount == lenderRecordCount;
+
+  @override
+  int get hashCode => Object.hash(amount, lenderRecordCount);
+}
+
+class NetProfit extends ProfitState {
+  const NetProfit(this.amount, {this.lenderRecordCount = 1});
+
+  final Money amount;
+  final int lenderRecordCount;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NetProfit &&
+          other.amount == amount &&
+          other.lenderRecordCount == lenderRecordCount;
+
+  @override
+  int get hashCode => Object.hash(amount, lenderRecordCount);
+}
+
+class NoProfit extends ProfitState {
+  const NoProfit();
+
+  @override
+  bool operator ==(Object other) => identical(this, other) || other is NoProfit;
+
+  @override
+  int get hashCode => 0;
+}
+
+/// Removed in Rev 6.30 D80 (Dashboard alert cards & lending-time overshoot removed).
+/// Kept temporarily so existing callers compile until cleaned up in Phases 3 & 6.
+@Deprecated('Removed in Rev 6.30 D80 — delete after Phases 3 & 6 cleanup')
 sealed class CollectionAlert {
   const CollectionAlert();
 
   LedgerRecord get record;
 }
 
+@Deprecated('Removed in Rev 6.30 D80 — delete after Phases 3 & 6 cleanup')
 class CollateralDrop extends CollectionAlert {
   const CollateralDrop(this.record, this.currentCollateralValue, this.totalDue);
 
@@ -47,6 +124,7 @@ class CollateralDrop extends CollectionAlert {
   int get hashCode => Object.hash(record.id, currentCollateralValue, totalDue);
 }
 
+@Deprecated('Removed in Rev 6.30 D80 — delete after Phases 3 & 6 cleanup')
 class OvershootWarning extends CollectionAlert {
   const OvershootWarning(
     this.record,
@@ -72,6 +150,7 @@ class OvershootWarning extends CollectionAlert {
       Object.hash(record.id, projectedOutstanding, itemValueAtLending);
 }
 
+@Deprecated('Removed in Rev 6.30 D80 — delete after Phases 3 & 6 cleanup')
 class RateMissing extends CollectionAlert {
   const RateMissing(this.record, this.itemCategory);
 
@@ -90,48 +169,7 @@ class RateMissing extends CollectionAlert {
   int get hashCode => Object.hash(record.id, itemCategory);
 }
 
-/// Sealed class representing accrual-basis profit on a linked Lender record (§3.4).
-sealed class ProfitState {
-  const ProfitState();
-}
-
-class InterimProfit extends ProfitState {
-  const InterimProfit(this.amount);
-
-  final Money amount;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other is InterimProfit && other.amount == amount;
-
-  @override
-  int get hashCode => amount.hashCode;
-}
-
-class NetProfit extends ProfitState {
-  const NetProfit(this.amount);
-
-  final Money amount;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other is NetProfit && other.amount == amount;
-
-  @override
-  int get hashCode => amount.hashCode;
-}
-
-class NoProfit extends ProfitState {
-  const NoProfit();
-
-  @override
-  bool operator ==(Object other) => identical(this, other) || other is NoProfit;
-
-  @override
-  int get hashCode => 0;
-}
-
-/// Record Risk evaluation for active Borrower records (§3.3).
+@Deprecated('Removed in Rev 6.30 D80 — delete after Phases 3 & 6 cleanup')
 class RecordRisk {
   const RecordRisk({
     required this.record,
@@ -153,7 +191,7 @@ class RecordRisk {
   final Money itemValueAtLending;
   final Financials financials;
   final CollectionAlert? alert;
-  final int riskGroup; // 1..5
+  final int riskGroup;
 
   bool get hasCollateral => record.items.isNotEmpty;
 

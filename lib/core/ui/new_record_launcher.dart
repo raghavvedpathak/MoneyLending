@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../domain/record_type.dart';
 import '../navigation/entry_callbacks.dart';
+import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Opens the centered / bottom-sheet chooser menu ("Lend to a Borrower" /

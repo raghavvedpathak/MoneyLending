@@ -11,18 +11,25 @@ import 'clock.dart';
 /// Re-emits at:
 /// 1. Local midnight (via a timer scheduled for the next local midnight)
 /// 2. `AppLifecycleState.resumed` (catches manual clock / timezone changes)
-/// 3. Locale changes (`didChangeLocales`) or explicit [refresh] calls
+/// 3. Locale changes (`didChangeLocales`)
+/// 4. Periodic wall-clock check (catches OS clock/timezone changes or desktop sleep wake)
 class TodayNotifier extends Notifier<DateOnly> with WidgetsBindingObserver {
   Timer? _midnightTimer;
+  Timer? _wallClockDriftTimer;
   bool _observerRegistered = false;
 
   @override
   DateOnly build() {
     _initObserver();
     _scheduleMidnightTimer();
+    _wallClockDriftTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _checkClockChange(),
+    );
 
     ref.onDispose(() {
       _midnightTimer?.cancel();
+      _wallClockDriftTimer?.cancel();
       _removeObserver();
     });
 
@@ -56,12 +63,22 @@ class TodayNotifier extends Notifier<DateOnly> with WidgetsBindingObserver {
     _midnightTimer?.cancel();
     final now = Clock.now();
     final nextMidnight = DateTime(now.year, now.month, now.day + 1);
-    final delay = nextMidnight.difference(now) + const Duration(milliseconds: 100);
+    final rawDelay =
+        nextMidnight.difference(now) + const Duration(milliseconds: 100);
+    final delay = rawDelay.isNegative ? const Duration(seconds: 1) : rawDelay;
 
     _midnightTimer = Timer(delay, () {
       _updateToday();
       _scheduleMidnightTimer();
     });
+  }
+
+  void _checkClockChange() {
+    final currentToday = Clock.today();
+    if (state != currentToday) {
+      state = currentToday;
+      _scheduleMidnightTimer();
+    }
   }
 
   void _updateToday() {

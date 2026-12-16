@@ -4,11 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/domain/date_only.dart';
 import '../../../core/domain/money.dart';
 import '../../../core/domain/risk.dart';
-import '../../../core/format/format.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/item_rates_provider.dart';
 
-/// Item market rates screen under Settings (D35, D50, D68, Step 5).
+/// Item market rates screen under Settings (Step 5, D35, D68, D73, D81, D82).
 class ItemRatesScreen extends ConsumerStatefulWidget {
   const ItemRatesScreen({super.key});
 
@@ -19,7 +19,6 @@ class ItemRatesScreen extends ConsumerStatefulWidget {
 class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
   final TextEditingController _nameController = TextEditingController();
   Money? _newRate;
-  DateOnly? _newEffectiveDate;
   String? _addError;
   bool _isSaving = false;
 
@@ -30,6 +29,7 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
   }
 
   Future<void> _addNewCategory(ItemRatesViewData viewData) async {
+    if (_isSaving) return;
     setState(() {
       _isSaving = true;
       _addError = null;
@@ -40,8 +40,8 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
           await ref.read(itemRatesNotifierProvider.notifier).addCategoryRate(
                 name: _nameController.text,
                 rate: _newRate,
-                effectiveDate: _newEffectiveDate ?? viewData.today,
-                existingRates: viewData.sortedRates,
+                effectiveDate: viewData.today,
+                existingCategories: viewData.categories,
               );
       if (!mounted) return;
       if (err == null) {
@@ -49,7 +49,6 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
         setState(() {
           _isSaving = false;
           _newRate = null;
-          _newEffectiveDate = viewData.today;
           _addError = null;
         });
       } else {
@@ -68,8 +67,11 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
     }
   }
 
-  Future<void> _showUpdateRateDialog(ItemRate existing, DateOnly today) async {
-    Money? editedRate = existing.ratePerUnit;
+  Future<void> _showUpdateRateDialog(
+    ItemCategoryRate categoryRate,
+    DateOnly today,
+  ) async {
+    Money? editedRate = categoryRate.rate?.ratePerUnit;
     DateOnly? editedDate = today;
     String? dialogError;
 
@@ -80,84 +82,93 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
           builder: (ctx, setModalState) {
             final theme = Theme.of(ctx);
             final colors = ctx.appColors;
-            return SingleChildScrollView(
-              padding: const EdgeInsets.all(AppTokens.space24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Update ${existing.itemCategory} Rate',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const Gap(AppTokens.space16),
-                  MoneyInputField(
-                    key: const Key('item_rates_dialog_rate'),
-                    value: editedRate,
-                    label: 'Rate (₹/g)',
-                    onChanged: (v) {
-                      setModalState(() {
-                        editedRate = v;
-                        dialogError = null;
-                      });
-                    },
-                  ),
-                  const Gap(AppTokens.space12),
-                  DateInputField(
-                    key: const Key('item_rates_dialog_date'),
-                    value: editedDate,
-                    label: 'Effective Date',
-                    maxDate: today,
-                    onChanged: (d) {
-                      setModalState(() {
-                        editedDate = d;
-                        dialogError = null;
-                      });
-                    },
-                  ),
-                  if (dialogError != null) ...[
-                    const Gap(AppTokens.space8),
+
+            Future<void> handleSave() async {
+              final err = await ref
+                  .read(itemRatesNotifierProvider.notifier)
+                  .updateCategoryRate(
+                    category: categoryRate.category,
+                    rate: editedRate,
+                    effectiveDate: editedDate,
+                  );
+              if (!ctx.mounted) return;
+              if (err != null) {
+                setModalState(() => dialogError = err);
+                return;
+              }
+              await closeAppModal<void>(ctx);
+            }
+
+            return AppFormScope(
+              onSubmit: handleSave,
+              onCancel: () => closeAppModal<void>(ctx),
+              enablePopScope: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppTokens.space24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Text(
-                      dialogError!,
-                      key: const Key('item_rates_dialog_error'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.red,
+                      AppText.formatUpdateCategoryRateTitle(
+                        categoryRate.category,
                       ),
+                      style: theme.textTheme.titleMedium,
                     ),
-                  ],
-                  const Gap(AppTokens.space16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      AppButton.ghost(
-                        onPressed: () => closeAppModal<void>(ctx),
-                        child: const Text(AppText.actionCancel),
-                      ),
+                    const Gap(AppTokens.space16),
+                    MoneyInputField(
+                      key: const Key('item_rates_dialog_rate'),
+                      value: editedRate,
+                      label: AppText.ratePerGramLabel,
+                      onChanged: (v) {
+                        setModalState(() {
+                          editedRate = v;
+                          dialogError = null;
+                        });
+                      },
+                    ),
+                    const Gap(AppTokens.space12),
+                    DateInputField(
+                      key: const Key('item_rates_dialog_date'),
+                      value: editedDate,
+                      label: AppText.itemRatesEffectiveDateLabel,
+                      maxDate: today,
+                      isLastField: true,
+                      onChanged: (d) {
+                        setModalState(() {
+                          editedDate = d;
+                          dialogError = null;
+                        });
+                      },
+                    ),
+                    if (dialogError != null) ...[
                       const Gap(AppTokens.space8),
-                      AppButton(
-                        key: const Key('item_rates_dialog_save'),
-                        onPressed: () async {
-                          final err = await ref
-                              .read(itemRatesNotifierProvider.notifier)
-                              .updateCategoryRate(
-                                category: existing.itemCategory,
-                                rate: editedRate,
-                                effectiveDate: editedDate,
-                              );
-                          if (!ctx.mounted) return;
-                          if (err != null) {
-                            setModalState(() => dialogError = err);
-                            return;
-                          }
-                          await closeAppModal<void>(ctx);
-                        },
-                        child: const Text(AppText.actionSave),
+                      Text(
+                        dialogError!,
+                        key: const Key('item_rates_dialog_error'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.red,
+                        ),
                       ),
                     ],
-                  ),
-                ],
+                    const Gap(AppTokens.space16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        AppButton.ghost(
+                          onPressed: () => closeAppModal<void>(ctx),
+                          child: const Text(AppText.actionCancel),
+                        ),
+                        const Gap(AppTokens.space8),
+                        AppButton(
+                          key: const Key('item_rates_dialog_save'),
+                          onPressed: handleSave,
+                          child: const Text(AppText.actionSave),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             );
           },
@@ -171,11 +182,12 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
     final uiState = ref.watch(itemRatesNotifierProvider);
     final theme = Theme.of(context);
     final colors = context.appColors;
+    final isCompact = windowClassOf(context).isCompact;
 
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
-        title: const Text('Item Market Rates'),
+        title: const Text(AppText.itemRatesScreenTitle),
       ),
       body: AppCanvasBackdrop(
         child: SafeArea(
@@ -200,190 +212,240 @@ class _ItemRatesScreenState extends ConsumerState<ItemRatesScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // 1. Default category for new items (D81)
                       AppGlassCard(
                         padding: const EdgeInsets.all(AppTokens.space16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                AppIconBadge(
-                                  icon: AppIcons.add,
-                                  backgroundColor: colors.amberContainer,
-                                  foregroundColor: colors.amber,
+                        child: AppFormField(
+                          label: AppText.defaultCategoryForNewItems,
+                          child: AppSelect<String>(
+                            key: const Key('item_rates_default_category'),
+                            value: viewData.defaultItemCategory,
+                            options: [
+                              for (final cat in viewData.categories)
+                                AppSelectOption<String>(
+                                  value: cat.category,
+                                  label: cat.category,
                                 ),
-                                const Gap(AppTokens.space12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Add Category / Rate',
-                                        style: theme.textTheme.titleSmall
-                                            ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Create a new collateral item category and starting per-gram rate',
-                                        style: theme.textTheme.bodySmall,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const Gap(AppTokens.space12),
-                            AppFormField(
-                              label: 'Category name',
-                              child: AppInput(
-                                key: const Key('item_rates_add_name'),
-                                controller: _nameController,
-                                enabled: !_isSaving,
-                                onChanged: (_) {
-                                  if (_addError != null) {
-                                    setState(() => _addError = null);
-                                  }
-                                },
-                              ),
-                            ),
-                            const Gap(AppTokens.space12),
-                            LayoutBuilder(
-                              builder: (context, constraints) {
-                                final narrow = constraints.maxWidth < 460;
-                                final rateField = MoneyInputField(
-                                  key: const Key('item_rates_add_rate'),
-                                  value: _newRate,
-                                  label: 'Rate (₹/g)',
-                                  enabled: !_isSaving,
-                                  onChanged: (v) {
-                                    setState(() {
-                                      _newRate = v;
-                                      _addError = null;
-                                    });
-                                  },
-                                );
-                                final dateField = DateInputField(
-                                  key: const Key('item_rates_add_date'),
-                                  value: _newEffectiveDate ?? viewData.today,
-                                  label: 'Effective Date',
-                                  maxDate: viewData.today,
-                                  enabled: !_isSaving,
-                                  onChanged: (d) {
-                                    setState(() {
-                                      _newEffectiveDate = d;
-                                      _addError = null;
-                                    });
-                                  },
-                                );
-
-                                if (narrow) {
-                                  return Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      rateField,
-                                      const Gap(AppTokens.space12),
-                                      dateField,
-                                    ],
-                                  );
-                                }
-
-                                return Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(child: rateField),
-                                    const Gap(AppTokens.space12),
-                                    Expanded(child: dateField),
-                                  ],
-                                );
-                              },
-                            ),
-                            if (_addError != null) ...[
-                              const Gap(AppTokens.space8),
-                              Text(
-                                _addError!,
-                                key: const Key('item_rates_add_error'),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.red,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
                             ],
-                            const Gap(AppTokens.space12),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: AppButton(
-                                key: const Key('item_rates_add_btn'),
-                                enabled: !_isSaving,
-                                onPressed: () => _addNewCategory(viewData),
-                                leading: const Icon(AppIcons.add, size: 16),
-                                child: const Text('Add Category Rate'),
-                              ),
-                            ),
-                          ],
+                            onChanged: (selected) {
+                              if (selected != null) {
+                                ref
+                                    .read(itemRatesNotifierProvider.notifier)
+                                    .setDefaultItemCategory(selected);
+                              }
+                            },
+                          ),
                         ),
                       ),
                       const Gap(AppTokens.space16),
+
+                      // 2. Category rows (Gold & Silver first, then others A–Z; D81)
                       Text(
-                        'Current Categories',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        AppText.itemRatesCurrentCategoriesHeading,
+                        style: theme.textTheme.titleSmall,
                       ),
                       const Gap(AppTokens.space8),
-                      if (viewData.sortedRates.isEmpty)
-                        const AppGlassCard(
-                          padding: EdgeInsets.all(AppTokens.space16),
-                          child: Text(AppText.emptyItemCategories),
-                        )
-                      else
-                        for (final rate in viewData.sortedRates) ...[
-                          AppGlassCard(
-                            key: ValueKey(
-                              'item_rates_row_${rate.itemCategory}',
+                      for (final cat in viewData.categories) ...[
+                        AppGlassCard(
+                          key: ValueKey('item_rates_row_${cat.category}'),
+                          padding: EdgeInsets.zero,
+                          child: AppListTile(
+                            leading: AppIconBadge(
+                              icon: AppIcons.category,
+                              size: AppTokens.space40,
+                              backgroundColor: colors.amberContainer,
+                              foregroundColor: colors.amber,
                             ),
-                            padding: EdgeInsets.zero,
-                            child: AppListTile(
-                              leading: AppIconBadge(
-                                icon: AppIcons.category,
-                                size: 36,
-                                backgroundColor: colors.amberContainer,
-                                foregroundColor: colors.amber,
-                              ),
-                              title: Text(rate.itemCategory),
-                              subtitle: Text(
-                                'Effective: ${formatDate(rate.effectiveDate)}',
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
+                            title: Text(cat.category),
+                            subtitle: Text(
+                              cat.rate == null
+                                  ? AppText.rateNotSet
+                                  : AppText.formatEffectiveDate(
+                                      cat.rate!.effectiveDate,
+                                    ),
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (cat.rate != null) ...[
                                   Text(
-                                    '${formatCurrency(rate.ratePerUnit)}/g',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      fontWeight: FontWeight.w700,
+                                    AppText.formatRatePerGram(
+                                      cat.rate!.ratePerUnit,
+                                    ),
+                                    style: theme.textTheme.labelMedium?.copyWith(
                                       fontFeatures: AppTokens.tabularFigures,
                                     ),
                                   ),
                                   const Gap(AppTokens.space8),
-                                  AppButton.tonal(
-                                    key: ValueKey(
-                                      'item_rates_update_${rate.itemCategory}',
+                                ],
+                                AppButton.tonal(
+                                  key: ValueKey(
+                                    'item_rates_update_${cat.category}',
+                                  ),
+                                  size: AppButtonSize.sm,
+                                  onPressed: () => _showUpdateRateDialog(
+                                    cat,
+                                    viewData.today,
+                                  ),
+                                  child: const Text(AppText.actionUpdate),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const Gap(AppTokens.space8),
+                      ],
+                      const Gap(AppTokens.space12),
+
+                      // 3. Add category row at the end (only place categories are created; D81)
+                      AppFormScope(
+                        onSubmit: () => _addNewCategory(viewData),
+                        enablePopScope: false,
+                        child: AppGlassCard(
+                          padding: const EdgeInsets.all(AppTokens.space16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  AppIconBadge(
+                                    icon: AppIcons.add,
+                                    backgroundColor: colors.amberContainer,
+                                    foregroundColor: colors.amber,
+                                  ),
+                                  const Gap(AppTokens.space12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          AppText.addCategoryLabel,
+                                          style: theme.textTheme.titleSmall,
+                                        ),
+                                        Text(
+                                          AppText.itemRatesAddCategorySubtitle,
+                                          style: theme.textTheme.bodySmall,
+                                        ),
+                                      ],
                                     ),
-                                    size: AppButtonSize.sm,
-                                    onPressed: () => _showUpdateRateDialog(
-                                      rate,
-                                      viewData.today,
-                                    ),
-                                    child: const Text('Update'),
                                   ),
                                 ],
                               ),
-                            ),
+                              const Gap(AppTokens.space12),
+                              if (isCompact) ...[
+                                AppFormField(
+                                  label: AppText.itemRatesCategoryNameLabel,
+                                  child: AppTextField(
+                                    key: const Key('item_rates_add_name'),
+                                    controller: _nameController,
+                                    enabled: !_isSaving,
+                                    onChanged: (_) {
+                                      if (_addError != null) {
+                                        setState(() => _addError = null);
+                                      }
+                                    },
+                                  ),
+                                ),
+                                const Gap(AppTokens.space8),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Expanded(
+                                      child: MoneyInputField(
+                                        key: const Key('item_rates_add_rate'),
+                                        value: _newRate,
+                                        label: AppText.ratePerGramLabel,
+                                        enabled: !_isSaving,
+                                        isLastField: true,
+                                        onChanged: (v) {
+                                          setState(() {
+                                            _newRate = v;
+                                            _addError = null;
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                    const Gap(AppTokens.space8),
+                                    AppIconButton.tonal(
+                                      key: const Key('item_rates_add_btn'),
+                                      enabled: !_isSaving,
+                                      tooltip: AppText.addCategoryLabel,
+                                      icon: const Icon(
+                                        AppIcons.add,
+                                        size: AppTokens.iconSizeSmall,
+                                      ),
+                                      onPressed: () =>
+                                          _addNewCategory(viewData),
+                                    ),
+                                  ],
+                                ),
+                              ] else
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Expanded(
+                                      flex: 2,
+                                      child: AppFormField(
+                                        label:
+                                            AppText.itemRatesCategoryNameLabel,
+                                        child: AppTextField(
+                                          key: const Key('item_rates_add_name'),
+                                          controller: _nameController,
+                                          enabled: !_isSaving,
+                                          onChanged: (_) {
+                                            if (_addError != null) {
+                                              setState(() => _addError = null);
+                                            }
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                    const Gap(AppTokens.space8),
+                                    Expanded(
+                                      flex: 2,
+                                      child: MoneyInputField(
+                                        key: const Key('item_rates_add_rate'),
+                                        value: _newRate,
+                                        label: AppText.ratePerGramLabel,
+                                        enabled: !_isSaving,
+                                        isLastField: true,
+                                        onChanged: (v) {
+                                          setState(() {
+                                            _newRate = v;
+                                            _addError = null;
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                    const Gap(AppTokens.space8),
+                                    AppIconButton.tonal(
+                                      key: const Key('item_rates_add_btn'),
+                                      enabled: !_isSaving,
+                                      tooltip: AppText.addCategoryLabel,
+                                      icon: const Icon(
+                                        AppIcons.add,
+                                        size: AppTokens.iconSizeSmall,
+                                      ),
+                                      onPressed: () =>
+                                          _addNewCategory(viewData),
+                                    ),
+                                  ],
+                                ),
+                              if (_addError != null) ...[
+                                const Gap(AppTokens.space8),
+                                Text(
+                                  _addError!,
+                                  key: const Key('item_rates_add_error'),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.red,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                          const Gap(AppTokens.space8),
-                        ],
+                        ),
+                      ),
                     ],
                   ),
                 ),

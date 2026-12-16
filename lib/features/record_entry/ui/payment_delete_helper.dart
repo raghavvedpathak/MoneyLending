@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/payment.dart';
-import '../../../core/format/format.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/record_detail_provider.dart';
 
@@ -30,13 +30,13 @@ Future<bool> confirmAndDeletePayment({
     await showAppDialog<void>(
       context: context,
       builder: (dialogCtx) => AppDialog.alert(
-        title: const Text('Cannot delete payment'),
+        title: const Text(AppText.cannotDeletePaymentTitle),
         description: Text(msg),
         actions: [
           AppButton(
             key: const Key('payment_delete_blocked_ok_btn'),
             onPressed: () => closeAppModal<void>(dialogCtx),
-            child: const Text('OK'),
+            child: const Text(AppText.actionOk),
           ),
         ],
       ),
@@ -48,9 +48,12 @@ Future<bool> confirmAndDeletePayment({
   final confirmed = await showAppDialog<bool>(
     context: context,
     builder: (dialogCtx) => AppDialog.alert(
-      title: Text('Delete ${payment.paymentId}?'),
+      title: Text(AppText.formatDeletePaymentConfirmTitle(payment.paymentId)),
       description: Text(
-        'Remove ${formatCurrency(payment.amount)} on ${formatDate(payment.date)}? Existing payment splits will be recalculated.',
+        AppText.formatDeletePaymentConfirmMessage(
+          payment.amount,
+          payment.date,
+        ),
       ),
       actions: [
         AppButton.ghost(
@@ -81,12 +84,12 @@ Future<bool> confirmAndDeletePayment({
     await showAppDialog<void>(
       context: context,
       builder: (dialogCtx) => AppDialog.alert(
-        title: const Text('Cannot delete payment'),
+        title: const Text(AppText.cannotDeletePaymentTitle),
         description: Text(AppText.formatPaymentRefundDependency(e.onDate)),
         actions: [
           AppButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
-            child: const Text('OK'),
+            child: const Text(AppText.actionOk),
           ),
         ],
       ),
@@ -97,12 +100,12 @@ Future<bool> confirmAndDeletePayment({
     await showAppDialog<void>(
       context: context,
       builder: (dialogCtx) => AppDialog.alert(
-        title: const Text('Record changed'),
+        title: const Text(AppText.recordChangedTitle),
         description: const Text(AppText.errorRecordChangedConcurrently),
         actions: [
           AppButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
-            child: const Text('OK'),
+            child: const Text(AppText.actionOk),
           ),
         ],
       ),
@@ -113,12 +116,12 @@ Future<bool> confirmAndDeletePayment({
     await showAppDialog<void>(
       context: context,
       builder: (dialogCtx) => AppDialog.alert(
-        title: const Text('Action not allowed'),
+        title: const Text(AppText.actionNotAllowedTitle),
         description: Text(e.toString()),
         actions: [
           AppButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
-            child: const Text('OK'),
+            child: const Text(AppText.actionOk),
           ),
         ],
       ),
@@ -129,12 +132,12 @@ Future<bool> confirmAndDeletePayment({
     await showAppDialog<void>(
       context: context,
       builder: (dialogCtx) => AppDialog.alert(
-        title: const Text('Error'),
+        title: const Text(AppText.errorGenericTitle),
         description: Text(e.toString()),
         actions: [
           AppButton(
             onPressed: () => closeAppModal<void>(dialogCtx),
-            child: const Text('OK'),
+            child: const Text(AppText.actionOk),
           ),
         ],
       ),

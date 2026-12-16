@@ -13,13 +13,14 @@ import '../../../core/domain/risk.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/lender_detail_provider.dart';
 import 'add_edit_lender_dialog.dart';
 
-/// Lender Detail screen displaying Lender-record-only history, `ProfitState`
-/// label (`Interim Profit` / `Net Profit` / none), overflow "Export statement (PDF)"
-/// and "Delete lender" (Step 7, Step 9, D56, D63, D67).
+/// Lender Detail screen displaying Lender-record-only history, deal-level `ProfitState`
+/// (`Interim Profit` / `Net Profit` with multi-lender deal count / none), overflow
+/// "Export statement (PDF)" and "Delete lender" (Step 7, Step 9, D56, D63, D67, D74).
 class LenderDetailScreen extends ConsumerStatefulWidget {
   const LenderDetailScreen({
     super.key,
@@ -106,12 +107,12 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
       await showAppDialog<void>(
         context: context,
         builder: (dialogCtx) => AppDialog.alert(
-          title: const Text('Cannot delete lender'),
+          title: const Text(AppText.cannotDeleteLenderTitle),
           description: Text(AppText.formatLenderHasRecords(e.recordCount)),
           actions: [
             AppButton(
               onPressed: () => closeAppModal<void>(dialogCtx),
-              child: const Text('OK'),
+              child: const Text(AppText.actionOk),
             ),
           ],
         ),
@@ -121,12 +122,12 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
       await showAppDialog<void>(
         context: context,
         builder: (dialogCtx) => AppDialog.alert(
-          title: const Text('Error'),
+          title: const Text(AppText.errorGenericTitle),
           description: Text(e.toString()),
           actions: [
             AppButton(
               onPressed: () => closeAppModal<void>(dialogCtx),
-              child: const Text('OK'),
+              child: const Text(AppText.actionOk),
             ),
           ],
         ),
@@ -188,7 +189,9 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
       }
       final data = detailAsync.asData?.value;
       if (data == null || data.lender == null) {
-        return Center(child: Text('Lender: ${widget.lenderId}'));
+        return Center(
+          child: Text(AppText.formatLenderPlaceholder(widget.lenderId)),
+        );
       }
 
       final l = data.lender!;
@@ -215,7 +218,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     AppCircleAvatar(
-                      radius: 28,
+                      radius: AppTokens.radius24,
                       child: Icon(
                         l.lenderType == LenderType.institution
                             ? AppIcons.lenders
@@ -261,10 +264,13 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                               AppButton.tonal(
                                 key: ValueKey('lender_detail_edit_${l.id}'),
                                 size: AppButtonSize.sm,
-                                leading: const Icon(AppIcons.edit, size: 16),
+                                leading: const Icon(
+                                  AppIcons.edit,
+                                  size: AppTokens.iconSizeSmall,
+                                ),
                                 onPressed: () =>
                                     AddEditLenderDialog.show(context, lender: l),
-                                child: const Text('Edit'),
+                                child: const Text(AppText.actionEdit),
                               ),
                               if (!widget.showAppBar)
                                 _buildOverflow(context, ref, data, l),
@@ -286,7 +292,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: AppFlowPill(
-                        label: 'MONEY BORROWED · TO PAY',
+                        label: AppText.flowMoneyBorrowed,
                         icon: AppIcons.trendingDown,
                         backgroundColor: semantic.lenderContainer,
                         foregroundColor: semantic.lenderAccent,
@@ -294,16 +300,15 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                     ),
                     const Gap(AppTokens.space12),
                     Text(
-                      'Total due to lender today',
+                      AppText.dashboardTotalDueLendersLabel,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const Gap(2),
+                    const Gap(AppTokens.space2),
                     Text(
                       formatCurrency(data.activeTotalDue),
                       style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
                         color: semantic.lenderAccent,
                         fontFeatures: AppTokens.tabularFigures,
                       ),
@@ -313,15 +318,15 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                       items: [
                         AppKpiTileData(
                           label: AppText.pdfFooterActiveRecordsLabel,
-                          value: '${data.activeCount}',
+                          value: data.activeCount.toString(),
                         ),
                         AppKpiTileData(
-                          label: 'Principal borrowed',
+                          label: AppText.dashboardPrincipalBorrowedLabel,
                           value: formatCurrency(data.activePrincipal),
                         ),
                         AppKpiTileData(
                           tileKey: const Key('lender_detail_total_interest'),
-                          label: 'Interest payable',
+                          label: AppText.dashboardInterestPayableLabel,
                           value: formatCurrency(data.activeInterest),
                           valueColor: semantic.amber,
                         ),
@@ -338,15 +343,20 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    'Records (${data.rows.length})',
+                    AppText.formatRecordsHeading(data.rows.length),
                     style: theme.textTheme.titleMedium,
                   ),
                   if (data.rows.length > 1)
                     FilterChip(
                       key: const Key('lender_detail_sort_chip'),
-                      avatar: const Icon(AppIcons.history, size: 14),
+                      avatar: const Icon(
+                        AppIcons.history,
+                        size: AppTokens.iconSizeSmall,
+                      ),
                       label: Text(
-                        _newestFirst ? 'Newest → Oldest' : 'Oldest → Newest',
+                        _newestFirst
+                            ? AppText.sortNewestToOldest
+                            : AppText.sortOldestToNewest,
                       ),
                       selected: false,
                       onSelected: (_) =>
@@ -355,10 +365,12 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                       visualDensity: VisualDensity.compact,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
+                        horizontal: AppTokens.space6,
+                        vertical: AppTokens.space2,
                       ),
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      labelPadding: const EdgeInsets.symmetric(
+                        horizontal: AppTokens.space4,
+                      ),
                     ),
                 ],
               ),
@@ -389,16 +401,16 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
-        title: const Text('Lender Detail'),
+        title: const Text(AppText.lenderDetailTitle),
         actions: [
           if (loadedData != null && lender != null)
             _buildOverflow(context, ref, loadedData, lender),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
+          preferredSize: const Size.fromHeight(AppTokens.elevation1),
           child: Divider(
-            height: 1,
-            thickness: 1,
+            height: AppTokens.elevation1,
+            thickness: AppTokens.elevation1,
             color: theme.colorScheme.outlineVariant,
           ),
         ),
@@ -424,15 +436,29 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
     final fin = row.financials;
     final labels = RecordLabels.forType(rec.type);
     final isActive = rec.status == RecordStatus.active;
-    final String dateSpanSuffix;
-    if (!isActive) {
-      dateSpanSuffix = rec.settledDate != null
-          ? ' → ${AppText.statusSettled} ${formatDate(rec.settledDate!)}'
-          : ' → ${AppText.statusSettled}';
-    } else if (rec.endDate != null) {
-      dateSpanSuffix = ' → Ends ${formatDate(rec.endDate!)}';
-    } else {
-      dateSpanSuffix = ' → Ongoing';
+
+    Widget buildProfitBadge(
+      String label,
+      Money amount,
+      int lenderRecordCount,
+    ) {
+      final isNeg = amount.isNegative;
+      return Padding(
+        padding: const EdgeInsets.only(top: AppTokens.space4),
+        child: AppBadge(
+          backgroundColor:
+              isNeg ? semantic.redContainer : semantic.greenContainer,
+          foregroundColor: isNeg ? semantic.red : semantic.green,
+          child: Text(
+            AppText.formatLenderDealProfit(
+              label: label,
+              amount: amount,
+              lenderRecordCount: lenderRecordCount,
+            ),
+            key: ValueKey('lender_profit_${rec.id}'),
+          ),
+        ),
+      );
     }
 
     return RepaintBoundary(
@@ -443,14 +469,15 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
           key: ValueKey('lender_record_row_${rec.id}'),
           title: Wrap(
             spacing: AppTokens.space8,
-            runSpacing: 4,
+            runSpacing: AppTokens.space4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                '${lender.name} · ${rec.transactionId}',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+                AppText.formatPartyAndTransactionId(
+                  lender.name,
+                  rec.transactionId,
                 ),
+                style: theme.textTheme.titleSmall,
               ),
               AppStatusBadge(isActive: isActive),
             ],
@@ -460,18 +487,23 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
             children: [
               if (row.linkedBorrowerLabel != null)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
+                  padding: const EdgeInsets.only(bottom: AppTokens.space2),
                   child: Text(
-                    'Linked borrower: ${row.linkedBorrowerLabel}',
+                    AppText.formatLinkedBorrowerLine(row.linkedBorrowerLabel!),
                     key: ValueKey('lender_record_linked_borrower_${rec.id}'),
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    style: theme.textTheme.labelMedium?.copyWith(
                       color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               Text(
-                '${formatDate(rec.startDate)}$dateSpanSuffix · Principal ${formatCurrency(rec.principalAmount)}',
+                AppText.formatRecordDateSpanPrincipal(
+                  startDate: rec.startDate,
+                  isActive: isActive,
+                  settledDate: rec.settledDate,
+                  endDate: rec.endDate,
+                  principal: rec.principalAmount,
+                ),
               ),
               Text(
                 AppText.formatRecordInterestSummary(
@@ -482,44 +514,48 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                 ),
                 key: ValueKey('lender_record_interest_${rec.id}'),
               ),
-              Text('${labels.totalDueLabel}: ${formatCurrency(fin.totalDue)}'),
-              if (fin.overpaymentAmount > Money.zero)
+              Text(
+                AppText.formatLabelAmount(labels.totalDueLabel, fin.totalDue),
+              ),
+              if (row.showRefundBanner)
                 Text(
-                  '${labels.refundBannerLabel}: ${formatCurrency(fin.overpaymentAmount)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  AppText.formatLabelAmount(
+                    labels.refundBannerLabel,
+                    fin.overpaymentAmount,
+                  ),
+                  style: theme.textTheme.labelMedium?.copyWith(
                     color: semantic.red,
-                    fontWeight: FontWeight.w600,
+                  ),
+                )
+              else if (row.showFullySettledBanner)
+                Text(
+                  AppText.bannerFullySettled,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: semantic.green,
                   ),
                 ),
-              // Profit label rendered solely from ProfitState (FIX-PROFIT-SCOPE-1)
+              // Deal-level profit rendered solely from ProfitState (§3.4, D74)
               switch (row.profitState) {
-                InterimProfit(:final amount) => Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: AppBadge(
-                      backgroundColor: semantic.greenContainer,
-                      foregroundColor: semantic.green,
-                      child: Text(
-                        '${AppText.profitInterim}: ${formatCurrency(amount)}',
-                        key: ValueKey('lender_profit_${rec.id}'),
-                      ),
-                    ),
+                InterimProfit(:final amount, :final lenderRecordCount) =>
+                  buildProfitBadge(
+                    AppText.profitInterim,
+                    amount,
+                    lenderRecordCount,
                   ),
-                NetProfit(:final amount) => Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: AppBadge(
-                      backgroundColor: semantic.greenContainer,
-                      foregroundColor: semantic.green,
-                      child: Text(
-                        '${AppText.profitNet}: ${formatCurrency(amount)}',
-                        key: ValueKey('lender_profit_${rec.id}'),
-                      ),
-                    ),
+                NetProfit(:final amount, :final lenderRecordCount) =>
+                  buildProfitBadge(
+                    AppText.profitNet,
+                    amount,
+                    lenderRecordCount,
                   ),
                 NoProfit() => const SizedBox.shrink(),
               },
             ],
           ),
-          trailing: const Icon(AppIcons.arrowForward, size: 18),
+          trailing: const Icon(
+            AppIcons.arrowForward,
+            size: AppTokens.iconSizeSmall,
+          ),
           onTap: () => openPush(context, AppRoute.recordDetail(rec.id)),
         ),
       ),

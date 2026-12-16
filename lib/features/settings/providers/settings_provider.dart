@@ -29,11 +29,23 @@ class SettingsViewData {
     required this.settings,
     required this.decodedFolder,
     this.rateCount,
+    this.backupReminder = const (
+      shouldShow: false,
+      hasFolder: false,
+      hasError: false,
+      lastBackupError: null,
+    ),
   });
 
   final AppSettings settings;
   final BackupFolderRef? decodedFolder;
   final int? rateCount;
+  final ({
+    bool shouldShow,
+    bool hasFolder,
+    bool hasError,
+    String? lastBackupError,
+  }) backupReminder;
 }
 
 /// Opaque prepared restore token passed between `SettingsActions.prepare*`
@@ -53,6 +65,7 @@ class PreparedRestoreJob {
 final settingsViewProvider = Provider<UiState<SettingsViewData>>((ref) {
   final settingsAsync = ref.watch(appSettingsProvider);
   final ratesAsync = ref.watch(currentRatesProvider);
+  final reminder = ref.watch(backupReminderStatusProvider);
 
   if (settingsAsync.hasError) {
     return UiState.error(settingsAsync.error.toString());
@@ -67,6 +80,7 @@ final settingsViewProvider = Provider<UiState<SettingsViewData>>((ref) {
       settings: settings,
       decodedFolder: decodeBackupFolderRef(settings.backupFolder),
       rateCount: ratesAsync.asData?.value.length,
+      backupReminder: reminder,
     ),
   );
 });

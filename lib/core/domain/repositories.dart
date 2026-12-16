@@ -4,12 +4,14 @@ import 'custody.dart';
 import 'date_only.dart';
 import 'enums.dart';
 import 'ledger_record.dart';
+import 'ledger_row.dart';
 import 'money.dart';
 import 'party.dart';
 import 'party_option.dart';
 import 'payment.dart';
 import 'photo_store.dart';
 import 'record_draft.dart';
+import 'record_type.dart';
 import 'risk.dart';
 
 /// Abstract repository for Borrower entities (Step 4, D27, D63).
@@ -61,8 +63,41 @@ abstract interface class RecordRepository {
   Stream<List<LedgerRecord>> watchAllActiveRecords();
   Future<List<LedgerRecord>> getAllActiveRecordsOnce();
 
+  @Deprecated('Removed in Rev 6.32 D88 — delete after Batch 3 & Phase 8/9 migration')
   Stream<List<LedgerRecord>> watchAllRecords();
+  @Deprecated('Removed in Rev 6.32 D88 — delete after Batch 3 & Phase 8/9 migration')
   Future<List<LedgerRecord>> getAllRecordsOnce();
+
+  /// Keyset-paged Ledger query ordered by `(startDate, txnSeq)`, 50 rows per page (D88).
+  /// Search runs in SQL; loads payments only for the page rows (never items).
+  Future<List<LedgerRow>> getLedgerPage({
+    RecordType? typeFilter,
+    RecordStatus? statusFilter,
+    String searchQuery = '',
+    bool newestFirst = true,
+    LedgerPageCursor? cursor,
+    int pageSize = 50,
+  });
+
+  /// Reactive stream of a keyset-paged Ledger slice (D88).
+  Stream<List<LedgerRow>> watchLedgerPage({
+    RecordType? typeFilter,
+    RecordStatus? statusFilter,
+    String searchQuery = '',
+    bool newestFirst = true,
+    LedgerPageCursor? cursor,
+    int pageSize = 50,
+  });
+
+  /// SQL GROUP BY sum of `payments.interestPaid` by `yyyy-MM` and record type (D88).
+  Future<List<MonthlyInterestRow>> getMonthlyInterestRows();
+
+  /// Streams full records of every status in batches (default 500) for `getProfitReport()`
+  /// and `DataCheckService` without loading the entire table into RAM (D88, D90).
+  Stream<List<LedgerRecord>> streamAllRecordsInBatches({int batchSize = 500});
+
+  /// Fast O(1) existence check across all records regardless of status (D66, D88).
+  Future<bool> hasAnyRecords();
 
   Stream<List<LedgerRecord>> watchByBorrower(String borrowerId);
   Stream<List<LedgerRecord>> watchByLender(String lenderId);
@@ -132,10 +167,17 @@ abstract interface class RecordRepository {
   Future<PaymentWithPartyLink?> getPaymentByPaymentId(String paymentId);
 }
 
-/// Abstract repository for Settings (Step 4, D48, D63, D66).
+/// Abstract repository for Settings (Step 4, D48, D63, D66, D72, D81).
 abstract interface class SettingsRepository {
   Stream<AppSettings> watchSettings();
   Future<AppSettings> getSettingsOnce();
+
+  Future<String> getDefaultItemCategory();
+
+  /// Sets `settings.defaultItemCategory` in canonical spelling (D81).
+  /// Throws [InvalidCategoryException] if [name] matches no category in `watchCategories()`.
+  /// Raises `dataRevision`; writes no audit entry.
+  Future<void> setDefaultItemCategory(String name);
 
   Future<void> updateBusinessSettings({
     String? name,
@@ -152,6 +194,15 @@ abstract interface class SettingsRepository {
     bool? appLockEnabled,
     int? lockTimeoutMinutes,
     bool? notificationDetail,
+    bool? dbSuspect,
+    bool? backupEncryptionEnabled,
+    bool? lockPromptDismissed,
+  });
+
+  /// Persists the read-only data check timestamp and issue count (device-local, D90).
+  Future<void> updateDataCheckResult({
+    required int checkedAtUtcMs,
+    required int issueCount,
   });
 
   Future<void> updateBackupMetadata({
@@ -175,14 +226,19 @@ abstract interface class SettingsRepository {
   Future<void> resetApp();
 }
 
-/// Abstract repository for Item market rates (Step 4, D35, D68).
+/// Abstract repository for Item market rates and categories (Step 4, D35, D68, D73, D81).
 abstract interface class ItemRateRepository {
   /// Check-then-branch upsert under `_rateUpsertLock`.
   /// Rejects rates `<= 0` or `> ₹1,00,000.00/g` with [InvalidRateException].
+  /// Appends a `rate_change` audit entry on add/change; a no-op writes nothing (D73).
   Future<ItemRate> upsertRate(ItemRate rate);
 
   Stream<List<ItemRate>> watchCurrentRates();
   Future<List<ItemRate>> getCurrentRatesOnce();
+
+  /// Lists Gold and Silver first, then other categories A–Z case-insensitively (D81).
+  Stream<List<ItemCategoryRate>> watchCategories();
+  Future<List<ItemCategoryRate>> getCategoriesOnce();
 
   Future<ItemRate?> getRateAsOf(String category, DateOnly date);
 }
@@ -191,6 +247,14 @@ abstract interface class ItemRateRepository {
 abstract interface class AuditRepository {
   Future<void> append(AuditEntry entry);
   Stream<List<AuditEntry>> watchForRecord(String recordId);
+  /// Keyset-paged audit log ordered by `(changedAt DESC, id DESC)`, 50 rows a page (D86).
+  Future<List<AuditEntry>> getAuditPage({
+    String? recordDisplayId,
+    AuditAction? action,
+    AuditPageCursor? cursor,
+    int pageSize = 50,
+  });
+  @Deprecated('Replaced by keyset-paged getAuditPage in Rev 6.32 D86')
   Stream<List<AuditEntry>> watchAll();
   Future<List<AuditEntry>> getAllOnce();
   Future<void> clearAll();

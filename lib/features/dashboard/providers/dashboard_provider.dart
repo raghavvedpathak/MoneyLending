@@ -10,7 +10,6 @@ import '../../../core/domain/dashboard_stats.dart';
 import '../../../core/domain/date_only.dart';
 import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/ledger_record.dart';
-import '../../../core/domain/party.dart';
 import '../../../core/domain/risk.dart';
 import '../../../core/engine/ledger_engine.dart';
 import '../../../core/engine/ledger_engine.dart' as engine
@@ -67,10 +66,11 @@ Stream<T> debounceAfterFirst<T>(Stream<T> source, Duration duration) {
   return controller.stream;
 }
 
-/// Live (un-debounced) current rates stream scoped to the Dashboard feature,
-/// keeping `dashboard_screen.dart` free of `core/data/` imports (Rule 12).
-final dashboardLiveRatesProvider = Provider<List<ItemRate>?>((ref) {
-  return ref.watch(currentRatesProvider).asData?.value;
+/// Live (un-debounced) ordered categories stream scoped to the Dashboard feature
+/// (Gold & Silver first, then others A–Z; D81), keeping `dashboard_screen.dart`
+/// free of `core/data/` imports (Rule 12).
+final dashboardLiveCategoriesProvider = Provider<List<ItemCategoryRate>?>((ref) {
+  return ref.watch(itemCategoriesProvider).asData?.value;
 });
 
 /// Debounced current market rates stream provider (300 ms debounce on re-emits).
@@ -82,72 +82,59 @@ final debouncedDashboardRatesProvider = StreamProvider<List<ItemRate>>((ref) {
   );
 });
 
-/// Derived immutable snapshot rendered by DashboardScreen (Step 5, D56).
+/// Derived immutable snapshot rendered by DashboardScreen (Step 5, D56, D59, D80).
 class DashboardViewData {
   const DashboardViewData({
     required this.today,
     required this.stats,
-    required this.risks,
-    required this.atRiskCards,
-    required this.atRiskCount,
-    required this.totalAtRiskExposure,
-    required this.borrowersById,
     required this.debouncedRates,
     required this.oldestStaleRateDate,
     required this.overdueBannerCount,
+    this.dbSuspect = false,
+    this.dataCheckIssues = 0,
+    this.showAppLockOffBanner = false,
   });
 
   factory DashboardViewData.compute({
     required DateOnly today,
     required List<LedgerRecord> activeRecords,
     required List<ItemRate> rates,
-    required List<Borrower> borrowers,
+    bool dbSuspect = false,
+    int dataCheckIssues = 0,
+    bool showAppLockOffBanner = false,
   }) {
     final stats = getDashboard(activeRecords, today);
-    final risks = computeRecordRisks(activeRecords, rates, today);
-    final riskSummary = computeRiskSummary(risks);
-    final atRiskCards = [
-      for (final risk in risks)
-        if (risk.atRisk) risk,
-    ];
-    final borrowersById = <String, Borrower>{
-      for (final b in borrowers) b.id: b,
-    };
 
     return DashboardViewData(
       today: today,
       stats: stats,
-      risks: risks,
-      atRiskCards: atRiskCards,
-      atRiskCount: riskSummary.atRiskCount,
-      totalAtRiskExposure: riskSummary.totalExposure,
-      borrowersById: borrowersById,
       debouncedRates: rates,
       oldestStaleRateDate: engine.oldestStaleRateDate(rates, today),
       overdueBannerCount: engine.overdueBannerCount(activeRecords, rates, today),
+      dbSuspect: dbSuspect,
+      dataCheckIssues: dataCheckIssues,
+      showAppLockOffBanner: showAppLockOffBanner,
     );
   }
 
   final DateOnly today;
   final DashboardStats stats;
-  final List<RecordRisk> risks;
-  final List<RecordRisk> atRiskCards;
-  final int atRiskCount;
-  final Money totalAtRiskExposure;
-  final Map<String, Borrower> borrowersById;
   final List<ItemRate> debouncedRates;
   final DateOnly? oldestStaleRateDate;
   final int overdueBannerCount;
+  final bool dbSuspect;
+  final int dataCheckIssues;
+  final bool showAppLockOffBanner;
 }
 
-/// Manages Dashboard state via [UiState] and handles Rate Management validations (Step 5, D50, D68).
+/// Manages Dashboard state via [UiState] and handles inline rate updates (Step 5, D68, D80, D81).
 class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
   @override
   UiState<DashboardViewData> build() {
     final today = ref.watch(todayProvider);
     final activeAsync = ref.watch(allActiveRecordsProvider);
     final ratesAsync = ref.watch(debouncedDashboardRatesProvider);
-    final borrowersAsync = ref.watch(borrowersProvider);
+    final settings = ref.watch(appSettingsProvider).asData?.value;
 
     if (activeAsync.hasError) {
       return UiState.error(activeAsync.error.toString());
@@ -155,15 +142,11 @@ class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
     if (ratesAsync.hasError) {
       return UiState.error(ratesAsync.error.toString());
     }
-    if (borrowersAsync.hasError) {
-      return UiState.error(borrowersAsync.error.toString());
-    }
 
     final activeRecords = activeAsync.asData?.value;
     final rates = ratesAsync.asData?.value;
-    final borrowers = borrowersAsync.asData?.value;
 
-    if (activeRecords == null || rates == null || borrowers == null) {
+    if (activeRecords == null || rates == null) {
       return const UiState.loading();
     }
 
@@ -172,9 +155,32 @@ class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
         today: today,
         activeRecords: activeRecords,
         rates: rates,
-        borrowers: borrowers,
+        dbSuspect: settings?.dbSuspect ?? false,
+        dataCheckIssues: settings?.lastDataCheckIssues ?? 0,
+        showAppLockOffBanner: settings != null &&
+            !settings.appLockEnabled &&
+            !settings.lockPromptDismissed,
       ),
     );
+  }
+
+  /// Dismisses the "App lock is off" Dashboard banner without raising `dataRevision` (D91).
+  Future<void> dismissAppLockBanner() async {
+    await ref
+        .read(settingsRepositoryProvider)
+        .updateDeviceLocalSettings(lockPromptDismissed: true);
+  }
+
+  /// Re-runs `PRAGMA integrity_check` for the D89 "Database check failed" banner;
+  /// clears `settings.dbSuspect` if the check passes.
+  Future<bool> retryDatabaseCheck() async {
+    final ok = await ref.read(appDatabaseProvider).runIntegrityCheck();
+    if (ok) {
+      await ref
+          .read(settingsRepositoryProvider)
+          .updateDeviceLocalSettings(dbSuspect: false);
+    }
+    return ok;
   }
 
   String? _validateRate(Money? rate) {
@@ -187,7 +193,7 @@ class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
     return null;
   }
 
-  /// Updates today's rate for an existing category (D35, D68).
+  /// Updates today's rate for a listed category (including first rate for Gold/Silver; D35, D68, D81).
   /// Returns an inline validation error message, or `null` on success.
   Future<String?> updateCategoryRate({
     required String category,
@@ -203,47 +209,6 @@ class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
         ItemRate(
           id: '',
           itemCategory: category.trim(),
-          ratePerUnit: rate!,
-          effectiveDate: today,
-          updatedAt: Clock.nowUtcEpoch(),
-        ),
-      );
-      return null;
-    } on InvalidRateException {
-      return rate! > LedgerCaps.maxItemRatePerGram
-          ? AppText.errorItemRateExceedsCap
-          : AppText.errorRateMustBePositive;
-    }
-  }
-
-  /// Adds a new category with today's rate (D50, D68).
-  /// Runs all four checks in the notifier before writing to the repository.
-  Future<String?> addCategory({
-    required String name,
-    required Money? rate,
-    required List<ItemRate> existingRates,
-  }) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) {
-      return AppText.errorCategoryNameBlank;
-    }
-    final normalized = trimmed.toLowerCase();
-    final duplicate = existingRates.any(
-      (r) => r.itemCategory.trim().toLowerCase() == normalized,
-    );
-    if (duplicate) {
-      return AppText.errorCategoryAlreadyExists;
-    }
-    final rateError = _validateRate(rate);
-    if (rateError != null) return rateError;
-
-    final rateRepo = ref.read(itemRateRepositoryProvider);
-    final today = ref.read(todayProvider);
-    try {
-      await rateRepo.upsertRate(
-        ItemRate(
-          id: '',
-          itemCategory: trimmed,
           ratePerUnit: rate!,
           effectiveDate: today,
           updatedAt: Clock.nowUtcEpoch(),

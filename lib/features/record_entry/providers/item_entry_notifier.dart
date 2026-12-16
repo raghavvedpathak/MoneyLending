@@ -10,7 +10,7 @@ import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
 import '../../../core/ui/app_text.dart';
 
-/// Immutable state for the Item Entry Sub-Form (FIX-ITEM-FORM-1).
+/// Immutable state for the Item Entry Sub-Form (FIX-ITEM-FORM-1, D81).
 ///
 /// Computed engine figures ([fineWeightMg], [itemValue], [lendableAmount]) and inline
 /// field errors are produced purely with integer arithmetic on every keystroke by
@@ -22,6 +22,8 @@ class ItemSubFormState {
   final String? sourceItemId;
   final String name;
   final String? category;
+  final bool userPickedCategory;
+  final bool categoryHasNoRate;
   final String description;
   final String weightText;
   final String purityText;
@@ -61,6 +63,8 @@ class ItemSubFormState {
     this.sourceItemId,
     this.name = '',
     this.category,
+    this.userPickedCategory = false,
+    this.categoryHasNoRate = false,
     this.description = '',
     this.weightText = '',
     this.purityText = '',
@@ -88,15 +92,16 @@ class ItemSubFormState {
     this.lendPercentError,
   });
 
+  /// True when the user has not entered any item fields (so a pre-selected D81
+  /// default category and its auto-filled rate never block saving a 0-item record
+  /// or trigger a spurious "Discard changes?" dialog).
   bool get isUntouched =>
       editingDraftKey == null &&
       name.trim().isEmpty &&
-      (category == null || category!.trim().isEmpty) &&
       description.trim().isEmpty &&
       weightText.trim().isEmpty &&
       purityText.trim().isEmpty &&
       !userEditedRate &&
-      rateText.trim().isEmpty &&
       lendPercentText.trim().isEmpty &&
       photos.isEmpty;
 
@@ -128,6 +133,8 @@ class ItemSubFormState {
     String? name,
     String? category,
     bool clearCategory = false,
+    bool? userPickedCategory,
+    bool? categoryHasNoRate,
     String? description,
     String? weightText,
     String? purityText,
@@ -154,6 +161,8 @@ class ItemSubFormState {
             clearSourceItemId ? null : (sourceItemId ?? this.sourceItemId),
         name: name ?? this.name,
         category: clearCategory ? null : (category ?? this.category),
+        userPickedCategory: userPickedCategory ?? this.userPickedCategory,
+        categoryHasNoRate: categoryHasNoRate ?? this.categoryHasNoRate,
         description: description ?? this.description,
         weightText: weightText ?? this.weightText,
         purityText: purityText ?? this.purityText,
@@ -278,13 +287,13 @@ class EditableItemRow {
   }
 }
 
-/// Pure-integer evaluator & builder for [ItemSubFormState] (FIX-ITEM-FORM-1, R618-5).
+/// Pure-integer evaluator & builder for [ItemSubFormState] (FIX-ITEM-FORM-1, D56).
 abstract final class ItemEntryLogic {
   static ItemSubFormState evaluate(ItemSubFormState input) {
     final trimmedName = input.name.trim();
     String? nameErr;
     if (trimmedName.length > 60) {
-      nameErr = 'Maximum 60 characters';
+      nameErr = AppText.errorMax60Chars;
     } else if (input.showRequiredErrors && trimmedName.isEmpty) {
       nameErr = AppText.errorRequiredField;
     }
@@ -298,7 +307,7 @@ abstract final class ItemEntryLogic {
     final trimmedDesc = input.description.trim();
     String? descErr;
     if (trimmedDesc.length > 200) {
-      descErr = 'Maximum 200 characters';
+      descErr = AppText.errorMax200Chars;
     }
 
     final weightRes = parseWeightMgInput(input.weightText);
@@ -405,6 +414,8 @@ abstract final class ItemEntryLogic {
       sourceItemId: input.sourceItemId,
       name: input.name,
       category: input.category,
+      userPickedCategory: input.userPickedCategory,
+      categoryHasNoRate: input.categoryHasNoRate,
       description: input.description,
       weightText: input.weightText,
       purityText: input.purityText,
@@ -434,6 +445,7 @@ abstract final class ItemEntryLogic {
   }
 
   /// Creates an evaluated [ItemSubFormState] prefilled from an existing [EditableItemRow].
+  /// Keeps the existing item's category unchanged (D81).
   static ItemSubFormState fromEditableRow(EditableItemRow row) {
     return evaluate(
       ItemSubFormState(
@@ -442,6 +454,7 @@ abstract final class ItemEntryLogic {
         sourceItemId: row.draft.sourceItemId,
         name: row.draft.name,
         category: row.draft.itemCategory,
+        userPickedCategory: true,
         description: row.draft.description ?? '',
         weightText: formatWeight(row.draft.weightMg),
         purityText: formatRate(row.draft.purityBp),

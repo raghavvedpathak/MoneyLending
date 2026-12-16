@@ -8,17 +8,19 @@ import '../../domain/repositories.dart';
 import '../database/database.dart';
 import 'drift_mappers.dart';
 
-/// Drift implementation of [SettingsRepository] (Step 4, D48, D63, D66).
+/// Drift implementation of [SettingsRepository] (Step 4, D48, D63, D66, D72, D81).
 class DriftSettingsRepository implements SettingsRepository {
   const DriftSettingsRepository(
     this.db, {
     this.photoStore,
     this.onResetSecureStorage,
+    this.onClearSafetyCopies,
   });
 
   final AppDatabase db;
   final PhotoStore? photoStore;
   final Future<void> Function()? onResetSecureStorage;
+  final Future<void> Function()? onClearSafetyCopies;
 
   Future<void> _ensureDefaultRow() async {
     final existing = await (db.select(db.settings)
@@ -26,21 +28,31 @@ class DriftSettingsRepository implements SettingsRepository {
         .getSingleOrNull();
     if (existing == null) {
       await db.into(db.settings).insert(
-            const SettingsCompanion(
-              id: Value(1),
-              name: Value(''),
-              phone: Value(null),
-              address: Value(''),
-              defaultInterestRate: Value(0),
-              dataRevision: Value(0),
-              backedUpRevision: Value(0),
-              autoBackupEnabled: Value(true),
-              appLockEnabled: Value(false),
-              lockTimeoutMinutes: Value(5),
-              notificationDetail: Value(false),
+            SettingsCompanion(
+              id: const Value(1),
+              name: const Value(''),
+              phone: const Value(null),
+              address: const Value(''),
+              defaultInterestRate: const Value(0),
+              defaultItemCategory: const Value(defaultBuiltInItemCategory),
+              dataRevision: const Value(0),
+              backedUpRevision: const Value(0),
+              autoBackupEnabled: const Value(true),
+              deviceTag: Value(generateDeviceTag()),
+              appLockEnabled: const Value(false),
+              lockTimeoutMinutes: const Value(5),
+              notificationDetail: const Value(false),
+              dbSuspect: const Value(false),
+              backupEncryptionEnabled: const Value(true),
+              lockPromptDismissed: const Value(false),
             ),
             mode: InsertMode.insertOrIgnore,
           );
+    } else if (existing.deviceTag.trim().isEmpty) {
+      // Backfill missing deviceTag without raising dataRevision (device-local, D72).
+      await (db.update(db.settings)..where((s) => s.id.equals(1))).write(
+        SettingsCompanion(deviceTag: Value(generateDeviceTag())),
+      );
     }
   }
 
@@ -58,6 +70,57 @@ class DriftSettingsRepository implements SettingsRepository {
     final row =
         await (db.select(db.settings)..where((s) => s.id.equals(1))).getSingle();
     return settingsFromRow(row);
+  }
+
+  @override
+  Future<String> getDefaultItemCategory() async {
+    final current = await getSettingsOnce();
+    return current.defaultItemCategory;
+  }
+
+  @override
+  Future<void> setDefaultItemCategory(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw InvalidCategoryException(name);
+    }
+    final targetLower = trimmed.toLowerCase();
+
+    await _ensureDefaultRow();
+
+    // Resolve canonical spelling against listed categories (rates + built-in Gold/Silver, D81).
+    final rateRows = await (db.select(db.itemRates)
+          ..orderBy([
+            (r) => OrderingTerm.desc(r.effectiveDate),
+            (r) => OrderingTerm.desc(r.updatedAt),
+          ]))
+        .get();
+
+    String? canonical;
+    for (final row in rateRows) {
+      if (row.itemCategory.trim().toLowerCase() == targetLower) {
+        canonical = row.itemCategory;
+        break;
+      }
+    }
+    if (canonical == null) {
+      for (final builtIn in builtInItemCategories) {
+        if (builtIn.toLowerCase() == targetLower) {
+          canonical = builtIn;
+          break;
+        }
+      }
+    }
+    if (canonical == null) {
+      throw InvalidCategoryException(name);
+    }
+
+    // Exported setting: raises dataRevision; writes no audit entry (Step 4, D81).
+    await db.transactionWithDataRevision(() async {
+      await (db.update(db.settings)..where((s) => s.id.equals(1))).write(
+        SettingsCompanion(defaultItemCategory: Value(canonical!)),
+      );
+    });
   }
 
   @override
@@ -105,6 +168,9 @@ class DriftSettingsRepository implements SettingsRepository {
     bool? appLockEnabled,
     int? lockTimeoutMinutes,
     bool? notificationDetail,
+    bool? dbSuspect,
+    bool? backupEncryptionEnabled,
+    bool? lockPromptDismissed,
   }) async {
     await _ensureDefaultRow();
     // Device-local columns NEVER raise dataRevision (D48)
@@ -127,6 +193,28 @@ class DriftSettingsRepository implements SettingsRepository {
         notificationDetail: notificationDetail != null
             ? Value(notificationDetail)
             : const Value.absent(),
+        dbSuspect: dbSuspect != null ? Value(dbSuspect) : const Value.absent(),
+        backupEncryptionEnabled: backupEncryptionEnabled != null
+            ? Value(backupEncryptionEnabled)
+            : const Value.absent(),
+        lockPromptDismissed: lockPromptDismissed != null
+            ? Value(lockPromptDismissed)
+            : const Value.absent(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> updateDataCheckResult({
+    required int checkedAtUtcMs,
+    required int issueCount,
+  }) async {
+    await _ensureDefaultRow();
+    // Device-local data-check metadata NEVER raises dataRevision (D48, D90).
+    await (db.update(db.settings)..where((s) => s.id.equals(1))).write(
+      SettingsCompanion(
+        lastDataCheckAt: Value(checkedAtUtcMs),
+        lastDataCheckIssues: Value(issueCount),
       ),
     );
   }
@@ -195,6 +283,7 @@ class DriftSettingsRepository implements SettingsRepository {
       );
     });
 
+    await onClearSafetyCopies?.call();
     await photoStore?.deleteMany(photoPaths);
     await photoStore?.clearAllFiles();
   }
@@ -203,8 +292,9 @@ class DriftSettingsRepository implements SettingsRepository {
   Future<void> resetApp() async {
     final photoPaths = await db.getReferencedPhotoPaths();
 
-    // Scope (Step 10, D66): removes everything on device (including settings,
-    // item_rates, PIN, safety copies, lastBackupAt, lastDataBackupFile);
+    // Scope (Step 10, D66, D72): removes everything on device (including settings,
+    // item_rates, PIN, safety copies, lastBackupAt, lastDataBackupFile, and
+    // assigns a fresh deviceTag so earlier backups are preserved);
     // NEVER touches Documents/MoneyLending.
     await db.transaction(() async {
       await db.delete(db.itemImages).go();
@@ -220,25 +310,32 @@ class DriftSettingsRepository implements SettingsRepository {
       await db.delete(db.itemRates).go();
       await db.delete(db.retiredIds).go();
       await db.delete(db.recordAudit).go();
+      await db.delete(db.photoBackupState).go();
 
       await db.delete(db.settings).go();
       await db.into(db.settings).insert(
-            const SettingsCompanion(
-              id: Value(1),
-              name: Value(''),
-              phone: Value(null),
-              address: Value(''),
-              defaultInterestRate: Value(0),
-              dataRevision: Value(0),
-              backedUpRevision: Value(0),
-              autoBackupEnabled: Value(true),
-              appLockEnabled: Value(false),
-              lockTimeoutMinutes: Value(5),
-              notificationDetail: Value(false),
+            SettingsCompanion(
+              id: const Value(1),
+              name: const Value(''),
+              phone: const Value(null),
+              address: const Value(''),
+              defaultInterestRate: const Value(0),
+              defaultItemCategory: const Value(defaultBuiltInItemCategory),
+              dataRevision: const Value(0),
+              backedUpRevision: const Value(0),
+              autoBackupEnabled: const Value(true),
+              deviceTag: Value(generateDeviceTag()),
+              appLockEnabled: const Value(false),
+              lockTimeoutMinutes: const Value(5),
+              notificationDetail: const Value(false),
+              dbSuspect: const Value(false),
+              backupEncryptionEnabled: const Value(true),
+              lockPromptDismissed: const Value(false),
             ),
           );
     });
 
+    await onClearSafetyCopies?.call();
     await onResetSecureStorage?.call();
     await photoStore?.deleteMany(photoPaths);
     await photoStore?.clearAllFiles();

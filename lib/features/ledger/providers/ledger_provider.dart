@@ -2,11 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
-import '../../../core/domain/date_only.dart';
 import '../../../core/domain/enums.dart';
 import '../../../core/domain/financials.dart';
-import '../../../core/domain/ledger_record.dart';
-import '../../../core/domain/party.dart';
+import '../../../core/domain/ledger_row.dart';
 import '../../../core/domain/record_type.dart';
 import '../../../core/engine/ledger_engine.dart';
 import '../../../core/ui/app_text.dart';
@@ -28,6 +26,18 @@ class LedgerFilterState {
   final LedgerStatusFilter statusFilter;
   final bool newestFirst;
   final String searchQuery;
+
+  RecordType? get recordType => switch (typeFilter) {
+        LedgerTypeFilter.all => null,
+        LedgerTypeFilter.borrower => RecordType.borrower,
+        LedgerTypeFilter.lender => RecordType.lender,
+      };
+
+  RecordStatus? get recordStatus => switch (statusFilter) {
+        LedgerStatusFilter.all => null,
+        LedgerStatusFilter.active => RecordStatus.active,
+        LedgerStatusFilter.settled => RecordStatus.settled,
+      };
 
   LedgerFilterState copyWith({
     LedgerTypeFilter? typeFilter,
@@ -66,160 +76,181 @@ final ledgerFilterProvider =
   LedgerFilterNotifier.new,
 );
 
-/// Pre-resolved immutable row view data delivered to `LedgerScreen` (D56).
+/// Pre-resolved immutable row view data delivered to `LedgerScreen` (D56, D88).
 class LedgerRowViewData {
   const LedgerRowViewData({
-    required this.record,
-    required this.partyName,
-    required this.partyDisplayId,
+    required this.row,
     required this.financials,
-    this.linkedBorrowerName,
-    this.linkedBorrowerTransactionId,
   });
 
-  final LedgerRecord record;
-  final String partyName;
-  final String partyDisplayId;
+  final LedgerRow row;
   final Financials financials;
-  final String? linkedBorrowerName;
-  final String? linkedBorrowerTransactionId;
+
+  String get id => row.id;
+  String get transactionId => row.transactionId;
+  String get partyName =>
+      row.partyName.isEmpty ? AppText.emptyValueDash : row.partyName;
+  String get partyDisplayId =>
+      row.partyDisplayId.isEmpty ? AppText.emptyValueDash : row.partyDisplayId;
+  String? get linkedBorrowerName => row.linkedBorrowerName;
+  String? get linkedBorrowerTransactionId => row.linkedBorrowerTransactionId;
 }
 
-/// Caches per-record `Financials` for the current `(records, today)` snapshot so
-/// filter/search toggles and 5,000-row scrolling stay O(1) (§4.3 perf budget).
-class _LedgerFinancialsCache {
-  List<LedgerRecord>? _sourceRecords;
-  DateOnly? _today;
-  Map<String, Financials> _byId = const {};
+class LedgerPageViewData {
+  const LedgerPageViewData({
+    required this.rows,
+    required this.hasMore,
+    required this.isLoadingMore,
+    this.isRefreshing = false,
+  });
 
-  Financials get(
-    LedgerRecord rec,
-    List<LedgerRecord> sourceRecords,
-    DateOnly today,
-  ) {
-    if (!identical(_sourceRecords, sourceRecords) || _today != today) {
-      _sourceRecords = sourceRecords;
-      _today = today;
-      _byId = <String, Financials>{};
+  final List<LedgerRowViewData> rows;
+  final bool hasMore;
+  final bool isLoadingMore;
+  final bool isRefreshing;
+}
+
+const int ledgerPageSize = 50;
+
+/// Reactive page-1 stream for the active filter & search (D88).
+/// Auto-updates on any record/payment/party write without scanning settled records.
+final _ledgerFirstPageStreamProvider = StreamProvider<List<LedgerRow>>((ref) {
+  final repo = ref.watch(recordRepositoryProvider);
+  final filter = ref.watch(ledgerFilterProvider);
+  return repo.watchLedgerPage(
+    typeFilter: filter.recordType,
+    statusFilter: filter.recordStatus,
+    searchQuery: filter.searchQuery,
+    newestFirst: filter.newestFirst,
+    pageSize: ledgerPageSize,
+  );
+});
+
+/// Keyset-paged Ledger state (50 rows per page; page 1 reactive, pages 2+ loaded via cursor).
+class LedgerPageNotifier extends Notifier<UiState<LedgerPageViewData>> {
+  final List<LedgerRow> _extraRows = <LedgerRow>[];
+  bool _hasMore = false;
+  bool _isLoadingMore = false;
+  int _generation = 0;
+
+  @override
+  UiState<LedgerPageViewData> build() {
+    ref.watch(ledgerFilterProvider);
+    final today = ref.watch(todayProvider);
+    final firstPageAsync = ref.watch(_ledgerFirstPageStreamProvider);
+
+    // Reset extra pages whenever filter or reactive page-1 snapshot changes.
+    _extraRows.clear();
+    _isLoadingMore = false;
+    _generation++;
+
+    if (firstPageAsync.hasError && !firstPageAsync.hasValue) {
+      return UiState.error(firstPageAsync.error.toString());
     }
-    return _byId.putIfAbsent(
-      rec.id,
-      () => calculateRecordFinancials(rec, today),
+    if (!firstPageAsync.hasValue) {
+      return const UiState.loading();
+    }
+    final firstPage = firstPageAsync.value ?? const <LedgerRow>[];
+
+    _hasMore = firstPage.length >= ledgerPageSize;
+    return UiState.success(
+      LedgerPageViewData(
+        rows: [
+          for (final r in firstPage)
+            LedgerRowViewData(
+              row: r,
+              financials: calculateLedgerRowFinancials(r, today),
+            ),
+        ],
+        hasMore: _hasMore,
+        isLoadingMore: false,
+        isRefreshing: firstPageAsync.isLoading,
+      ),
     );
   }
+
+  /// Appends the next keyset page (`50` rows) using `(startDate, txnSeq)` cursor (D88).
+  Future<void> loadNextPage() async {
+    final current = state.dataOrNull;
+    if (current == null ||
+        !_hasMore ||
+        _isLoadingMore ||
+        current.rows.isEmpty) {
+      return;
+    }
+
+    _isLoadingMore = true;
+    final gen = _generation;
+    state = UiState.success(
+      LedgerPageViewData(
+        rows: current.rows,
+        hasMore: _hasMore,
+        isLoadingMore: true,
+      ),
+    );
+
+    try {
+      final filter = ref.read(ledgerFilterProvider);
+      final today = ref.read(todayProvider);
+      final lastRow = current.rows.last.row;
+      final nextBatch = await ref.read(recordRepositoryProvider).getLedgerPage(
+            typeFilter: filter.recordType,
+            statusFilter: filter.recordStatus,
+            searchQuery: filter.searchQuery,
+            newestFirst: filter.newestFirst,
+            cursor: LedgerPageCursor(
+              startDate: lastRow.startDate,
+              txnSeq: lastRow.txnSeq,
+              id: lastRow.id,
+            ),
+            pageSize: ledgerPageSize,
+          );
+      if (!ref.mounted || gen != _generation) return;
+
+      _extraRows.addAll(nextBatch);
+      _hasMore = nextBatch.length >= ledgerPageSize;
+      _isLoadingMore = false;
+
+      final combined = <LedgerRowViewData>[
+        ...current.rows,
+        for (final r in nextBatch)
+          LedgerRowViewData(
+            row: r,
+            financials: calculateLedgerRowFinancials(r, today),
+          ),
+      ];
+
+      state = UiState.success(
+        LedgerPageViewData(
+          rows: combined,
+          hasMore: _hasMore,
+          isLoadingMore: false,
+        ),
+      );
+    } on Object {
+      if (!ref.mounted || gen != _generation) return;
+      _isLoadingMore = false;
+      state = UiState.success(
+        LedgerPageViewData(
+          rows: current.rows,
+          hasMore: _hasMore,
+          isLoadingMore: false,
+        ),
+      );
+    }
+  }
 }
 
-final _ledgerFinancialsCacheProvider =
-    Provider<_LedgerFinancialsCache>((ref) => _LedgerFinancialsCache());
+final ledgerPageProvider =
+    NotifierProvider<LedgerPageNotifier, UiState<LedgerPageViewData>>(
+  LedgerPageNotifier.new,
+);
 
-/// Authoritative derived list state for `LedgerScreen` (zero math in UI).
+/// Backwards-compatible list projection of loaded Ledger rows.
 final ledgerRowsProvider = Provider<UiState<List<LedgerRowViewData>>>((ref) {
-  final recordsAsync = ref.watch(allRecordsProvider);
-  final borrowersAsync = ref.watch(borrowersProvider);
-  final lendersAsync = ref.watch(lendersProvider);
-  final today = ref.watch(todayProvider);
-  final filter = ref.watch(ledgerFilterProvider);
-  final cache = ref.watch(_ledgerFinancialsCacheProvider);
-
-  if (recordsAsync.hasError) {
-    return UiState.error(recordsAsync.error.toString());
-  }
-  if (borrowersAsync.hasError) {
-    return UiState.error(borrowersAsync.error.toString());
-  }
-  if (lendersAsync.hasError) {
-    return UiState.error(lendersAsync.error.toString());
-  }
-
-  final records = recordsAsync.asData?.value;
-  final borrowersList = borrowersAsync.asData?.value;
-  final lendersList = lendersAsync.asData?.value;
-  if (records == null || borrowersList == null || lendersList == null) {
-    return const UiState.loading();
-  }
-
-  final recordsById = <String, LedgerRecord>{
-    for (final r in records) r.id: r,
+  return switch (ref.watch(ledgerPageProvider)) {
+    UiLoading<LedgerPageViewData>() => const UiState.loading(),
+    UiError<LedgerPageViewData>(:final message) => UiState.error(message),
+    UiSuccess<LedgerPageViewData>(:final data) => UiState.success(data.rows),
   };
-  final borrowers = <String, Borrower>{
-    for (final b in borrowersList) b.id: b,
-  };
-  final lenders = <String, Lender>{
-    for (final l in lendersList) l.id: l,
-  };
-
-  final query = filter.searchQuery.trim().toLowerCase();
-  final matched = <({int seq, LedgerRowViewData row})>[];
-
-  for (final rec in records) {
-    if (filter.typeFilter == LedgerTypeFilter.borrower &&
-        rec.type != RecordType.borrower) {
-      continue;
-    }
-    if (filter.typeFilter == LedgerTypeFilter.lender &&
-        rec.type != RecordType.lender) {
-      continue;
-    }
-    if (filter.statusFilter == LedgerStatusFilter.active &&
-        rec.status != RecordStatus.active) {
-      continue;
-    }
-    if (filter.statusFilter == LedgerStatusFilter.settled &&
-        rec.status != RecordStatus.settled) {
-      continue;
-    }
-
-    final isBorrower = rec.type == RecordType.borrower;
-    final partyName = isBorrower
-        ? (borrowers[rec.borrowerId]?.name ?? AppText.emptyValueDash)
-        : (lenders[rec.lenderId]?.name ?? AppText.emptyValueDash);
-    final partyDisplayId = isBorrower
-        ? (borrowers[rec.borrowerId]?.displayId ?? AppText.emptyValueDash)
-        : (lenders[rec.lenderId]?.displayId ?? AppText.emptyValueDash);
-
-    final linkedRec = !isBorrower && rec.linkedRecordId != null
-        ? recordsById[rec.linkedRecordId!]
-        : null;
-    final linkedBorrower = linkedRec?.borrowerId != null
-        ? borrowers[linkedRec!.borrowerId!]
-        : null;
-
-    if (query.isNotEmpty) {
-      final matchesTx = rec.transactionId.toLowerCase().contains(query);
-      final matchesName = partyName.toLowerCase().contains(query);
-      final matchesPartyId = partyDisplayId.toLowerCase().contains(query);
-      final matchesLinked = linkedRec != null &&
-          ((linkedBorrower?.name.toLowerCase().contains(query) ?? false) ||
-              (linkedBorrower?.displayId.toLowerCase().contains(query) ??
-                  false) ||
-              linkedRec.transactionId.toLowerCase().contains(query));
-      if (!matchesTx && !matchesName && !matchesPartyId && !matchesLinked) {
-        continue;
-      }
-    }
-
-    matched.add((
-      seq: parseNumericSequenceFromId(rec.transactionId),
-      row: LedgerRowViewData(
-        record: rec,
-        partyName: partyName,
-        partyDisplayId: partyDisplayId,
-        financials: cache.get(rec, records, today),
-        linkedBorrowerName: linkedRec != null
-            ? (linkedBorrower?.name ?? AppText.emptyValueDash)
-            : null,
-        linkedBorrowerTransactionId: linkedRec?.transactionId,
-      ),
-    ));
-  }
-
-  matched.sort((a, b) {
-    final dateCmp = filter.newestFirst
-        ? b.row.record.startDate.compareTo(a.row.record.startDate)
-        : a.row.record.startDate.compareTo(b.row.record.startDate);
-    if (dateCmp != 0) return dateCmp;
-    return filter.newestFirst ? b.seq.compareTo(a.seq) : a.seq.compareTo(b.seq);
-  });
-
-  return UiState.success([for (final item in matched) item.row]);
 });

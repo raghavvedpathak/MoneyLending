@@ -30,6 +30,7 @@ sealed class AppRoute {
   static const String settingsPattern = '/settings';
   static const String itemRatesSubPattern = 'item-rates';
   static const String auditLogSubPattern = 'audit-log';
+  static const String dataCheckSubPattern = 'data-check';
   static const String borrowerDetailPattern = '/borrower/:id';
   static const String lenderDetailPattern = '/lender/:id';
   static const String recordDetailPattern = '/record/:id';
@@ -42,11 +43,13 @@ sealed class AppRoute {
   static const settings = SettingsRoute();
 
   // Sub-routes & Queries
+  @Deprecated('Removed in Rev 6.30 D80 — delete after Phases 6 & 10 cleanup')
   static const dashboardAlerts = DashboardRoute(focusAlerts: true);
   static const borrowersLendersSegment = BorrowersRoute(segment: PartySegment.lenders);
   static const reportsOverdue = ReportsOverdueRoute();
   static const settingsItemRates = SettingsItemRatesRoute();
   static const settingsAuditLog = SettingsAuditLogRoute();
+  static const settingsDataCheck = SettingsDataCheckRoute();
 
   // Factory methods for parameterized routes
   static BorrowerDetailRoute borrowerDetail(String id) => BorrowerDetailRoute(id);
@@ -61,11 +64,15 @@ sealed class AppRoute {
 
 // Shell Tab Routes
 final class DashboardRoute extends AppRoute {
+  @Deprecated('Removed in Rev 6.30 D80 — delete after Phases 6 & 10 cleanup')
   final bool focusAlerts;
-  const DashboardRoute({this.focusAlerts = false})
-      : super(focusAlerts ? '/dashboard?focus=alerts' : '/dashboard');
+
+  const DashboardRoute({
+    @Deprecated('Removed in Rev 6.30 D80') this.focusAlerts = false,
+  }) : super(focusAlerts ? '/dashboard?focus=alerts' : '/dashboard');
 }
 
+@Deprecated('Removed in Rev 6.30 D80 — delete after Phases 6 & 10 cleanup')
 final class DashboardAlertsRoute extends DashboardRoute {
   const DashboardAlertsRoute() : super(focusAlerts: true);
 }
@@ -107,6 +114,12 @@ final class SettingsAuditLogRoute extends AppRoute {
 }
 
 typedef AuditLogRoute = SettingsAuditLogRoute;
+
+final class SettingsDataCheckRoute extends AppRoute {
+  const SettingsDataCheckRoute() : super('/settings/data-check');
+}
+
+typedef DataCheckRoute = SettingsDataCheckRoute;
 
 // Detail Routes (Sit on the root navigator)
 final class BorrowerDetailRoute extends AppRoute {

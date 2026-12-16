@@ -4,6 +4,7 @@ import 'package:image/image.dart' as img;
 
 import '../domain/caps.dart';
 import '../domain/exceptions.dart';
+import '../ui/app_text.dart';
 import 'image_header_parser.dart';
 
 /// Processed photo result holding the full-sized JPEG and thumbnail JPEG.
@@ -28,16 +29,19 @@ img.Image _decodeAndBake(Uint8List bytes) {
   );
   final decoded = img.decodeImage(bytes);
   if (decoded == null) {
-    throw const ImageValidationException('Failed to decode image data');
+    throw const ImageValidationException(
+      'decode_failed',
+      AppText.errorUnsupportedPhotoFormat,
+    );
   }
   final baked = img.bakeOrientation(decoded);
   baked.exif.clear();
   return baked;
 }
 
-/// Pure Dart photo pipeline (§1.1, §3, D32, R63-5, D40, R61-3).
+/// Pure Dart photo pipeline (§1.1, §3, D32, D40).
 ///
-/// Can run in `compute()` or background isolate.
+/// Can run in `compute()` or a background isolate:
 /// 1. Rejects files over 25 MB.
 /// 2. Checks header without decoding pixels: rejects unsupported formats (HEIC, TIFF)
 ///    and images over 40 megapixels (40,000,000 px).
@@ -57,7 +61,7 @@ ProcessedPhoto processPhoto(Uint8List bytes) {
 }
 
 /// Generates only the 256 px thumbnail JPEG from an existing stored photo
-/// (lazy post-restore thumbnail cache generation in `compute()`, §Step 6.2).
+/// (lazy post-restore thumbnail cache generation in `compute()`, Step 6.2).
 Uint8List generateThumbnailJpeg(Uint8List fullImageBytes) {
   final upright = _decodeAndBake(fullImageBytes);
   final thumb = _resizeMaxEdge(upright, PhotoCaps.thumbnailSize);

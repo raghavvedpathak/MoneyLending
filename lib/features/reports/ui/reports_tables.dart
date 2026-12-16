@@ -10,6 +10,7 @@ import '../../../core/domain/overdue.dart';
 import '../../../core/domain/reports.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/reports_provider.dart';
 

@@ -1,17 +1,27 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:money_lending/core/clock/clock.dart';
+import 'package:money_lending/core/data/data_check_service.dart';
 import 'package:money_lending/core/data/database/database.dart';
+import 'package:money_lending/core/data/repositories/drift_audit_repository.dart';
 import 'package:money_lending/core/data/repositories/drift_borrower_repository.dart';
 import 'package:money_lending/core/data/repositories/drift_lender_repository.dart';
 import 'package:money_lending/core/data/repositories/drift_record_repository.dart';
 import 'package:money_lending/core/data/repositories/drift_settings_repository.dart';
+import 'package:money_lending/core/domain/data_check.dart';
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/domain/enums.dart';
+import 'package:money_lending/core/domain/exceptions.dart';
+import 'package:money_lending/core/domain/photo_store.dart';
 import 'package:money_lending/core/domain/record_draft.dart';
 import 'package:money_lending/core/domain/record_type.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
+import 'package:money_lending/core/media/io_photo_store.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
@@ -529,6 +539,316 @@ void main() {
       expect(settingsRow.dataRevision, equals(4)); // UNCHANGED!
       expect(settingsRow.backedUpRevision, equals(4));
       expect(settingsRow.restoreToken, equals('token-123'));
+    });
+
+    // ------------------------------------------------------------------------
+    // GATE 12: SQLCipher file encryption & key rejection (Step 2, D71)
+    // ------------------------------------------------------------------------
+    test('Gate 12: Encrypted DB file lacks plaintext header and rejects empty or wrong key', () async {
+      final tempDir = await Directory.systemTemp.createTemp('ml_cipher_gate_');
+      try {
+        final dbFile = File(p.join(tempDir.path, 'encrypted.sqlite'));
+        final keyHex = generateDatabaseKeyHex();
+        const wrongKeyHex =
+            'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
+
+        final fileDb = AppDatabase.forTesting(
+          openFileConnection(dbFile, keyHex: keyHex),
+        );
+        final cipherRows =
+            await fileDb.customSelect('PRAGMA cipher_version;').get();
+        expect(cipherRows, isNotEmpty);
+        final cipherVersion =
+            cipherRows.first.data.values.first?.toString().trim() ?? '';
+        expect(cipherVersion, isNotEmpty);
+
+        // D89: PRAGMA synchronous = FULL (integer 2) on every connection
+        final syncRows =
+            await fileDb.customSelect('PRAGMA synchronous;').get();
+        expect(syncRows.single.data.values.first, equals(2));
+
+        final fileSettings = await (fileDb.select(fileDb.settings)
+              ..where((s) => s.id.equals(1)))
+            .getSingle();
+        expect(fileSettings.defaultItemCategory, equals('Gold'));
+        expect(fileSettings.deviceTag, matches(RegExp(r'^[0-9a-f]{6}$')));
+        await fileDb.close();
+
+        final rawBytes = await dbFile.readAsBytes();
+        expect(rawBytes.length, greaterThanOrEqualTo(16));
+        final plaintextHeader = utf8.encode('SQLite format 3\x00');
+        expect(rawBytes.sublist(0, 16), isNot(equals(plaintextHeader)));
+
+        // Opening without key must throw DatabaseUnreadableException
+        final noKeyDb = AppDatabase.forTesting(
+          openFileConnection(dbFile, keyHex: ''),
+        );
+        await expectLater(
+          noKeyDb.customSelect('SELECT count(*) FROM sqlite_master;').get(),
+          throwsA(isA<DatabaseUnreadableException>()),
+        );
+        await noKeyDb.close();
+
+        // Opening with wrong key must throw DatabaseUnreadableException
+        final wrongKeyDb = AppDatabase.forTesting(
+          openFileConnection(dbFile, keyHex: wrongKeyHex),
+        );
+        await expectLater(
+          wrongKeyDb.customSelect('SELECT count(*) FROM sqlite_master;').get(),
+          throwsA(isA<DatabaseUnreadableException>()),
+        );
+        await wrongKeyDb.close();
+      } finally {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
+    });
+
+    // ------------------------------------------------------------------------
+    // GATE 13 (D88): EXPLAIN QUERY PLAN verifies indexed plans (no table scan)
+    // ------------------------------------------------------------------------
+    test('Gate 13 (D88): EXPLAIN QUERY PLAN for getLedgerPage, getMonthlyInterestRows, getAuditPage, and nextSequence avoids full table scans', () async {
+      // Seed realistic multi-row data + run ANALYZE so SQLite uses production index statistics
+      final b = await borrowerRepo.insertBorrowerWithSequence(
+        name: 'Planner Borrower',
+      );
+      for (var i = 0; i < 20; i++) {
+        final r = await recordRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: b.id,
+            startDate: DateOnly(2026, 9, (i % 20) + 1),
+            principalAmount: const Money(100000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+        await recordRepo.addPayment(
+          recordId: r.id,
+          amount: const Money(5000),
+          date: const DateOnly(2026, 9, 20),
+          loadedUpdatedAt: r.updatedAt,
+        );
+      }
+      await db.runAnalyze();
+
+      Future<List<String>> explain(
+        String sql, [
+        List<Variable<Object>> vars = const [],
+      ]) async {
+        final rows = await db
+            .customSelect('EXPLAIN QUERY PLAN $sql', variables: vars)
+            .get();
+        return [
+          for (final r in rows) r.readNullable<String>('detail') ?? '',
+        ];
+      }
+
+      // 1. getLedgerPage (filtered & keyset-paged)
+      final ledgerPlan = await explain(
+        'SELECT r.id, r.transaction_id, r.txn_seq, b.name, l.name, '
+        'lr.transaction_id, lb.name '
+        'FROM records r '
+        'LEFT JOIN borrowers b ON b.id = r.borrower_id '
+        'LEFT JOIN lenders l ON l.id = r.lender_id '
+        'LEFT JOIN records lr ON lr.id = r.linked_record_id '
+        'LEFT JOIN borrowers lb ON lb.id = lr.borrower_id '
+        'WHERE r.status = ? AND (r.start_date, r.txn_seq) < (?, ?) '
+        'ORDER BY r.start_date DESC, r.txn_seq DESC LIMIT 50;',
+        [
+          Variable.withString('active'),
+          Variable.withString('2026-09-25'),
+          Variable.withInt(99),
+        ],
+      );
+      expect(
+        ledgerPlan.any(
+          (d) => d.contains('records_status_start_date_txn_seq_idx'),
+        ),
+        isTrue,
+        reason: 'Expected records_status_start_date_txn_seq_idx in $ledgerPlan',
+      );
+      expect(
+        ledgerPlan.any(
+          (d) =>
+              RegExp(r'^SCAN (r|lr|records|payments|ledger_items)\b')
+                  .hasMatch(d) &&
+              !d.contains('USING'),
+        ),
+        isFalse,
+        reason: 'Unexpected table SCAN in ledgerPlan: $ledgerPlan',
+      );
+
+      // 2. getMonthlyInterestRows (covering index over payments + PK lookup on records)
+      final monthlyPlan = await explain(
+        'SELECT substr(p.date, 1, 7) AS ym, r.type AS record_type, '
+        'COALESCE(SUM(p.interest_paid), 0) AS interest_sum '
+        'FROM payments p '
+        'INNER JOIN records r ON r.id = p.record_id '
+        'GROUP BY ym, r.type ORDER BY ym ASC;',
+      );
+      expect(
+        monthlyPlan.any(
+          (d) =>
+              d.contains('USING COVERING INDEX') &&
+              d.contains('payments_date_record_id_interest_paid_idx'),
+        ),
+        isTrue,
+        reason: 'Expected covering index plan in $monthlyPlan',
+      );
+      expect(
+        monthlyPlan.any(
+          (d) =>
+              RegExp(r'^SCAN (r|p|records|payments)\b').hasMatch(d) &&
+              !d.contains('USING'),
+        ),
+        isFalse,
+        reason: 'Unexpected table SCAN in monthlyPlan: $monthlyPlan',
+      );
+
+      // 3. getAuditPage (keyset DESC over record_audit)
+      final auditPlan = await explain(
+        'SELECT id FROM record_audit '
+        'WHERE (changed_at, id) < (?, ?) '
+        'ORDER BY changed_at DESC, id DESC LIMIT 50;',
+        [Variable.withInt(9999999999999), Variable.withString('z')],
+      );
+      expect(
+        auditPlan.any(
+          (d) => d.contains('record_audit_changed_at_id_desc_idx'),
+        ),
+        isTrue,
+        reason: 'Expected record_audit_changed_at_id_desc_idx in $auditPlan',
+      );
+      expect(
+        auditPlan.any((d) => d.contains('USE TEMP B-TREE FOR ORDER BY')),
+        isFalse,
+        reason: 'Unexpected TEMP B-TREE in auditPlan: $auditPlan',
+      );
+
+      // 4. nextSequence range seek (>= prefix AND < prefix~)
+      final seqPlan = await explain(
+        'SELECT transaction_id FROM records '
+        'WHERE transaction_id >= ? AND transaction_id < ?;',
+        [Variable.withString('TRAN0926'), Variable.withString('TRAN0926~')],
+      );
+      expect(
+        seqPlan.any((d) => d.contains('SEARCH') && d.contains('INDEX')),
+        isTrue,
+        reason: 'Expected unique-index SEARCH in $seqPlan',
+      );
+    });
+
+    // ------------------------------------------------------------------------
+    // GATE 14 (D90, D91): DataCheckService & hash-chain tamper detection
+    // ------------------------------------------------------------------------
+    test('Gate 14 (D90, D91): DataCheckService passes clean DB and detects txnSeq, split, image, and audit tamper faults', () async {
+      final tempDir = await Directory.systemTemp.createTemp('ml_datacheck_');
+      try {
+        final photoStore = IoPhotoStore(
+          imagesRootPath: p.join(tempDir.path, 'images'),
+          loadReferencedPaths: db.getReferencedPhotoPaths,
+        );
+        final localRecordRepo = DriftRecordRepository(db, photoStore: photoStore);
+        final auditRepo = DriftAuditRepository(db);
+        final checkService = DataCheckService(
+          db: db,
+          recordRepository: localRecordRepo,
+          borrowerRepository: borrowerRepo,
+          lenderRepository: lenderRepo,
+          auditRepository: auditRepo,
+          settingsRepository: settingsRepo,
+          photoStore: photoStore,
+        );
+
+        final image = img.Image(width: 120, height: 120);
+        img.fill(image, color: img.ColorRgb8(180, 120, 40));
+        final pngBytes = Uint8List.fromList(img.encodePng(image));
+        final savedPhoto = await photoStore.save(
+          pngBytes,
+          folder: PhotoFolder.ornaments,
+          ownerDisplayId: 'TRAN092601',
+        );
+
+        final b = await borrowerRepo.insertBorrowerWithSequence(
+          name: 'Clean Borrower',
+        );
+        final rec = await localRecordRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: b.id,
+            startDate: const DateOnly(2026, 9, 10),
+            principalAmount: const Money(100000),
+            interestRate: 200,
+          ),
+          [
+            ItemDraft(
+              name: 'Gold Ring',
+              itemCategory: 'Gold',
+              weightMg: 5000,
+              purityBp: 9160,
+              rate: const Money(650000),
+              itemValue: const Money(2977000),
+              lendPercentageBp: 7500,
+              lendableAmount: const Money(2232750),
+              photos: [ItemPhotoInput.saved(savedPhoto)],
+            ),
+          ],
+        );
+        final pay = await localRecordRepo.addPayment(
+          recordId: rec.id,
+          amount: const Money(5000),
+          date: const DateOnly(2026, 9, 20),
+          loadedUpdatedAt: rec.updatedAt,
+        );
+
+        // 1. Clean DB reports 0 issues and persists settings metadata without raising dataRevision
+        final revBefore = (await settingsRepo.getSettingsOnce()).dataRevision;
+        final cleanRes = await checkService.runCheck(
+          today: const DateOnly(2026, 9, 20),
+        );
+        expect(cleanRes.isClean, isTrue);
+        expect(cleanRes.issueCount, equals(0));
+        final settingsAfterClean = await settingsRepo.getSettingsOnce();
+        expect(settingsAfterClean.dataRevision, equals(revBefore));
+        expect(settingsAfterClean.lastDataCheckIssues, equals(0));
+        expect(settingsAfterClean.lastDataCheckAt, equals(cleanRes.checkedAtUtcMs));
+
+        // 2. Inject wrong txnSeq, altered payment split, missing image file, and tampered audit row
+        await db.customUpdate(
+          'UPDATE records SET txn_seq = 999 WHERE id = ?;',
+          variables: [Variable.withString(rec.id)],
+        );
+        await db.customUpdate(
+          'UPDATE payments SET interest_paid = interest_paid + 1 WHERE id = ?;',
+          variables: [Variable.withString(pay.id)],
+        );
+        await File(photoStore.resolveFullPath(savedPhoto.relativePath)).delete();
+        final audits = await auditRepo.getAllOnce();
+        expect(audits, isNotEmpty);
+        await db.customUpdate(
+          "UPDATE record_audit SET record_display_id = 'TAMPERED' WHERE id = ?;",
+          variables: [Variable.withString(audits.last.id)],
+        );
+
+        final dirtyRes = await checkService.runCheck(
+          today: const DateOnly(2026, 9, 20),
+        );
+        final kinds = dirtyRes.issues.map((i) => i.kind).toSet();
+        expect(kinds, contains(DataCheckIssueKind.txnSeqMismatch));
+        expect(kinds, contains(DataCheckIssueKind.paymentSplitSumMismatch));
+        expect(kinds, contains(DataCheckIssueKind.missingImageFile));
+        expect(kinds, contains(DataCheckIssueKind.brokenAuditChain));
+        expect(
+          (await settingsRepo.getSettingsOnce()).lastDataCheckIssues,
+          equals(dirtyRes.issueCount),
+        );
+      } finally {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
     });
   });
 }

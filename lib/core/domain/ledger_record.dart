@@ -1,15 +1,16 @@
 import 'date_only.dart';
-import 'money.dart';
 import 'enums.dart';
 import 'ledger_item.dart';
+import 'money.dart';
 import 'payment.dart';
 import 'record_type.dart';
 
 /// §3 Full Ledger Record domain model (items + payments always loaded; no summary records).
-/// Carries createdAt and updatedAt (R65-4).
+/// Carries createdAt and updatedAt (D44).
 class LedgerRecord {
   final String id;
   final String transactionId;
+  final int txnSeq; // D88: numeric sequence parsed from transactionId
   final RecordType type;
   final String? borrowerId;
   final String? lenderId;
@@ -30,6 +31,7 @@ class LedgerRecord {
   const LedgerRecord({
     required this.id,
     required this.transactionId,
+    this.txnSeq = 0,
     required this.type,
     this.borrowerId,
     this.lenderId,
@@ -50,6 +52,7 @@ class LedgerRecord {
   LedgerRecord copyWith({
     String? id,
     String? transactionId,
+    int? txnSeq,
     RecordType? type,
     String? borrowerId,
     String? lenderId,
@@ -60,7 +63,9 @@ class LedgerRecord {
     bool clearEndDate = false,
     RecordStatus? status,
     DateOnly? settledDate,
+    bool clearSettledDate = false,
     Money? calculatedInterest,
+    bool clearCalculatedInterest = false,
     String? linkedRecordId,
     bool clearLinkedRecordId = false,
     int? createdAt,
@@ -71,6 +76,7 @@ class LedgerRecord {
     return LedgerRecord(
       id: id ?? this.id,
       transactionId: transactionId ?? this.transactionId,
+      txnSeq: txnSeq ?? this.txnSeq,
       type: type ?? this.type,
       borrowerId: borrowerId ?? this.borrowerId,
       lenderId: lenderId ?? this.lenderId,
@@ -79,9 +85,12 @@ class LedgerRecord {
       interestRate: interestRate ?? this.interestRate,
       endDate: clearEndDate ? null : (endDate ?? this.endDate),
       status: status ?? this.status,
-      settledDate: settledDate ?? this.settledDate,
-      calculatedInterest: calculatedInterest ?? this.calculatedInterest,
-      linkedRecordId: clearLinkedRecordId ? null : (linkedRecordId ?? this.linkedRecordId),
+      settledDate: clearSettledDate ? null : (settledDate ?? this.settledDate),
+      calculatedInterest: clearCalculatedInterest
+          ? null
+          : (calculatedInterest ?? this.calculatedInterest),
+      linkedRecordId:
+          clearLinkedRecordId ? null : (linkedRecordId ?? this.linkedRecordId),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       items: items ?? this.items,

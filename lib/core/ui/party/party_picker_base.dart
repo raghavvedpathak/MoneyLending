@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../domain/enums.dart';
 import '../../domain/party_option.dart';
+import '../app_text.dart';
 import '../app_ui.dart';
 
 /// Shared searchable party picker widget used by [BorrowerPicker] and [LenderPicker]
-/// in `core/ui/party/` (§Step 6).
+/// in `core/ui/party/` (Step 6, D63, D82).
 ///
 /// Imports zero state, data, or feature code: all rows, search changes, and "+ New"
 /// dialog callbacks are supplied by the caller.
@@ -108,6 +109,12 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
+    final listHeight = filtered.length == 1
+        ? AppTokens.space48 + AppTokens.space32
+        : AppTokens.space48 +
+            AppTokens.space48 +
+            AppTokens.space48 +
+            AppTokens.space40;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,7 +133,10 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
               AppButton.tonal(
                 key: widget.newButtonKey ?? const Key('party_picker_new_btn'),
                 size: AppButtonSize.sm,
-                leading: const Icon(AppIcons.add, size: 16),
+                leading: const Icon(
+                  AppIcons.add,
+                  size: AppTokens.iconSizeSmall,
+                ),
                 onPressed: widget.onCreateNew,
                 child: Text(
                   widget.newActionLabel,
@@ -144,7 +154,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                 ? colors.primaryContainer.withValues(alpha: 0.35)
                 : colors.surfaceContainerLow,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppTokens.radius12),
               side: BorderSide(
                 color: hasError
                     ? colors.error
@@ -155,7 +165,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
             ),
             child: InkWell(
               key: widget.selectorKey ?? const Key('party_picker_selector'),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppTokens.radius12),
               onTap: () => setState(() => _isExpanded = !_isExpanded),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -168,7 +178,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                       icon: selected?.lenderType == LenderType.institution
                           ? AppIcons.lenders
                           : AppIcons.person,
-                      size: 34,
+                      size: AppTokens.space32,
                       backgroundColor: selected != null
                           ? colors.primaryContainer
                           : colors.surfaceContainer,
@@ -185,9 +195,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                               children: [
                                 Text(
                                   selected.name,
-                                  style: theme.textTheme.bodyLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                  style: theme.textTheme.titleSmall,
                                 ),
                                 Text(
                                   _subtitleLine(selected),
@@ -211,15 +219,17 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                         children: [
                           Text(
                             _isExpanded
-                                ? 'Hide'
-                                : (selected != null ? 'Change' : 'Select'),
+                                ? AppText.actionHide
+                                : (selected != null
+                                    ? AppText.actionChange
+                                    : AppText.actionSelect),
                           ),
-                          const Gap(2),
+                          const Gap(AppTokens.space2),
                           Icon(
                             _isExpanded
                                 ? AppIcons.close
                                 : AppIcons.chevronDown,
-                            size: 14,
+                            size: AppTokens.iconSizeSmall,
                           ),
                         ],
                       ),
@@ -239,11 +249,12 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppInput(
+                AppTextField(
                   key: widget.searchFieldKey ??
                       const Key('party_picker_search'),
                   controller: _searchController,
-                  placeholder: Text(widget.searchHint),
+                  hintText: widget.searchHint,
+                  isLastField: true,
                   leading: const Icon(
                     AppIcons.search,
                     size: AppTokens.iconSizeSmall,
@@ -251,10 +262,13 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                   trailing: widget.searchQuery.isNotEmpty
                       ? ExcludeFocus(
                           child: AppIconButton.ghost(
-                            width: 28,
-                            height: 28,
+                            width: AppTokens.space32,
+                            height: AppTokens.space32,
                             padding: EdgeInsets.zero,
-                            icon: const Icon(AppIcons.close, size: 16),
+                            icon: const Icon(
+                              AppIcons.close,
+                              size: AppTokens.iconSizeSmall,
+                            ),
                             onPressed: () {
                               _searchController.clear();
                               widget.onSearchChanged('');
@@ -279,7 +293,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                   )
                 else
                   SizedBox(
-                    height: filtered.length == 1 ? 84.0 : 180.0,
+                    height: listHeight,
                     child: ListView.builder(
                       itemCount: filtered.length,
                       itemBuilder: (context, index) {
@@ -325,7 +339,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
       parts.add(opt.subtitle.trim());
     }
     if (opt.activeRecordCount > 0) {
-      parts.add('${opt.activeRecordCount} active');
+      parts.add(AppText.formatActiveCountShort(opt.activeRecordCount));
     }
     return parts.join(' · ');
   }
