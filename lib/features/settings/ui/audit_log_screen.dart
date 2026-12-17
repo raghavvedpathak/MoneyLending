@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/domain/enums.dart';
+import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/audit_log_provider.dart';
 
-/// Read-only Audit Log screen under Settings (`AuditLogRoute`), filterable by
-/// record/party ID and action (§Step 7).
+/// Read-only keyset-paged Audit Log screen under Settings (`AuditLogRoute`, D86, D82).
 class AuditLogScreen extends ConsumerStatefulWidget {
   const AuditLogScreen({super.key});
 
@@ -16,10 +16,13 @@ class AuditLogScreen extends ConsumerStatefulWidget {
 
 class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
   static const String _allActionsKey = '__all__';
-
   final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-  AuditAction? _actionFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.text = ref.read(auditLogFilterProvider).recordDisplayId;
+  }
 
   @override
   void dispose() {
@@ -30,13 +33,16 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final entriesAsync = ref.watch(auditLogEntriesProvider);
-    final selectedKey = _actionFilter?.name ?? _allActionsKey;
+    final filter = ref.watch(auditLogFilterProvider);
+    final filterNotifier = ref.read(auditLogFilterProvider.notifier);
+    final pageState = ref.watch(auditLogPageProvider);
+    final pageNotifier = ref.read(auditLogPageProvider.notifier);
+    final selectedKey = filter.action?.name ?? _allActionsKey;
 
     return Scaffold(
       appBar: AppBar(
         leading: const AppBackButton(),
-        title: const Text('Audit Log'),
+        title: const Text(AppText.auditLogScreenTitle),
       ),
       body: AppCanvasBackdrop(
         child: SafeArea(
@@ -57,41 +63,44 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        AppInput(
+                        AppTextField(
                           key: const Key('audit_log_search_field'),
                           controller: _searchController,
-                          placeholder:
-                              const Text('Filter by record or party ID'),
+                          hintText: AppText.auditLogSearchHint,
+                          isLastField: true,
                           leading: const Icon(
                             AppIcons.search,
                             size: AppTokens.iconSizeSmall,
                           ),
-                          trailing: _searchQuery.isNotEmpty
+                          trailing: filter.recordDisplayId.isNotEmpty
                               ? ExcludeFocus(
                                   child: AppIconButton.ghost(
-                                    width: 28,
-                                    height: 28,
+                                    width: AppTokens.space32,
+                                    height: AppTokens.space32,
                                     padding: EdgeInsets.zero,
-                                    icon: const Icon(AppIcons.close, size: 16),
+                                    icon: const Icon(
+                                      AppIcons.close,
+                                      size: AppTokens.iconSizeSmall,
+                                    ),
                                     onPressed: () {
                                       _searchController.clear();
-                                      setState(() => _searchQuery = '');
+                                      filterNotifier.setRecordDisplayId('');
                                     },
                                   ),
                                 )
                               : null,
-                          onChanged: (v) => setState(() => _searchQuery = v),
+                          onChanged: filterNotifier.setRecordDisplayId,
                         ),
                         const Gap(AppTokens.space8),
                         AppFormField(
-                          label: 'Action filter',
+                          label: AppText.auditLogActionFilterLabel,
                           child: AppSelect<String>(
                             key: const Key('audit_log_action_dropdown'),
                             value: selectedKey,
                             options: [
                               const AppSelectOption<String>(
                                 value: _allActionsKey,
-                                label: 'All actions',
+                                label: AppText.auditLogAllActions,
                               ),
                               for (final action in AuditAction.values)
                                 AppSelectOption<String>(
@@ -101,13 +110,13 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                             ],
                             onChanged: (val) {
                               if (val == null || val == _allActionsKey) {
-                                setState(() => _actionFilter = null);
+                                filterNotifier.setAction(null);
                                 return;
                               }
                               final matched = AuditAction.values.firstWhere(
                                 (a) => a.name == val,
                               );
-                              setState(() => _actionFilter = matched);
+                              filterNotifier.setAction(matched);
                             },
                           ),
                         ),
@@ -116,64 +125,102 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                   ),
                 ),
                 Expanded(
-                  child: entriesAsync.when(
-                    loading: () =>
-                        const Center(child: CircularProgressIndicator()),
-                    error: (err, _) => Center(child: Text(err.toString())),
-                    data: (entries) {
-                      final q = _searchQuery.trim().toLowerCase();
-                      final filtered = entries.where((e) {
-                        if (_actionFilter != null && e.action != _actionFilter) {
-                          return false;
-                        }
-                        if (q.isEmpty) return true;
-                        return e.recordDisplayId.toLowerCase().contains(q) ||
-                            e.entityId.toLowerCase().contains(q);
-                      }).toList();
-
-                      if (filtered.isEmpty) {
-                        return const Center(
-                          child: AppEmptyState(
-                            icon: AppIcons.history,
-                            title: 'No audit entries found',
-                          ),
-                        );
-                      }
-
-                      return ListView.separated(
-                        padding: EdgeInsets.fromLTRB(
-                          AppTokens.space16,
-                          AppTokens.space8,
-                          AppTokens.space16,
-                          MediaQuery.paddingOf(context).bottom +
-                              AppTokens.space16,
+                  child: switch (pageState) {
+                    UiLoading<AuditLogPageViewData>() => const Center(
+                        child: CircularProgressIndicator(),
+                      ),
+                    UiError<AuditLogPageViewData>(:final message) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppTokens.space24),
+                          child: Text(message, textAlign: TextAlign.center),
                         ),
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const Gap(AppTokens.space8),
-                        itemBuilder: (context, index) {
-                          final entry = filtered[index];
-                          final row = formatAuditLogRow(entry);
-                          return AppGlassCard(
-                            padding: EdgeInsets.zero,
-                            child: AppListTile(
-                              key: ValueKey('audit_entry_row_${entry.id}'),
-                              leading: const AppIconBadge(
-                                icon: AppIcons.history,
-                                size: 36,
-                              ),
-                              title: Text(
-                                row.title,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(row.subtitle),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
+                      ),
+                    UiSuccess<AuditLogPageViewData>(:final data) => Column(
+                        children: [
+                          if (data.isRefreshing)
+                            const LinearProgressIndicator(),
+                          Expanded(
+                            child: data.entries.isEmpty
+                                ? const Center(
+                                    child: AppEmptyState(
+                                      icon: AppIcons.history,
+                                      title: AppText.auditLogEmptyTitle,
+                                    ),
+                                  )
+                                : NotificationListener<ScrollNotification>(
+                                    onNotification: (notification) {
+                                      if (data.hasMore &&
+                                          !data.isLoadingMore &&
+                                          notification.metrics.pixels >=
+                                              notification
+                                                      .metrics.maxScrollExtent -
+                                                  AppTokens.space48 * 4) {
+                                        pageNotifier.loadNextPage();
+                                      }
+                                      return false;
+                                    },
+                                    child: ListView.separated(
+                                      padding: EdgeInsets.fromLTRB(
+                                        AppTokens.space16,
+                                        AppTokens.space8,
+                                        AppTokens.space16,
+                                        MediaQuery.paddingOf(context).bottom +
+                                            AppTokens.space16,
+                                      ),
+                                      itemCount: data.entries.length +
+                                          (data.hasMore ? 1 : 0),
+                                      separatorBuilder: (_, _) =>
+                                          const Gap(AppTokens.space8),
+                                      itemBuilder: (context, index) {
+                                        if (index >= data.entries.length) {
+                                          return Center(
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                vertical: AppTokens.space12,
+                                              ),
+                                              child: data.isLoadingMore
+                                                  ? const CircularProgressIndicator()
+                                                  : AppButton.outline(
+                                                      key: const Key(
+                                                        'audit_log_load_more_btn',
+                                                      ),
+                                                      onPressed: pageNotifier
+                                                          .loadNextPage,
+                                                      child: const Text(
+                                                        AppText.actionLoadMore,
+                                                      ),
+                                                    ),
+                                            ),
+                                          );
+                                        }
+
+                                        final entry = data.entries[index];
+                                        final row = formatAuditLogRow(entry);
+                                        return AppGlassCard(
+                                          padding: EdgeInsets.zero,
+                                          child: AppListTile(
+                                            key: ValueKey(
+                                              'audit_entry_row_${entry.id}',
+                                            ),
+                                            leading: const AppIconBadge(
+                                              icon: AppIcons.history,
+                                              size: AppTokens.space40,
+                                            ),
+                                            title: Text(
+                                              row.title,
+                                              style: theme.textTheme.titleSmall,
+                                            ),
+                                            subtitle: Text(row.subtitle),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                          ),
+                        ],
+                      ),
+                  },
                 ),
               ],
             ),

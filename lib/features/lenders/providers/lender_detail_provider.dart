@@ -11,6 +11,7 @@ import '../../../core/domain/party.dart';
 import '../../../core/domain/record_type.dart';
 import '../../../core/domain/risk.dart';
 import '../../../core/engine/ledger_engine.dart';
+import '../../../core/pdf/pdf_export_service.dart';
 
 @immutable
 class LenderRecordRowData {
@@ -197,6 +198,24 @@ class LenderDetailActions {
 
   Future<void> deleteLender(String lenderId) {
     return _ref.read(lenderRepositoryProvider).deleteLender(lenderId);
+  }
+
+  Future<String?> exportStatement({
+    required Lender lender,
+    required List<LedgerRecord> records,
+    required AppSettings businessInfo,
+    required DateOnly generatedDate,
+  }) {
+    return _ref.read(pdfExportServiceProvider).exportLenderStatement(
+          lender: lender,
+          records: records,
+          businessInfo: businessInfo,
+          generatedDate: generatedDate,
+        );
+  }
+
+  Future<bool> openSavedPdf(String filePath) {
+    return _ref.read(pdfExportServiceProvider).openSavedPdf(filePath);
   }
 }
 

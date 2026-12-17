@@ -12,6 +12,7 @@ import '../../core/data/repositories/drift_lender_repository.dart';
 import '../../core/data/repositories/drift_record_repository.dart';
 import '../../core/data/repositories/drift_settings_repository.dart';
 import '../../core/domain/date_only.dart';
+import '../../core/domain/exceptions.dart';
 import '../../core/notifications/daily_checks.dart';
 import '../../core/platform/platform_interfaces.dart';
 import 'android_notification_service.dart';
@@ -19,12 +20,15 @@ import 'android_notification_service.dart';
 const int _dailyTenAmAlarmId = 1001;
 const String _exactAlarmPromptShownKey = 'exact_alarm_prompt_shown';
 
-/// Android background alarm isolate entry point running daily 10:00 AM checks (Step 11A).
+/// Android background alarm isolate entry point running daily 10:00 AM checks (Step 11A, D71, D77).
 @pragma('vm:entry-point')
 Future<void> dailyOverdueCallback() async {
   DartPluginRegistrant.ensureInitialized();
   final db = AppDatabase.forTesting(openAppConnection(inBackgroundIsolate: true));
   try {
+    // Verify encrypted DB is openable before creating channels or posting (D71).
+    await db.customSelect('SELECT 1').get();
+
     final notificationService = AndroidNotificationService();
     await notificationService.ensureChannels();
     final prefs = await SharedPreferences.getInstance();
@@ -41,14 +45,22 @@ Future<void> dailyOverdueCallback() async {
       throttleStore: throttleStore,
       today: today,
     );
+  } on DatabaseUnreadableException {
+    // D71 / Step 2: Background run that cannot open DB posts no notification and still reschedules.
+  } on DatabaseCipherMissingException {
+    // D71 / Step 2: Quietly skip posting and still reschedule.
+  } on Object {
+    // Never abort alarm chain on transient isolate errors.
   } finally {
-    await db.close();
+    try {
+      await db.close();
+    } on Object {}
     await scheduleNextTenAm();
   }
 }
 
-/// Computes next local 10:00 AM and schedules a one-shot Android alarm that chains
-/// tomorrow's 10:00 AM check inside `dailyOverdueCallback` (Step 11A).
+/// Computes next local 10:00 AM and schedules a one-shot Android alarm with
+/// `wakeup: true` and `allowWhileIdle: true` in BOTH exact and inexact modes (D77).
 Future<void> scheduleNextTenAm({
   AndroidNotificationService? notificationService,
 }) async {
@@ -65,11 +77,12 @@ Future<void> scheduleNextTenAm({
     dailyOverdueCallback,
     exact: exact,
     wakeup: true,
+    allowWhileIdle: true,
     rescheduleOnReboot: true,
   );
 }
 
-/// Android [AlertService] powered by `android_alarm_manager_plus` (Step 11A).
+/// Android [AlertService] powered by `android_alarm_manager_plus` (Step 11A, D77).
 class AndroidAlertService implements AlertService {
   AndroidAlertService({
     AndroidNotificationService? notificationService,

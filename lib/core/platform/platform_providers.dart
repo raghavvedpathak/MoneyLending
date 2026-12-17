@@ -106,6 +106,22 @@ class _UnregisteredFileExchangeService implements FileExchangeService {
       const [];
 
   @override
+  Future<List<String>> listSubfolders(
+    BackupFolderRef ref,
+    String subfolder,
+  ) async =>
+      const [];
+
+  @override
+  Future<void> copyToAppFile(
+    BackupFolderRef ref,
+    String subfolder,
+    String name,
+    String destPath,
+  ) =>
+      Future.error(StateError('FileExchangeService not registered'));
+
+  @override
   Future<Uint8List> readBytes(
     BackupFolderRef ref,
     String subfolder,

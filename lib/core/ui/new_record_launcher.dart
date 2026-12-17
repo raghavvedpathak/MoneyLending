@@ -6,7 +6,7 @@ import 'app_text.dart';
 import 'app_ui.dart';
 
 /// Opens the centered / bottom-sheet chooser menu ("Lend to a Borrower" /
-/// "Borrow from a Lender") and launches the type-fixed New Record sheet (§Step 5).
+/// "Borrow from a Lender") and launches the type-fixed New Record sheet (Step 5).
 Future<void> showNewRecordTypeMenuAndSheet(
   BuildContext context, {
   Future<void> Function(BuildContext context, RecordType fixedType)? onTypeChosen,
@@ -25,20 +25,21 @@ Future<void> showNewRecordTypeMenuAndSheet(
             children: [
               Text(
                 AppText.actionNewRecord,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: theme.textTheme.titleMedium,
               ),
               const Gap(AppTokens.space12),
               AppListTile(
                 leading: AppIconBadge(
                   icon: AppIcons.borrowers,
-                  size: 36,
+                  size: AppTokens.space40,
                   backgroundColor: semantic.borrowerContainer,
                   foregroundColor: semantic.borrowerAccent,
                 ),
                 title: const Text(AppText.lendToBorrower),
-                trailing: const Icon(AppIcons.arrowForward, size: 18),
+                trailing: const Icon(
+                  AppIcons.arrowForward,
+                  size: AppTokens.iconSizeSmall,
+                ),
                 onTap: () => closeAppModal<RecordType>(
                   modalContext,
                   RecordType.borrower,
@@ -48,12 +49,15 @@ Future<void> showNewRecordTypeMenuAndSheet(
               AppListTile(
                 leading: AppIconBadge(
                   icon: AppIcons.lenders,
-                  size: 36,
+                  size: AppTokens.space40,
                   backgroundColor: semantic.lenderContainer,
                   foregroundColor: semantic.lenderAccent,
                 ),
                 title: const Text(AppText.borrowFromLender),
-                trailing: const Icon(AppIcons.arrowForward, size: 18),
+                trailing: const Icon(
+                  AppIcons.arrowForward,
+                  size: AppTokens.iconSizeSmall,
+                ),
                 onTap: () => closeAppModal<RecordType>(
                   modalContext,
                   RecordType.lender,
@@ -74,7 +78,7 @@ Future<void> showNewRecordTypeMenuAndSheet(
   }
 }
 
-/// Type-fixed New Record modal sheet container (§Step 5, §Step 6).
+/// Type-fixed New Record modal sheet container (Step 5, Step 6).
 Future<void> showNewRecordFixedTypeSheet(
   BuildContext context, {
   required RecordType fixedType,
@@ -99,10 +103,8 @@ Future<void> showNewRecordFixedTypeSheet(
                 children: [
                   Expanded(
                     child: Text(
-                      'New Record — ${labels.typeLabel}',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      AppText.formatNewRecordHeader(labels.typeLabel),
+                      style: theme.textTheme.titleMedium,
                     ),
                   ),
                   AppIconButton.ghost(
@@ -122,9 +124,9 @@ Future<void> showNewRecordFixedTypeSheet(
                         fixedType == RecordType.borrower
                             ? AppIcons.borrowers
                             : AppIcons.lenders,
-                        size: 14,
+                        size: AppTokens.iconSizeSmall,
                       ),
-                      const Gap(6),
+                      const Gap(AppTokens.space6),
                       Flexible(child: Text(labels.typeLabel)),
                     ],
                   ),
@@ -132,7 +134,10 @@ Future<void> showNewRecordFixedTypeSheet(
               ),
               const Gap(AppTokens.space16),
               Text(
-                '${labels.dateLabel} · ${labels.amountLabel}',
+                AppText.formatPartyAndTransactionId(
+                  labels.dateLabel,
+                  labels.amountLabel,
+                ),
                 style: theme.textTheme.bodyMedium,
               ),
               const Gap(AppTokens.space24),

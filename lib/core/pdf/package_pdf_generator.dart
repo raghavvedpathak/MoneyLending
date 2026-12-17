@@ -1037,14 +1037,15 @@ class PackagePdfGenerator implements PdfGenerator {
               _kvMetric(AppText.pdfInterestRateLabel, rec.interestRate, theme),
               _kvMetric(rec.interestLabel, rec.interestAccrued, theme),
               _kvMetric(rec.receivedLabel, rec.amountReceived, theme),
-              _kvMetric(rec.totalDueLabel, rec.totalDue, theme, bold: true),
               if (rec.writtenOffAmount != null)
                 _kvMetric(
                   AppText.pdfWrittenOffLabel,
                   rec.writtenOffAmount!,
                   theme,
                   bold: true,
-                ),
+                )
+              else
+                _kvMetric(rec.totalDueLabel, rec.totalDue, theme, bold: true),
             ],
           ),
           if (rec.items.isNotEmpty) ...[

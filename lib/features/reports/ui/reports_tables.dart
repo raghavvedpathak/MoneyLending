@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/domain/dashboard_stats.dart';
@@ -59,7 +60,6 @@ class _HorizontalReportTableCardState extends State<_HorizontalReportTableCard> 
     final colors = theme.colorScheme;
     final headerBg = colors.surfaceContainer;
     final headerStyle = theme.textTheme.labelMedium?.copyWith(
-      fontWeight: FontWeight.w700,
       color: colors.onSurfaceVariant,
     );
 
@@ -110,15 +110,15 @@ class _HorizontalReportTableCardState extends State<_HorizontalReportTableCard> 
                       ),
                     ),
                     Divider(
-                      height: 1,
-                      thickness: 1,
+                      height: AppTokens.elevation1,
+                      thickness: AppTokens.elevation1,
                       color: colors.outlineVariant,
                     ),
                     for (var i = 0; i < widget.rows.length; i++) ...[
                       if (i > 0)
                         Divider(
-                          height: 1,
-                          thickness: 1,
+                          height: AppTokens.elevation1,
+                          thickness: AppTokens.elevation1,
                           color: colors.outlineVariant,
                         ),
                       if (i.isOdd)
@@ -144,19 +144,44 @@ class _HorizontalReportTableCardState extends State<_HorizontalReportTableCard> 
 class _ClickableTableRow extends StatelessWidget {
   const _ClickableTableRow({
     this.rowKey,
-    required this.onTap,
+    this.onTap,
     required this.columns,
     required this.cells,
   });
 
   final Key? rowKey;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final List<_TableColumn> columns;
   final List<Widget> cells;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTokens.space16,
+        vertical: AppTokens.space12,
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < columns.length; i++)
+            Expanded(
+              flex: columns[i].flex,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space4,
+                ),
+                child: cells[i],
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (onTap == null) {
+      return KeyedSubtree(key: rowKey, child: content);
+    }
+
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -164,26 +189,7 @@ class _ClickableTableRow extends StatelessWidget {
         hoverColor: colors.surfaceContainer.withValues(alpha: 0.65),
         focusColor: colors.surfaceContainer.withValues(alpha: 0.55),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppTokens.space16,
-            vertical: AppTokens.space12,
-          ),
-          child: Row(
-            children: [
-              for (var i = 0; i < columns.length; i++)
-                Expanded(
-                  flex: columns[i].flex,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space4,
-                    ),
-                    child: cells[i],
-                  ),
-                ),
-            ],
-          ),
-        ),
+        child: content,
       ),
     );
   }
@@ -208,6 +214,12 @@ Widget _wrapSubTabScroll(
   );
 }
 
+Color? _signedMoneyColor(Money value, AppSemanticColors semantic) {
+  if (value.isNegative) return semantic.red;
+  if (value.isPositive) return semantic.green;
+  return null;
+}
+
 // ============================================================================
 // SUB-TAB 1: OVERVIEW (matches Dashboard exact figures & D22 label)
 // ============================================================================
@@ -228,7 +240,7 @@ class ReportsOverviewTab extends StatelessWidget {
     final colors = theme.colorScheme;
     final semantic = context.appColors;
     final isNeg = stats.netInterest.isNegative;
-    final isPos = stats.netInterest > Money.zero;
+    final isPos = stats.netInterest.isPositive;
     final netColor =
         isNeg ? semantic.red : (isPos ? semantic.green : colors.onSurface);
 
@@ -251,10 +263,11 @@ class ReportsOverviewTab extends StatelessWidget {
                     const Gap(AppTokens.space12),
                     Expanded(
                       child: Text(
-                        '${AppText.dashboardBorrowersTitle} (${AppText.dashboardBorrowersSubtitle})',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                        AppText.formatOverviewCardTitle(
+                          AppText.dashboardBorrowersTitle,
+                          AppText.dashboardBorrowersSubtitle,
                         ),
+                        style: theme.textTheme.titleSmall,
                       ),
                     ),
                   ],
@@ -268,14 +281,16 @@ class ReportsOverviewTab extends StatelessWidget {
                     Text(
                       formatCurrency(stats.totalDueBorrowers),
                       style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
                         color: colors.primary,
                         fontFeatures: AppTokens.tabularFigures,
                       ),
                     ),
                     AppBadge.secondary(
                       child: Text(
-                        '${AppText.pdfFooterActiveRecordsLabel}: ${stats.activeBorrowerCount}',
+                        AppText.formatActiveRecordsPair(
+                          AppText.pdfFooterActiveRecordsLabel,
+                          stats.activeBorrowerCount,
+                        ),
                       ),
                     ),
                   ],
@@ -284,11 +299,11 @@ class ReportsOverviewTab extends StatelessWidget {
                 AppKpiGrid(
                   items: [
                     AppKpiTileData(
-                      label: 'Principal lent',
+                      label: AppText.dashboardPrincipalLentLabel,
                       value: formatCurrency(stats.totalPrincipalLent),
                     ),
                     AppKpiTileData(
-                      label: 'Interest accrued',
+                      label: AppText.dashboardInterestAccruedLabel,
                       value: formatCurrency(
                         stats.totalInterestAccruedBorrowers,
                       ),
@@ -316,10 +331,11 @@ class ReportsOverviewTab extends StatelessWidget {
                     const Gap(AppTokens.space12),
                     Expanded(
                       child: Text(
-                        '${AppText.dashboardLendersTitle} (${AppText.dashboardLendersSubtitle})',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                        AppText.formatOverviewCardTitle(
+                          AppText.dashboardLendersTitle,
+                          AppText.dashboardLendersSubtitle,
                         ),
+                        style: theme.textTheme.titleSmall,
                       ),
                     ),
                   ],
@@ -333,14 +349,16 @@ class ReportsOverviewTab extends StatelessWidget {
                     Text(
                       formatCurrency(stats.totalDueLenders),
                       style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
                         color: semantic.amber,
                         fontFeatures: AppTokens.tabularFigures,
                       ),
                     ),
                     AppBadge.secondary(
                       child: Text(
-                        '${AppText.pdfFooterActiveRecordsLabel}: ${stats.activeLenderCount}',
+                        AppText.formatActiveRecordsPair(
+                          AppText.pdfFooterActiveRecordsLabel,
+                          stats.activeLenderCount,
+                        ),
                       ),
                     ),
                   ],
@@ -349,11 +367,11 @@ class ReportsOverviewTab extends StatelessWidget {
                 AppKpiGrid(
                   items: [
                     AppKpiTileData(
-                      label: 'Principal borrowed',
+                      label: AppText.dashboardPrincipalBorrowedLabel,
                       value: formatCurrency(stats.totalPrincipalBorrowed),
                     ),
                     AppKpiTileData(
-                      label: 'Interest payable',
+                      label: AppText.dashboardInterestPayableLabel,
                       value: formatCurrency(stats.totalInterestPayableLenders),
                     ),
                   ],
@@ -393,24 +411,22 @@ class ReportsOverviewTab extends StatelessWidget {
                   formatCurrency(stats.netInterest),
                   key: const Key('reports_overview_net_interest_value'),
                   style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: isNeg
-                        ? semantic.red
-                        : (isPos ? semantic.green : null),
+                    color: _signedMoneyColor(stats.netInterest, semantic),
+                    fontFeatures: AppTokens.tabularFigures,
                   ),
                 ),
                 const Gap(AppTokens.space12),
                 AppKpiGrid(
                   items: [
                     AppKpiTileData(
-                      label: 'Earned (Borrowers)',
+                      label: AppText.dashboardEarnedBorrowersLabel,
                       value: formatCurrency(
                         stats.totalInterestAccruedBorrowers,
                       ),
                       valueColor: semantic.green,
                     ),
                     AppKpiTileData(
-                      label: 'Owed (Lenders)',
+                      label: AppText.dashboardOwedLendersLabel,
                       value: formatCurrency(stats.totalInterestPayableLenders),
                       valueColor: semantic.amber,
                     ),
@@ -426,7 +442,329 @@ class ReportsOverviewTab extends StatelessWidget {
 }
 
 // ============================================================================
-// SUB-TAB 2: MONTHLY (cash-basis, all statuses, negative red with minus)
+// SUB-TAB 2: PROFIT (D74, §3.4 — all records active and settled)
+// ============================================================================
+
+class ReportsProfitTab extends ConsumerWidget {
+  const ReportsProfitTab({
+    super.key,
+    required this.scrollController,
+  });
+
+  final ScrollController scrollController;
+
+  static const _columns = <_TableColumn>[
+    _TableColumn(title: AppText.reportColDeal, flex: 3),
+    _TableColumn(
+      title: AppText.profitColInterestEarned,
+      flex: 2,
+      align: TextAlign.end,
+    ),
+    _TableColumn(
+      title: AppText.profitColInterestCost,
+      flex: 2,
+      align: TextAlign.end,
+    ),
+    _TableColumn(
+      title: AppText.profitWrittenOffLabel,
+      flex: 2,
+      align: TextAlign.end,
+    ),
+    _TableColumn(
+      title: AppText.profitAccruedLabel,
+      flex: 2,
+      align: TextAlign.end,
+    ),
+    _TableColumn(
+      title: AppText.profitCashLabel,
+      flex: 2,
+      align: TextAlign.end,
+    ),
+    _TableColumn(
+      title: AppText.reportColStatus,
+      flex: 1,
+      align: TextAlign.end,
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final uiState = ref.watch(profitReportViewProvider);
+    final theme = Theme.of(context);
+    final semantic = context.appColors;
+
+    return switch (uiState) {
+      UiLoading<ProfitReportViewData>() => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      UiError<ProfitReportViewData>(:final message) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppTokens.space24),
+            child: Text(message, textAlign: TextAlign.center),
+          ),
+        ),
+      UiSuccess<ProfitReportViewData>(:final data) => _wrapSubTabScroll(
+          context,
+          controller: scrollController,
+          storageKey: const PageStorageKey<String>('reports_tab_scroll_1'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                AppText.profitReportHeader,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const Gap(AppTokens.space12),
+              AppGlassCard(
+                key: const Key('reports_profit_total_card'),
+                padding: const EdgeInsets.all(AppTokens.space16),
+                child: AppKpiGrid(
+                  items: [
+                    AppKpiTileData(
+                      tileKey: const Key('profit_total_accrued'),
+                      label: AppText.profitAccruedLabel,
+                      value: formatCurrency(
+                        data.report.grandTotals.accruedProfit,
+                      ),
+                      valueColor: _signedMoneyColor(
+                        data.report.grandTotals.accruedProfit,
+                        semantic,
+                      ),
+                    ),
+                    AppKpiTileData(
+                      tileKey: const Key('profit_total_cash'),
+                      label: AppText.profitCashLabel,
+                      value: formatCurrency(data.report.grandTotals.cashProfit),
+                      valueColor: _signedMoneyColor(
+                        data.report.grandTotals.cashProfit,
+                        semantic,
+                      ),
+                    ),
+                    AppKpiTileData(
+                      tileKey: const Key('profit_total_written_off'),
+                      label: AppText.profitWrittenOffLabel,
+                      value: formatCurrency(data.report.grandTotals.writtenOff),
+                      valueColor: data.report.grandTotals.writtenOff.isPositive
+                          ? semantic.red
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+              const Gap(AppTokens.space16),
+              _buildSection(
+                context,
+                sectionKey: const Key('reports_profit_section_own'),
+                title: AppText.profitSectionOwnMoney,
+                rows: data.ownMoneyRows,
+                totals: data.report.ownMoneyTotals,
+              ),
+              const Gap(AppTokens.space16),
+              _buildSection(
+                context,
+                sectionKey: const Key('reports_profit_section_linked'),
+                title: AppText.profitSectionLinked,
+                rows: data.linkedRows,
+                totals: data.report.linkedTotals,
+              ),
+              const Gap(AppTokens.space16),
+              _buildSection(
+                context,
+                sectionKey: const Key('reports_profit_section_unlinked'),
+                title: AppText.profitSectionUnlinked,
+                rows: data.unlinkedRows,
+                totals: data.report.unlinkedTotals,
+              ),
+            ],
+          ),
+        ),
+    };
+  }
+
+  Widget _buildSection(
+    BuildContext context, {
+    required Key sectionKey,
+    required String title,
+    required List<ProfitDealViewRow> rows,
+    required ProfitTotals totals,
+  }) {
+    final theme = Theme.of(context);
+    final semantic = context.appColors;
+    final tabularBody = theme.textTheme.bodyMedium?.copyWith(
+      fontFeatures: AppTokens.tabularFigures,
+    );
+    final tabularLabel = theme.textTheme.labelLarge?.copyWith(
+      fontFeatures: AppTokens.tabularFigures,
+    );
+    final tableMinWidth =
+        LayoutBreakpoints.maxDialogWidth + AppTokens.space48 * 4;
+
+    return Column(
+      key: sectionKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionHeader(
+          title: AppText.formatPartyHeadingCount(title, rows.length),
+        ),
+        if (rows.isEmpty)
+          AppGlassCard(
+            padding: const EdgeInsets.all(AppTokens.space16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  AppText.profitSectionEmptyNote,
+                  style: theme.textTheme.bodySmall,
+                ),
+                const Gap(AppTokens.space8),
+                AppKpiGrid(
+                  items: [
+                    AppKpiTileData(
+                      label: AppText.profitAccruedLabel,
+                      value: formatCurrency(totals.accruedProfit),
+                    ),
+                    AppKpiTileData(
+                      label: AppText.profitCashLabel,
+                      value: formatCurrency(totals.cashProfit),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          )
+        else
+          _HorizontalReportTableCard(
+            minTableWidth: tableMinWidth,
+            columns: _columns,
+            rows: [
+              for (final row in rows)
+                _ClickableTableRow(
+                  rowKey: ValueKey('profit_deal_row_${row.deal.primaryRecord.id}'),
+                  onTap: () => context.push(
+                    AppRoute.recordDetail(row.deal.primaryRecord.id).path,
+                  ),
+                  columns: _columns,
+                  cells: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          AppText.formatPartyAndTransactionId(
+                            row.deal.primaryRecord.transactionId,
+                            row.primaryPartyName,
+                          ),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        if (row.linkedLenderNames.isNotEmpty)
+                          Text(
+                            AppText.formatProfitLinkedLenders(
+                              row.linkedLenderNames,
+                            ),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                      ],
+                    ),
+                    Text(
+                      formatCurrency(row.deal.interestEarned),
+                      textAlign: TextAlign.end,
+                      style: tabularBody,
+                    ),
+                    Text(
+                      formatCurrency(row.deal.interestCost),
+                      textAlign: TextAlign.end,
+                      style: tabularBody,
+                    ),
+                    Text(
+                      formatCurrency(row.deal.writtenOff),
+                      textAlign: TextAlign.end,
+                      style: tabularBody?.copyWith(
+                        color: row.deal.writtenOff.isPositive
+                            ? semantic.red
+                            : null,
+                      ),
+                    ),
+                    Text(
+                      formatCurrency(row.deal.accruedProfit),
+                      textAlign: TextAlign.end,
+                      style: tabularLabel?.copyWith(
+                        color: _signedMoneyColor(
+                          row.deal.accruedProfit,
+                          semantic,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      formatCurrency(row.deal.cashProfit),
+                      textAlign: TextAlign.end,
+                      style: tabularLabel?.copyWith(
+                        color: _signedMoneyColor(row.deal.cashProfit, semantic),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: AppBadge.secondary(
+                        child: Text(
+                          row.deal.isFinal
+                              ? AppText.profitStatusFinal
+                              : AppText.profitStatusInterim,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              _ClickableTableRow(
+                columns: _columns,
+                cells: [
+                  Text(
+                    AppText.profitSubtotalLabel,
+                    style: theme.textTheme.labelLarge,
+                  ),
+                  Text(
+                    formatCurrency(totals.interestEarned),
+                    textAlign: TextAlign.end,
+                    style: tabularLabel,
+                  ),
+                  Text(
+                    formatCurrency(totals.interestCost),
+                    textAlign: TextAlign.end,
+                    style: tabularLabel,
+                  ),
+                  Text(
+                    formatCurrency(totals.writtenOff),
+                    textAlign: TextAlign.end,
+                    style: tabularLabel?.copyWith(
+                      color: totals.writtenOff.isPositive ? semantic.red : null,
+                    ),
+                  ),
+                  Text(
+                    formatCurrency(totals.accruedProfit),
+                    textAlign: TextAlign.end,
+                    style: tabularLabel?.copyWith(
+                      color: _signedMoneyColor(totals.accruedProfit, semantic),
+                    ),
+                  ),
+                  Text(
+                    formatCurrency(totals.cashProfit),
+                    textAlign: TextAlign.end,
+                    style: tabularLabel?.copyWith(
+                      color: _signedMoneyColor(totals.cashProfit, semantic),
+                    ),
+                  ),
+                  const SizedBox.shrink(),
+                ],
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+// ============================================================================
+// SUB-TAB 3: MONTHLY (cash-basis via SQL aggregate, negative red with minus)
 // ============================================================================
 
 class ReportsMonthlyTab extends StatelessWidget {
@@ -440,7 +778,7 @@ class ReportsMonthlyTab extends StatelessWidget {
   final ScrollController scrollController;
 
   static const _columns = <_TableColumn>[
-    _TableColumn(title: 'Month', flex: 2),
+    _TableColumn(title: AppText.reportColMonth, flex: 2),
     _TableColumn(
       title: AppText.reportMonthlyInterestReceived,
       flex: 2,
@@ -463,7 +801,7 @@ class ReportsMonthlyTab extends StatelessWidget {
     return _wrapSubTabScroll(
       context,
       controller: scrollController,
-      storageKey: const PageStorageKey<String>('reports_tab_scroll_1'),
+      storageKey: const PageStorageKey<String>('reports_tab_scroll_2'),
       child: earnings.isEmpty
           ? const AppGlassCard(
               padding: EdgeInsets.all(AppTokens.space24),
@@ -474,7 +812,7 @@ class ReportsMonthlyTab extends StatelessWidget {
             )
           : _HorizontalReportTableCard(
               tableKey: const Key('reports_monthly_table'),
-              minTableWidth: 640,
+              minTableWidth: LayoutBreakpoints.maxDialogWidth,
               columns: _columns,
               rows: [
                 for (final item in earnings) _buildMonthlyRow(context, item),
@@ -487,9 +825,7 @@ class ReportsMonthlyTab extends StatelessWidget {
     final theme = Theme.of(context);
     final semantic = context.appColors;
     final monthLabel = formatMonthYear(DateTime(item.year, item.month));
-    final isNeg = item.net.isNegative;
-    final isPos = item.net > Money.zero;
-    final netColor = isNeg ? semantic.red : (isPos ? semantic.green : null);
+    final netColor = _signedMoneyColor(item.net, semantic);
 
     return Padding(
       key: ValueKey('monthly_row_${item.year}_${item.month}'),
@@ -505,9 +841,7 @@ class ReportsMonthlyTab extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: AppTokens.space4),
               child: Text(
                 monthLabel,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: theme.textTheme.titleSmall,
               ),
             ),
           ),
@@ -539,9 +873,9 @@ class ReportsMonthlyTab extends StatelessWidget {
                 formatCurrency(item.net),
                 key: ValueKey('monthly_net_${item.year}_${item.month}'),
                 textAlign: TextAlign.end,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                style: theme.textTheme.labelLarge?.copyWith(
                   color: netColor,
+                  fontFeatures: AppTokens.tabularFigures,
                 ),
               ),
             ),
@@ -553,7 +887,7 @@ class ReportsMonthlyTab extends StatelessWidget {
 }
 
 // ============================================================================
-// SUB-TAB 3: OVERDUE (merged rows with 1 badge per reason + missing-rates banner)
+// SUB-TAB 4: OVERDUE (merged rows + D80 figures lines + missing-rates banner)
 // ============================================================================
 
 class ReportsOverdueTab extends StatelessWidget {
@@ -584,7 +918,7 @@ class ReportsOverdueTab extends StatelessWidget {
     return _wrapSubTabScroll(
       context,
       controller: scrollController,
-      storageKey: const PageStorageKey<String>('reports_tab_scroll_2'),
+      storageKey: const PageStorageKey<String>('reports_tab_scroll_3'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -610,9 +944,7 @@ class ReportsOverdueTab extends StatelessWidget {
                   Expanded(
                     child: Text(
                       AppText.formatCollateralNotChecked(missingRateCategories),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: theme.textTheme.labelLarge,
                     ),
                   ),
                 ],
@@ -647,9 +979,10 @@ class ReportsOverdueTab extends StatelessWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
-                            row.partyName.isNotEmpty
-                                ? '${row.partyName} (${row.partyDisplayId})'
-                                : row.partyDisplayId,
+                            AppText.formatPartyNameOrId(
+                              row.partyName,
+                              row.partyDisplayId,
+                            ),
                             style: theme.textTheme.titleSmall,
                           ),
                           AppBadge.secondary(
@@ -666,13 +999,43 @@ class ReportsOverdueTab extends StatelessWidget {
                         children: [
                           Text(row.record.transactionId),
                           Text(
-                            '${RecordLabels.forType(row.record.type).totalDueLabel}: ${formatCurrency(row.totalDue)}',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
+                            AppText.formatLabelAmount(
+                              RecordLabels.forType(row.record.type)
+                                  .totalDueLabel,
+                              row.totalDue,
                             ),
+                            style: theme.textTheme.labelLarge,
                           ),
                         ],
                       ),
+                      if (row.hasCollateralReason &&
+                          row.collateralValueToday != null &&
+                          row.totalDueIn2Months != null) ...[
+                        const Gap(AppTokens.space4),
+                        Text(
+                          AppText.formatOverdueCollateralFigures(
+                            totalDueToday: row.totalDue,
+                            collateralValueToday: row.collateralValueToday!,
+                            dateIn2Months: row.dateIn2Months,
+                            totalDueIn2Months: row.totalDueIn2Months!,
+                          ),
+                          key: ValueKey('overdue_figures_${row.record.id}'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontFeatures: AppTokens.tabularFigures,
+                          ),
+                        ),
+                      ],
+                      if (row.hasNoActivityReason &&
+                          row.lastActivityDate != null) ...[
+                        const Gap(AppTokens.space4),
+                        Text(
+                          AppText.formatOverdueLastActivity(
+                            row.lastActivityDate!,
+                          ),
+                          key: ValueKey('overdue_last_activity_${row.record.id}'),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
                       const Gap(AppTokens.space8),
                       Wrap(
                         spacing: AppTokens.space8,
@@ -722,7 +1085,7 @@ class _OverdueReasonBadge extends StatelessWidget {
 }
 
 // ============================================================================
-// SUB-TAB 4: BORROWERS
+// SUB-TAB 5: BORROWERS
 // ============================================================================
 
 class ReportsBorrowersTab extends StatelessWidget {
@@ -740,12 +1103,24 @@ class ReportsBorrowersTab extends StatelessWidget {
   final VoidCallback? onExportAllPdf;
 
   static const _columns = <_TableColumn>[
-    _TableColumn(title: 'Borrower', flex: 3),
-    _TableColumn(title: 'To collect', flex: 2, align: TextAlign.end),
+    _TableColumn(title: AppText.reportColBorrower, flex: 3),
+    _TableColumn(
+      title: AppText.reportColToCollect,
+      flex: 2,
+      align: TextAlign.end,
+    ),
     _TableColumn(title: AppText.statusActive, flex: 1, align: TextAlign.end),
-    _TableColumn(title: 'Principal lent', flex: 2, align: TextAlign.end),
-    _TableColumn(title: 'Interest accrued', flex: 2, align: TextAlign.end),
-    _TableColumn(title: 'Paid', flex: 2, align: TextAlign.end),
+    _TableColumn(
+      title: AppText.dashboardPrincipalLentLabel,
+      flex: 2,
+      align: TextAlign.end,
+    ),
+    _TableColumn(
+      title: AppText.dashboardInterestAccruedLabel,
+      flex: 2,
+      align: TextAlign.end,
+    ),
+    _TableColumn(title: AppText.reportColPaid, flex: 2, align: TextAlign.end),
   ];
 
   @override
@@ -756,11 +1131,16 @@ class ReportsBorrowersTab extends StatelessWidget {
     final tabularBody = theme.textTheme.bodyMedium?.copyWith(
       fontFeatures: AppTokens.tabularFigures,
     );
+    final tabularLabel = theme.textTheme.labelLarge?.copyWith(
+      fontFeatures: AppTokens.tabularFigures,
+    );
+    final tableMinWidth =
+        LayoutBreakpoints.maxDialogWidth + AppTokens.space48 * 2;
 
     return _wrapSubTabScroll(
       context,
       controller: scrollController,
-      storageKey: const PageStorageKey<String>('reports_tab_scroll_3'),
+      storageKey: const PageStorageKey<String>('reports_tab_scroll_4'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -772,14 +1152,20 @@ class ReportsBorrowersTab extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  '${AppText.tabBorrowers} (${reports.length})',
+                  AppText.formatPartyHeadingCount(
+                    AppText.tabBorrowers,
+                    reports.length,
+                  ),
                   style: theme.textTheme.titleMedium,
                 ),
                 AppButton.tonal(
                   key: const Key('reports_export_all_borrowers_btn'),
                   size: AppButtonSize.sm,
                   onPressed: onExportAllPdf,
-                  leading: const Icon(AppIcons.download, size: 16),
+                  leading: const Icon(
+                    AppIcons.download,
+                    size: AppTokens.iconSizeSmall,
+                  ),
                   child: const Text(
                     AppText.reportExportAllBorrowersPdf,
                     softWrap: true,
@@ -799,7 +1185,7 @@ class ReportsBorrowersTab extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: AppFlowPill(
-                      label: 'MONEY LENT · TO COLLECT',
+                      label: AppText.flowMoneyLent,
                       icon: AppIcons.trendingUp,
                       backgroundColor: semantic.borrowerContainer,
                       foregroundColor: semantic.borrowerAccent,
@@ -807,16 +1193,15 @@ class ReportsBorrowersTab extends StatelessWidget {
                   ),
                   const Gap(AppTokens.space12),
                   Text(
-                    'Total due from borrowers',
+                    AppText.reportTotalDueFromBorrowers,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
                   ),
-                  const Gap(2),
+                  const Gap(AppTokens.space2),
                   Text(
                     formatCurrency(totals.due),
                     style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
                       color: semantic.borrowerAccent,
                       fontFeatures: AppTokens.tabularFigures,
                     ),
@@ -825,20 +1210,23 @@ class ReportsBorrowersTab extends StatelessWidget {
                   AppKpiGrid(
                     items: [
                       AppKpiTileData(
-                        label: 'Borrowers · Active',
-                        value: '${reports.length} · ${totals.activeRecords} rec',
+                        label: AppText.reportBorrowersActiveLabel,
+                        value: AppText.formatPartiesActiveCount(
+                          reports.length,
+                          totals.activeRecords,
+                        ),
                       ),
                       AppKpiTileData(
-                        label: 'Principal lent',
+                        label: AppText.dashboardPrincipalLentLabel,
                         value: formatCurrency(totals.principal),
                       ),
                       AppKpiTileData(
-                        label: 'Interest accrued',
+                        label: AppText.dashboardInterestAccruedLabel,
                         value: formatCurrency(totals.interest),
                         valueColor: semantic.green,
                       ),
                       AppKpiTileData(
-                        label: 'Paid so far',
+                        label: AppText.reportPaidSoFarLabel,
                         value: formatCurrency(totals.paid),
                       ),
                     ],
@@ -859,7 +1247,7 @@ class ReportsBorrowersTab extends StatelessWidget {
           else
             _HorizontalReportTableCard(
               tableKey: const Key('reports_borrowers_table'),
-              minTableWidth: 740,
+              minTableWidth: tableMinWidth,
               columns: _columns,
               rows: [
                 for (final r in reports)
@@ -875,15 +1263,11 @@ class ReportsBorrowersTab extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            r.name.isNotEmpty
-                                ? '${r.name} (${r.displayId})'
-                                : r.displayId,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                            AppText.formatPartyNameOrId(r.name, r.displayId),
+                            style: theme.textTheme.titleSmall,
                           ),
                           if (r.isOverdue) ...[
-                            const Gap(2),
+                            const Gap(AppTokens.space2),
                             AppBadge(
                               backgroundColor: semantic.redContainer,
                               foregroundColor: semantic.red,
@@ -895,13 +1279,10 @@ class ReportsBorrowersTab extends StatelessWidget {
                       Text(
                         formatCurrency(r.totalDue),
                         textAlign: TextAlign.end,
-                        style: tabularBody?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: colors.primary,
-                        ),
+                        style: tabularLabel?.copyWith(color: colors.primary),
                       ),
                       Text(
-                        '${r.activeRecordCount}',
+                        r.activeRecordCount.toString(),
                         textAlign: TextAlign.end,
                         style: tabularBody,
                       ),
@@ -913,10 +1294,7 @@ class ReportsBorrowersTab extends StatelessWidget {
                       Text(
                         formatCurrency(r.totalInterestAccrued),
                         textAlign: TextAlign.end,
-                        style: tabularBody?.copyWith(
-                          color: semantic.green,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: tabularLabel?.copyWith(color: semantic.green),
                       ),
                       Text(
                         formatCurrency(r.totalPaid),
@@ -934,7 +1312,7 @@ class ReportsBorrowersTab extends StatelessWidget {
 }
 
 // ============================================================================
-// SUB-TAB 5: LENDERS
+// SUB-TAB 6: LENDERS
 // ============================================================================
 
 class ReportsLendersTab extends StatelessWidget {
@@ -952,12 +1330,20 @@ class ReportsLendersTab extends StatelessWidget {
   final VoidCallback? onExportAllPdf;
 
   static const _columns = <_TableColumn>[
-    _TableColumn(title: 'Lender', flex: 3),
-    _TableColumn(title: 'To pay', flex: 2, align: TextAlign.end),
+    _TableColumn(title: AppText.reportColLender, flex: 3),
+    _TableColumn(title: AppText.reportColToPay, flex: 2, align: TextAlign.end),
     _TableColumn(title: AppText.statusActive, flex: 1, align: TextAlign.end),
-    _TableColumn(title: 'Principal borrowed', flex: 2, align: TextAlign.end),
-    _TableColumn(title: 'Interest payable', flex: 2, align: TextAlign.end),
-    _TableColumn(title: 'Paid', flex: 2, align: TextAlign.end),
+    _TableColumn(
+      title: AppText.dashboardPrincipalBorrowedLabel,
+      flex: 2,
+      align: TextAlign.end,
+    ),
+    _TableColumn(
+      title: AppText.dashboardInterestPayableLabel,
+      flex: 2,
+      align: TextAlign.end,
+    ),
+    _TableColumn(title: AppText.reportColPaid, flex: 2, align: TextAlign.end),
   ];
 
   @override
@@ -968,11 +1354,16 @@ class ReportsLendersTab extends StatelessWidget {
     final tabularBody = theme.textTheme.bodyMedium?.copyWith(
       fontFeatures: AppTokens.tabularFigures,
     );
+    final tabularLabel = theme.textTheme.labelLarge?.copyWith(
+      fontFeatures: AppTokens.tabularFigures,
+    );
+    final tableMinWidth =
+        LayoutBreakpoints.maxDialogWidth + AppTokens.space48 * 3;
 
     return _wrapSubTabScroll(
       context,
       controller: scrollController,
-      storageKey: const PageStorageKey<String>('reports_tab_scroll_4'),
+      storageKey: const PageStorageKey<String>('reports_tab_scroll_5'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -984,14 +1375,20 @@ class ReportsLendersTab extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  '${AppText.tabLenders} (${rows.length})',
+                  AppText.formatPartyHeadingCount(
+                    AppText.tabLenders,
+                    rows.length,
+                  ),
                   style: theme.textTheme.titleMedium,
                 ),
                 AppButton.tonal(
                   key: const Key('reports_export_all_lenders_btn'),
                   size: AppButtonSize.sm,
                   onPressed: onExportAllPdf,
-                  leading: const Icon(AppIcons.download, size: 16),
+                  leading: const Icon(
+                    AppIcons.download,
+                    size: AppTokens.iconSizeSmall,
+                  ),
                   child: const Text(
                     AppText.reportExportAllLendersPdf,
                     softWrap: true,
@@ -1011,7 +1408,7 @@ class ReportsLendersTab extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: AppFlowPill(
-                      label: 'MONEY BORROWED · TO PAY',
+                      label: AppText.flowMoneyBorrowed,
                       icon: AppIcons.trendingDown,
                       backgroundColor: semantic.lenderContainer,
                       foregroundColor: semantic.lenderAccent,
@@ -1019,16 +1416,15 @@ class ReportsLendersTab extends StatelessWidget {
                   ),
                   const Gap(AppTokens.space12),
                   Text(
-                    'Total due to lenders',
+                    AppText.dashboardTotalDueLendersLabel,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
                   ),
-                  const Gap(2),
+                  const Gap(AppTokens.space2),
                   Text(
                     formatCurrency(totals.due),
                     style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
                       color: semantic.lenderAccent,
                       fontFeatures: AppTokens.tabularFigures,
                     ),
@@ -1037,20 +1433,23 @@ class ReportsLendersTab extends StatelessWidget {
                   AppKpiGrid(
                     items: [
                       AppKpiTileData(
-                        label: 'Lenders · Active',
-                        value: '${rows.length} · ${totals.activeRecords} rec',
+                        label: AppText.reportLendersActiveLabel,
+                        value: AppText.formatPartiesActiveCount(
+                          rows.length,
+                          totals.activeRecords,
+                        ),
                       ),
                       AppKpiTileData(
-                        label: 'Principal borrowed',
+                        label: AppText.dashboardPrincipalBorrowedLabel,
                         value: formatCurrency(totals.principal),
                       ),
                       AppKpiTileData(
-                        label: 'Interest payable',
+                        label: AppText.dashboardInterestPayableLabel,
                         value: formatCurrency(totals.interest),
                         valueColor: semantic.amber,
                       ),
                       AppKpiTileData(
-                        label: 'Paid so far',
+                        label: AppText.reportPaidSoFarLabel,
                         value: formatCurrency(totals.paid),
                       ),
                     ],
@@ -1071,7 +1470,7 @@ class ReportsLendersTab extends StatelessWidget {
           else
             _HorizontalReportTableCard(
               tableKey: const Key('reports_lenders_table'),
-              minTableWidth: 780,
+              minTableWidth: tableMinWidth,
               columns: _columns,
               rows: [
                 for (final row in rows)
@@ -1087,17 +1486,16 @@ class ReportsLendersTab extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            row.report.name.isNotEmpty
-                                ? '${row.report.name} (${row.report.displayId})'
-                                : row.report.displayId,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
+                            AppText.formatPartyNameOrId(
+                              row.report.name,
+                              row.report.displayId,
                             ),
+                            style: theme.textTheme.titleSmall,
                           ),
-                          const Gap(2),
+                          const Gap(AppTokens.space2),
                           Wrap(
                             spacing: AppTokens.space6,
-                            runSpacing: 2,
+                            runSpacing: AppTokens.space2,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               AppBadge.secondary(
@@ -1120,13 +1518,10 @@ class ReportsLendersTab extends StatelessWidget {
                       Text(
                         formatCurrency(row.report.totalDueToLender),
                         textAlign: TextAlign.end,
-                        style: tabularBody?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: semantic.amber,
-                        ),
+                        style: tabularLabel?.copyWith(color: semantic.amber),
                       ),
                       Text(
-                        '${row.report.activeRecordCount}',
+                        row.report.activeRecordCount.toString(),
                         textAlign: TextAlign.end,
                         style: tabularBody,
                       ),
@@ -1138,10 +1533,7 @@ class ReportsLendersTab extends StatelessWidget {
                       Text(
                         formatCurrency(row.report.totalInterestPayable),
                         textAlign: TextAlign.end,
-                        style: tabularBody?.copyWith(
-                          color: semantic.amber,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: tabularLabel?.copyWith(color: semantic.amber),
                       ),
                       Text(
                         formatCurrency(row.report.totalPaid),

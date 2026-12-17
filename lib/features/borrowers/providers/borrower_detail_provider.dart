@@ -10,6 +10,7 @@ import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/record_type.dart';
 import '../../../core/engine/ledger_engine.dart';
+import '../../../core/pdf/pdf_export_service.dart';
 import '../../../core/ui/app_text.dart';
 import '../../../core/ui/ui_state.dart';
 
@@ -173,6 +174,24 @@ class BorrowerDetailActions {
 
   Future<void> deleteBorrower(String borrowerId) {
     return _ref.read(borrowerRepositoryProvider).deleteBorrower(borrowerId);
+  }
+
+  Future<String?> exportStatement({
+    required Borrower borrower,
+    required List<LedgerRecord> records,
+    required AppSettings businessInfo,
+    required DateOnly generatedDate,
+  }) {
+    return _ref.read(pdfExportServiceProvider).exportBorrowerStatement(
+          borrower: borrower,
+          records: records,
+          businessInfo: businessInfo,
+          generatedDate: generatedDate,
+        );
+  }
+
+  Future<bool> openSavedPdf(String filePath) {
+    return _ref.read(pdfExportServiceProvider).openSavedPdf(filePath);
   }
 }
 

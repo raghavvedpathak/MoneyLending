@@ -46,23 +46,20 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
     required AppSettings businessInfo,
     required DateOnly today,
   }) async {
+    final actions = ref.read(lenderDetailActionsProvider);
     await runGuardedPdfExport(
       context: context,
-      ref: ref,
       isExporting: () => _isExportingPdf,
       setExporting: (busy) {
         if (mounted) setState(() => _isExportingPdf = busy);
       },
-      businessInfo: businessInfo,
-      today: today,
-      exportTask: (service, bizInfo, date) {
-        return service.exportLenderStatement(
-          lender: lender,
-          records: records,
-          businessInfo: bizInfo,
-          generatedDate: date,
-        );
-      },
+      exportTask: () => actions.exportStatement(
+        lender: lender,
+        records: records,
+        businessInfo: businessInfo,
+        generatedDate: today,
+      ),
+      onOpenSavedPdf: actions.openSavedPdf,
     );
   }
 

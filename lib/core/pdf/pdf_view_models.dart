@@ -261,6 +261,18 @@ List<PdfStatementRecordViewModel> _buildStatementRecords(
   ];
 }
 
+/// Orders collateral items by `sortOrder ASC` while preserving input order on ties (D75).
+List<LedgerItem> _orderedItemsForPdf(List<LedgerItem> items) {
+  if (items.length <= 1) return items;
+  final pairs = [
+    for (var i = 0; i < items.length; i++) (index: i, item: items[i]),
+  ]..sort((a, b) {
+      final cmp = a.item.sortOrder.compareTo(b.item.sortOrder);
+      return cmp != 0 ? cmp : a.index.compareTo(b.index);
+    });
+  return [for (final p in pairs) p.item];
+}
+
 PdfStatementRecordViewModel _buildSingleStatementRecord(
   LedgerRecord rec,
   RecordLabels labels,
@@ -294,7 +306,7 @@ PdfStatementRecordViewModel _buildSingleStatementRecord(
     writtenOffAmount:
         rec.status == RecordStatus.settled ? formatCurrency(fin.totalDue) : null,
     items: [
-      for (final item in rec.items)
+      for (final item in _orderedItemsForPdf(rec.items))
         PdfItemRowViewModel(
           name: item.name,
           category: item.itemCategory,
@@ -707,7 +719,7 @@ SettlementReceiptViewModel buildSettlementReceiptViewModel({
   final isBorrower = record.type == RecordType.borrower;
   final labels = RecordLabels.forType(record.type);
   final fin = calculateRecordFinancials(record, today);
-  final receiptItems = items ?? record.items;
+  final receiptItems = _orderedItemsForPdf(items ?? record.items);
 
   final String partyName;
   final String partyDisplayId;

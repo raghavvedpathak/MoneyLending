@@ -127,6 +127,42 @@ class WindowsFileExchangeService implements FileExchangeService {
   }
 
   @override
+  Future<List<String>> listSubfolders(
+    BackupFolderRef ref,
+    String subfolder,
+  ) async {
+    final dir = _resolveSubdir(ref, subfolder);
+    if (!await dir.exists()) return const [];
+    final dirs = <String>[];
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is Directory) {
+        dirs.add(p.basename(entity.path));
+      }
+    }
+    dirs.sort();
+    return dirs;
+  }
+
+  @override
+  Future<void> copyToAppFile(
+    BackupFolderRef ref,
+    String subfolder,
+    String name,
+    String destPath,
+  ) async {
+    final dir = _resolveSubdir(ref, subfolder);
+    final src = File(p.join(dir.path, p.basename(name)));
+    final outFile = File(destPath);
+    await outFile.parent.create(recursive: true);
+    final out = outFile.openWrite();
+    try {
+      await src.openRead().pipe(out);
+    } finally {
+      await out.close();
+    }
+  }
+
+  @override
   Future<Uint8List> readBytes(
     BackupFolderRef ref,
     String subfolder,

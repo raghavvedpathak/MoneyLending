@@ -49,6 +49,26 @@ Future<void> _pumpUntilSettled(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _settleProfitTab(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  for (var i = 0; i < 100; i++) {
+    await tester.pump();
+    final state = container.read(profitReportProvider);
+    final viewState = container.read(profitReportViewProvider);
+    if (!state.isLoading &&
+        (state.hasValue || state.hasError) &&
+        viewState is! UiLoading) {
+      break;
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+  }
+  await _pumpUntilSettled(tester);
+}
+
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
@@ -137,13 +157,18 @@ void main() {
           expect(find.byKey(const Key('new_record_fab')), findsNothing);
           for (final tabKey in const [
             Key('reports_tab_overview'),
+            Key('reports_tab_profit'),
             Key('reports_tab_monthly'),
             Key('reports_tab_overdue'),
             Key('reports_tab_borrowers'),
             Key('reports_tab_lenders'),
           ]) {
             await tester.tap(find.byKey(tabKey));
-            await _pumpUntilSettled(tester);
+            if (tabKey == const Key('reports_tab_profit')) {
+              await _settleProfitTab(tester, container);
+            } else {
+              await _pumpUntilSettled(tester);
+            }
             expect(find.byKey(const Key('new_record_fab')), findsNothing);
           }
 
@@ -380,6 +405,29 @@ void main() {
             findsOneWidget,
           );
 
+          // 3B. Profit sub-tab (D74): reads all active & settled records via compute(), renders total card + 3 sections
+          router.go(AppRoute.reports.path);
+          await _pumpUntilSettled(tester);
+          await tester.tap(find.byKey(const Key('reports_tab_profit')));
+          await _settleProfitTab(tester, container);
+          expect(container.read(reportsNotifierProvider), ReportsNotifier.tabProfit);
+          expect(find.byKey(const Key('reports_profit_total_card')), findsOneWidget);
+          expect(find.byKey(const Key('reports_profit_section_own')), findsOneWidget);
+          expect(find.byKey(const Key('reports_profit_section_linked')), findsOneWidget);
+          expect(find.byKey(const Key('reports_profit_section_unlinked')), findsOneWidget);
+          expect(
+            find.byKey(ValueKey('profit_deal_row_${bRecMerged.id}')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(ValueKey('profit_deal_row_${bRecSettled.id}')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(ValueKey('profit_deal_row_${lRecSettled.id}')),
+            findsOneWidget,
+          );
+
           // 4. Open Overdue via OverdueReportRoute (/reports/overdue) -> opens directly on Overdue sub-tab!
           router.go(const OverdueReportRoute().path);
           await _pumpUntilSettled(tester);
@@ -390,7 +438,10 @@ void main() {
             find.byKey(const Key('reports_overdue_missing_rates_banner')),
             findsOneWidget,
           );
-          expect(find.text('Collateral not checked for Silver'), findsOneWidget);
+          expect(
+            find.text(AppText.formatCollateralNotChecked(['Silver'])),
+            findsOneWidget,
+          );
 
           // bRecMerged is ONE row with BOTH badges verbatim (noActivity + collateralBreachedNow) & resolved Borrower name/ID!
           final mergedRowFinder = find.byKey(ValueKey('overdue_row_${bRecMerged.id}'));
@@ -423,6 +474,22 @@ void main() {
             ),
             findsOneWidget,
           );
+          expect(
+            find.descendant(
+              of: mergedRowFinder,
+              matching: find.byKey(ValueKey('overdue_figures_${bRecMerged.id}')),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: mergedRowFinder,
+              matching: find.text(
+                AppText.formatOverdueLastActivity(const DateOnly(2026, 7, 1)),
+              ),
+            ),
+            findsOneWidget,
+          );
 
           // lRecProjected is ONE row with resolved Lender name/ID + exact projected badge!
           final lenderOverdueFinder =
@@ -448,6 +515,22 @@ void main() {
               matching: find.text('Projected overdue within 2 months'),
             ),
             findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: lenderOverdueFinder,
+              matching: find.byKey(ValueKey('overdue_figures_${lRecProjected.id}')),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: lenderOverdueFinder,
+              matching: find.byKey(
+                ValueKey('overdue_last_activity_${lRecProjected.id}'),
+              ),
+            ),
+            findsNothing,
           );
 
           // Tapping Overdue row opens RecordDetailScreen; Back returns to Overdue sub-tab
@@ -621,7 +704,7 @@ void main() {
           await _pumpUntilSettled(tester);
 
           final scrollFinder =
-              find.byKey(const PageStorageKey<String>('reports_tab_scroll_3'));
+              find.byKey(const PageStorageKey<String>('reports_tab_scroll_4'));
           final scrollableBefore = tester.widget<SingleChildScrollView>(scrollFinder);
           expect(scrollableBefore.controller!.offset, 0.0);
 
@@ -646,7 +729,7 @@ void main() {
           await _pumpUntilSettled(tester);
           expect(container.read(reportsNotifierProvider), ReportsNotifier.tabBorrowers);
           final scrollableAfter = tester.widget<SingleChildScrollView>(
-            find.byKey(const PageStorageKey<String>('reports_tab_scroll_3')),
+            find.byKey(const PageStorageKey<String>('reports_tab_scroll_4')),
           );
           expect(scrollableAfter.controller!.offset, closeTo(offsetAtTap, 1.0));
 
@@ -777,10 +860,11 @@ void main() {
 
               for (final entry in const [
                 (0, Key('reports_tab_overview'), null),
-                (1, Key('reports_tab_monthly'), Key('reports_monthly_table')),
-                (2, Key('reports_tab_overdue'), null),
-                (3, Key('reports_tab_borrowers'), Key('reports_borrowers_table')),
-                (4, Key('reports_tab_lenders'), Key('reports_lenders_table')),
+                (1, Key('reports_tab_profit'), null),
+                (2, Key('reports_tab_monthly'), Key('reports_monthly_table')),
+                (3, Key('reports_tab_overdue'), null),
+                (4, Key('reports_tab_borrowers'), Key('reports_borrowers_table')),
+                (5, Key('reports_tab_lenders'), Key('reports_lenders_table')),
               ]) {
                 final tabIdx = entry.$1;
                 final tabKey = entry.$2;
@@ -790,7 +874,11 @@ void main() {
                 await tester.ensureVisible(find.byKey(tabKey));
                 await _pumpUntilSettled(tester);
                 await tester.tap(find.byKey(tabKey));
-                await _pumpUntilSettled(tester);
+                if (tabIdx == 1) {
+                  await _settleProfitTab(tester, container);
+                } else {
+                  await _pumpUntilSettled(tester);
+                }
 
                 if (tableKey != null) {
                   final tableBox =

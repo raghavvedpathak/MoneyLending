@@ -7,6 +7,7 @@ import 'package:money_lending/app/bootstrap.dart';
 import 'package:money_lending/core/clock/clock.dart';
 import 'package:money_lending/core/data/database/database.dart' show AppDatabase;
 import 'package:money_lending/core/data/providers/repository_providers.dart';
+import 'package:money_lending/core/domain/app_settings.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/features/dashboard/ui/dashboard_screen.dart';
 import 'package:money_lending/features/reports/providers/reports_provider.dart';
@@ -176,9 +177,12 @@ void main() {
             List.filled(400, 'Massive stacktrace line for overflow guard').join('\n');
         final container = ProviderContainer(
           overrides: [
-            allActiveRecordsProvider.overrideWith((ref) => Stream.value(const [])),
-            borrowersProvider.overrideWith((ref) => Stream.error(hugeError)),
+            allActiveRecordsProvider.overrideWith((ref) => Stream.error(hugeError)),
             currentRatesProvider.overrideWith((ref) => Stream.value(const [])),
+            itemCategoriesProvider.overrideWith((ref) => Stream.value(const [])),
+            appSettingsProvider.overrideWith(
+              (ref) => Stream.value(const AppSettings.defaults()),
+            ),
             reportsDataProvider.overrideWithValue(UiError(hugeError)),
           ],
         );

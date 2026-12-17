@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:money_lending/core/data/backup/backup_serializer.dart';
 import 'package:money_lending/core/data/backup/in_memory_file_exchange_service.dart';
 import 'package:money_lending/core/data/database/database.dart';
 import 'package:money_lending/core/data/repositories/drift_settings_repository.dart';
+import 'package:money_lending/core/data/repositories/photo_backup_ledger.dart';
 import 'package:money_lending/core/domain/caps.dart';
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/domain/enums.dart';
@@ -22,6 +24,28 @@ import 'package:money_lending/core/media/io_photo_store.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/platform/windows/windows_file_exchange_service.dart';
 import 'package:path/path.dart' as p;
+
+class _InMemoryPinSecureStorage implements PinSecureStorage {
+  final Map<String, String> _values = {};
+
+  @override
+  Future<String?> read(String key) async => _values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    _values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    _values.remove(key);
+  }
+
+  @override
+  Future<void> deleteAll() async {
+    _values.clear();
+  }
+}
 
 class _RecordingNotificationService implements NotificationService {
   final List<({String channelId, int id, String title, String body, String payload})>
@@ -121,6 +145,7 @@ void main() {
   late InMemoryFileExchangeService fakeExchange;
   late IoPhotoStore photoStore;
   late DriftSettingsRepository settingsRepo;
+  late _InMemoryPinSecureStorage secureStorage;
   late BackupRestoreService restoreService;
   late BackupCoordinator coordinator;
 
@@ -133,6 +158,7 @@ void main() {
 
     db = AppDatabase.forTesting(openInMemoryConnection());
     fakeExchange = InMemoryFileExchangeService();
+    secureStorage = _InMemoryPinSecureStorage();
     photoStore = IoPhotoStore(
       imagesRootPath: imagesRootPath,
       loadReferencedPaths: () async => <String>{},
@@ -142,6 +168,7 @@ void main() {
       db: db,
       fileExchange: fakeExchange,
       imagesRootPath: imagesRootPath,
+      keySecureStorage: secureStorage,
     );
     coordinator = BackupCoordinator(
       db: db,
@@ -149,6 +176,9 @@ void main() {
       fileExchange: fakeExchange,
       photoStore: photoStore,
       restoreService: restoreService,
+      photoBackupLedger: PhotoBackupLedger(db),
+      keySecureStorage: secureStorage,
+      tempDirectoryProvider: () async => tempRoot,
     );
   });
 
@@ -715,6 +745,13 @@ void main() {
             photoFile: Value('borrowers/CUST26-27-88_old11111.jpg'),
           ),
         );
+        await db.into(db.retiredIds).insert(
+              RetiredIdsCompanion.insert(
+                kind: IdKind.borrower,
+                displayId: 'CUST25-26-99',
+                retiredAt: 1690000000000,
+              ),
+            );
 
         const folder = BackupFolderRef(uriOrPath: 'mem://bkp', displayName: 'bkp');
         fakeExchange.seedFile(
@@ -775,11 +812,24 @@ void main() {
               'payments': <Object?>[],
             },
             {
+              'id': 'rec-lender-dangling',
+              'transactionId': 'TRAN072603',
+              'type': 'lender',
+              'lenderId': 'l1',
+              'linkedRecordId': 'missing-rec-id',
+              'startDate': '2026-07-03',
+              'endDate': '',
+              'principalAmount': 3000,
+              'interestRate': 1,
+              'status': 'active',
+              'items': <Object?>[],
+              'payments': <Object?>[],
+            },
+            {
               'id': 'rec-borrower',
               'transactionId': 'TRAN072601',
               'type': 'borrower',
               'borrowerId': 'b1',
-              'linkedRecordId': 'missing-rec-id',
               'startDate': '2026-07-01',
               'endDate': '',
               'principalAmount': 5000,
@@ -817,15 +867,17 @@ void main() {
           isTrue,
         );
         final audits = await db.select(db.recordAudit).get();
-        expect(
-          audits.where((a) => a.action == AuditAction.restore).length,
-          equals(1),
-        );
+        final restoreAudits =
+            audits.where((a) => a.action == AuditAction.restore).toList();
+        expect(restoreAudits.length, equals(1));
+        expect(restoreAudits.single.entityKind, equals(AuditEntityKind.backup));
         final retIds = (await db.select(db.retiredIds).get())
             .map((r) => '${r.kind.value}:${r.displayId}')
             .toSet();
         expect(retIds, contains('borrower:CUST26-27-88'));
         expect(retIds, contains('transaction:TRAN062688'));
+        // D76: device's pre-existing retired_ids stay preserved across restore
+        expect(retIds, contains('borrower:CUST25-26-99'));
 
         final safetyCopies = await restoreService.listSafetyCopies();
         expect(safetyCopies.length, equals(1));
@@ -1110,6 +1162,7 @@ void main() {
           db: db,
           fileExchange: winExchange,
           imagesRootPath: imagesRootPath,
+          keySecureStorage: secureStorage,
         );
         final winCoordinator = BackupCoordinator(
           db: db,
@@ -1117,11 +1170,15 @@ void main() {
           fileExchange: winExchange,
           photoStore: photoStore,
           restoreService: winRestore,
+          photoBackupLedger: PhotoBackupLedger(db),
+          keySecureStorage: secureStorage,
+          tempDirectoryProvider: () async => tempRoot,
         );
 
-        const imgRel = 'borrowers/CUST26-27-01_abcd1234.jpg';
-        final imgFile =
-            File(p.join(imagesRootPath, 'borrowers', 'CUST26-27-01_abcd1234.jpg'));
+        const imgRel = 'borrowers/2026-09/CUST26-27-01_abcd1234.jpg';
+        final imgFile = File(
+          p.join(imagesRootPath, 'borrowers', '2026-09', 'CUST26-27-01_abcd1234.jpg'),
+        );
         await Directory(p.dirname(imgFile.path)).create(recursive: true);
         await imgFile.writeAsBytes(_makeJpeg());
         await _seedSimpleData(db, photoRelPath: imgRel);
@@ -1129,11 +1186,17 @@ void main() {
         final winRef =
             BackupFolderRef(uriOrPath: winDir.path, displayName: 'win_backup_folder');
         await winCoordinator.setBackupFolder(winRef);
+        await winCoordinator.setupNewBackupKey(
+          folder: winRef,
+          pbkdf2Iterations: 1000,
+        );
 
         final names = <String>[];
         for (int i = 0; i < 8; i++) {
           Clock.setTestDateTime(DateTime(2026, 9, 20, 10, 0, i));
           final res = await winCoordinator.runFolderBackup();
+          expect(res.isEncrypted, isTrue);
+          expect(res.fileName.endsWith('.mlbak'), isTrue);
           names.add(res.fileName);
           if (i == 0) {
             expect(res.copiedPhotos, equals(1));
@@ -1147,8 +1210,15 @@ void main() {
         expect(listed.first.fileName, equals(names.last));
         expect(listed.any((e) => e.fileName == names.first), isFalse);
         expect(
-          File(p.join(winDir.path, 'Photos', 'borrowers', 'CUST26-27-01_abcd1234.jpg'))
-              .existsSync(),
+          File(
+            p.join(
+              winDir.path,
+              'Photos',
+              'borrowers',
+              '2026-09',
+              'CUST26-27-01_abcd1234.jpg.enc',
+            ),
+          ).existsSync(),
           isTrue,
         );
 
@@ -1164,6 +1234,7 @@ void main() {
       () async {
         const folder = BackupFolderRef(uriOrPath: 'mem://auto', displayName: 'auto');
         await coordinator.setBackupFolder(folder);
+        await coordinator.setBackupEncryptionEnabled(false);
         await db.transactionWithDataRevision(() async {
           await _seedSimpleData(db);
         });
@@ -1245,10 +1316,14 @@ void main() {
           fileExchange: fakeExchange,
           photoStore: photoStore,
           restoreService: restoreService,
+          photoBackupLedger: PhotoBackupLedger(db),
+          keySecureStorage: secureStorage,
           notificationService: notifications,
+          tempDirectoryProvider: () async => tempRoot,
         );
         const folder = BackupFolderRef(uriOrPath: 'mem://d64', displayName: 'd64');
         await coord.setBackupFolder(folder);
+        await coord.setupNewBackupKey(folder: folder, pbkdf2Iterations: 1000);
 
         // Empty DB with raised dataRevision (e.g. business info change) skips auto-backup (D66)
         await settingsRepo.updateBusinessSettings(name: 'Shop Only');
@@ -1259,9 +1334,13 @@ void main() {
         await db.transactionWithDataRevision(() async {
           await _seedSimpleData(db);
         });
+        final ensureLayoutCallsBeforeSave = fakeExchange.ensureLayoutCallCount;
         final savedRes = await coord.runAutoBackupOnLaunch();
         expect(savedRes, isNotNull);
-        expect(fakeExchange.ensureLayoutCallCount, equals(1));
+        expect(
+          fakeExchange.ensureLayoutCallCount,
+          equals(ensureLayoutCallsBeforeSave + 1),
+        );
         expect(notifications.posted.length, equals(1));
         expect(notifications.posted.last.id, equals(AppNotificationIds.backupSuccess));
         expect(
@@ -1318,6 +1397,167 @@ void main() {
           equals('mem://win_docs'),
         );
         expect(fakeExchange.ensureLayoutCallCount, equals(prevLayoutCount + 1));
+      },
+    );
+
+    test(
+      'D84 manifest SHA-256 verification, D75 sortOrder, D81 defaultItemCategory, D91 hashes, and D79 custody-link rejections',
+      () async {
+        final db = AppDatabase.inMemory();
+        addTearDown(db.close);
+        final settingsRepo = DriftSettingsRepository(db);
+        final now = DateTime.utc(2026, 9, 20, 10, 0, 0).millisecondsSinceEpoch;
+        await settingsRepo.getSettingsOnce();
+
+        await db.into(db.borrowers).insert(
+              BorrowersCompanion.insert(
+                id: 'b-d84',
+                displayId: 'CUST26-27-01',
+                name: 'D84 Borrower',
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await db.into(db.records).insert(
+              RecordsCompanion.insert(
+                id: 'r-d84',
+                transactionId: 'TRAN092601',
+                txnSeq: const Value(1),
+                type: RecordType.borrower,
+                borrowerId: const Value('b-d84'),
+                startDate: const DateOnly(2026, 9, 1),
+                principalAmount: const Money(500000),
+                interestRate: 200,
+                status: RecordStatus.active,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await db.into(db.ledgerItems).insert(
+              LedgerItemsCompanion.insert(
+                id: 'i-d84-2',
+                recordId: 'r-d84',
+                name: 'Second',
+                itemCategory: 'Gold',
+                weight: 1000,
+                purity: 9160,
+                rate: const Money(700000),
+                itemValue: const Money(641200),
+                lendPercentage: 7500,
+                lendableAmount: const Money(480900),
+                sortOrder: const Value(1),
+              ),
+            );
+        await db.into(db.ledgerItems).insert(
+              LedgerItemsCompanion.insert(
+                id: 'i-d84-1',
+                recordId: 'r-d84',
+                name: 'First',
+                itemCategory: 'Gold',
+                weight: 2000,
+                purity: 9160,
+                rate: const Money(700000),
+                itemValue: const Money(1282400),
+                lendPercentage: 7500,
+                lendableAmount: const Money(961800),
+                sortOrder: const Value(0),
+              ),
+            );
+
+        final snap = await BackupRestoreService.readFullSnapshot(db);
+        final withManifest = await BackupSerializer.encodeSnapshotWithManifest(
+          snap,
+          exportedAtUtc: DateTime.utc(2026, 9, 20, 10, 0, 0),
+        );
+        final utf8Str = utf8.decode(withManifest.utf8Bytes);
+        expect(utf8Str.contains('\n'), isFalse);
+        expect(utf8Str.contains(',"manifest":{'), isTrue);
+
+        final validated = await BackupSerializer.prepareImportFromUtf8Bytes(
+          withManifest.utf8Bytes,
+          today: const DateOnly(2026, 9, 20),
+          expectedLiveSnapshot: snap,
+        );
+        expect(validated.hasManifest, isTrue);
+        expect(validated.manifest, equals(withManifest.manifest));
+        expect(
+          [for (final i in validated.records.single.items) i.name],
+          equals(const ['First', 'Second']),
+        );
+
+        // Tamper one byte in payload before manifest -> BackupDamagedException
+        final tampered = Uint8List.fromList(withManifest.utf8Bytes);
+        tampered[20] = tampered[20] == 0x20 ? 0x21 : 0x20;
+        await expectLater(
+          BackupSerializer.prepareImportFromUtf8Bytes(
+            tampered,
+            today: const DateOnly(2026, 9, 20),
+          ),
+          throwsA(isA<BackupDamagedException>()),
+        );
+
+        // D81: unknown defaultItemCategory falls back to Gold
+        final unknownCatJson = jsonEncode(<String, Object?>{
+          'backupVersion': '1.6',
+          'settings': {
+            'name': 'Shop',
+            'defaultInterestRate': 2,
+            'defaultItemCategory': 'Platinum',
+          },
+          'itemRates': <Object?>[],
+          'borrowers': <Object?>[],
+          'lenders': <Object?>[],
+          'records': <Object?>[],
+          'retiredIds': <Object?>[],
+        });
+        final unknownCatRes = BackupSerializer.prepareImport(unknownCatJson);
+        expect(unknownCatRes.resolvedDefaultItemCategory, equals('Gold'));
+
+        // D79: Borrower item with sourceItemId is rejected naming transactionId
+        final badBorrowerItemJson = jsonEncode(<String, Object?>{
+          'backupVersion': '1.6',
+          'borrowers': [
+            {'id': 'b1', 'displayId': 'CUST26-27-01', 'name': 'A'},
+          ],
+          'lenders': <Object?>[],
+          'records': [
+            {
+              'id': 'rb1',
+              'transactionId': 'TRAN092699',
+              'type': 'borrower',
+              'borrowerId': 'b1',
+              'startDate': '2026-09-01T00:00:00',
+              'endDate': '',
+              'principalAmount': 1000,
+              'interestRate': 2,
+              'status': 'active',
+              'items': [
+                {
+                  'id': 'ib1',
+                  'name': 'Ring',
+                  'itemCategory': 'Gold',
+                  'weight': 1,
+                  'purity': 100,
+                  'rate': 1000,
+                  'itemValue': 1000,
+                  'lendPercentage': 80,
+                  'lendableAmount': 800,
+                  'sourceItemId': 'other-item',
+                },
+              ],
+            },
+          ],
+        });
+        expect(
+          () => BackupSerializer.prepareImport(badBorrowerItemJson),
+          throwsA(
+            isA<BackupValidationException>().having(
+              (e) => e.transactionId,
+              'transactionId',
+              'TRAN092699',
+            ),
+          ),
+        );
       },
     );
   });

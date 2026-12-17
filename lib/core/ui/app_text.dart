@@ -806,7 +806,36 @@ abstract final class AppText {
   static const String lenderTypeInstitution = 'Institution';
 
   static String formatCollateralNotChecked(Iterable<String> categories) =>
-      'Collateral not checked for ${categories.join(', ')}';
+      'Collateral not checked for ${categories.join(', ')} – enter today’s rate';
+
+  // Step 8 — Reports Table, Profit & Summary Labels (D74, D80, Test 12)
+  static const String reportColMonth = 'Month';
+  static const String reportColBorrower = 'Borrower';
+  static const String reportColLender = 'Lender';
+  static const String reportColToCollect = 'To collect';
+  static const String reportColToPay = 'To pay';
+  static const String reportColPaid = 'Paid';
+  static const String reportColDeal = 'Deal';
+  static const String reportColStatus = 'Status';
+  static const String reportTotalDueFromBorrowers = 'Total due from borrowers';
+  static const String reportBorrowersActiveLabel = 'Borrowers · Active';
+  static const String reportLendersActiveLabel = 'Lenders · Active';
+  static const String reportPaidSoFarLabel = 'Paid so far';
+  static const String profitSubtotalLabel = 'Subtotal';
+  static const String profitSectionEmptyNote = 'No records in this section';
+
+  static String formatOverviewCardTitle(String title, String subtitle) =>
+      '$title ($subtitle)';
+  static String formatActiveRecordsPair(String label, int count) =>
+      '$label: $count';
+  static String formatPartyHeadingCount(String label, int count) =>
+      '$label ($count)';
+  static String formatPartiesActiveCount(int parties, int activeRecords) =>
+      '$parties · $activeRecords rec';
+  static String formatPartyNameOrId(String name, String displayId) =>
+      name.isNotEmpty ? '$name ($displayId)' : displayId;
+  static String formatProfitLinkedLenders(Iterable<String> names) =>
+      'Lenders: ${names.join(', ')}';
 
   // Step 9 — PDF Generation (R63-10, R66-5, R66-13, R69-5, FIX-TIMESTAMP-PDF-1)
   static const String pdfBorrowerStatementTitle = 'Borrower Statement';
@@ -1010,6 +1039,266 @@ abstract final class AppText {
       'Enter current PIN to turn off app lock';
   static const String appLockPinLengthError =
       'PIN must be 4 to 8 digits.';
+
+  // Step 10 — App Lock, Audit Log, Restore Preview & Settings UI Labels (D78, D83–D91, Test 12)
+  static const String lockGateSubtitle = 'Enter your PIN to unlock';
+  static const String lockGatePinLabel = 'PIN (4–8 digits)';
+  static const String actionUnlock = 'Unlock';
+  static const String actionUnlockBiometric = 'Unlock with Biometrics / Hello';
+  static const String actionForgotPinReset = 'Forgot PIN? Reset app';
+  static const String errorIncorrectPin = 'Incorrect PIN.';
+  static const String errorBiometricFailed =
+      'Biometric unlock was cancelled or failed.';
+  static const String biometricUnlockReason = 'Unlock MoneyLending';
+  static const String importedJsonFileLabel = 'Imported JSON file';
+
+  static String formatPinLockoutRetry(int seconds) =>
+      'Too many wrong attempts. Try again in $seconds s.';
+  static String formatIncorrectPinLocked(int seconds) =>
+      'Incorrect PIN. Locked for $seconds seconds.';
+  static String formatResetAppFailed(Object error) => 'Reset app failed: $error';
+
+  static const String auditLogScreenTitle = 'Audit Log';
+  static const String auditLogSearchHint = 'Filter by record or party ID';
+  static const String auditLogActionFilterLabel = 'Action filter';
+  static const String auditLogAllActions = 'All actions';
+  static const String auditLogEmptyTitle = 'No audit entries found';
+
+  static const String restorePreviewTitle = 'Confirm Restore';
+  static const String restorePreviewLegacyVersion = 'Legacy (< 1.2)';
+  static const String restorePreviewSourceLabel = 'Source';
+  static const String restorePreviewFormatLabel = 'Format version';
+  static const String restorePreviewExportedAtLabel = 'Exported at';
+  static const String restorePreviewComparisonHeading =
+      'Incoming vs Current Data';
+  static const String restorePreviewRecordsLabel = 'Records';
+  static const String restorePreviewPhotosReferencedLabel = 'Photos referenced';
+  static const String restorePreviewLostHeading =
+      'Data on this device not in backup will be removed:';
+  static const String restorePreviewApproximateLostNote =
+      'Count is approximate because this pre-1.6 backup lacks internal UUIDs.';
+  static const String restorePreviewAuditUnhashedNote =
+      'This backup has no audit hashes. Entries will be imported and hash-chained from this restore.';
+
+  static String formatIncomingVsCurrent(int incoming, int current) =>
+      '$incoming incoming (currently $current)';
+  static String formatRestoreLostSummary(int records, int payments) {
+    final rWord = records == 1 ? 'record' : 'records';
+    final pWord = payments == 1 ? 'payment' : 'payments';
+    return '$records $rWord and $payments $pWord will be lost.';
+  }
+
+  static String formatRestoreRoundedNote(int count) =>
+      'Rounded $count ${count == 1 ? 'value' : 'values'} from decimal legacy figures.';
+  static String formatRestoreResplitHeading(int count) =>
+      '$count ${count == 1 ? 'active record has' : 'active records have'} payment splits updated to chronological oldest-first rules:';
+  static String formatRestoreBeforeTotalDue(Money amount) =>
+      'Before total due: ${formatCurrency(amount)}';
+  static String formatRestoreAfterTotalDue(Money amount) =>
+      'After total due: ${formatCurrency(amount)}';
+  static String formatRestoreDeltaTotalDue(Money delta) {
+    final signed = delta.isPositive
+        ? '+${formatCurrency(delta)}'
+        : formatCurrency(delta);
+    return 'Change: $signed';
+  }
+
+  static String formatRestoreSettledMismatchNote(int count) =>
+      '$count ${count == 1 ? 'settled record keeps its' : 'settled records keep their'} original payment splits untouched.';
+  static String formatRestoreSafetyFolder(String path) =>
+      'Safety copy folder: $path';
+  static String formatRestoreAuditChainIssues(int modified, int brokenLinks) {
+    final total = modified + brokenLinks;
+    return 'Audit hash chain warning: $total ${total == 1 ? 'entry' : 'entries'} modified or missing ($modified modified, $brokenLinks broken links). Restore can still proceed.';
+  }
+
+  // Step 10 — Settings Screen & D83 Backup Encryption Dialog Labels (D78, D83–D91, Test 12)
+  static const String settingsYourBusiness = 'Your Lending Business';
+  static const String settingsBusinessSaved =
+      'Business info and default rate saved.';
+  static const String settingsNoBackupFolderChip = 'No backup folder';
+  static const String settingsBackupReadyChip = 'Backup ready';
+  static const String settingsFolderSelectedChip = 'Folder selected';
+  static const String settingsPinLockActiveChip = 'PIN Lock Active';
+  static const String settingsPinLockOffChip = 'PIN Lock Off';
+  static const String settingsSectionRatesHistory = 'Rates & History';
+  static const String settingsItemRatesSubtitle =
+      'Add categories, edit per-gram rates, and set default item category';
+  static const String settingsAuditLogSubtitle =
+      'View record, party, rate, and restore history';
+  static const String settingsDataCheckSubtitle =
+      'Check balances, splits, custody links, photos, and audit hashes';
+  static const String settingsSectionBusiness = 'Business & Interest Defaults';
+  static const String settingsBusinessCardTitle =
+      'Business Info & Default Rate';
+  static const String settingsBusinessCardSubtitle =
+      'Appears on PDF statements and pre-fills new records';
+  static const String settingsBusinessNameLabel = 'Business / Lender Name';
+  static const String settingsBusinessPhoneLabel = 'Phone Number (optional)';
+  static const String settingsDefaultRateLabel =
+      'Default monthly interest rate (%)';
+  static const String settingsDefaultRateHelper =
+      '0 to 100% per month (max 2 decimals). Pre-fills new records.';
+  static const String settingsSaveBusinessBtn = 'Save business info';
+  static const String settingsSectionBackup = 'Backup & Data Portability';
+  static const String settingsBackupCardTitle = 'Backup & Restore';
+  static const String settingsChooseFolderTitle = 'Choose Backup Folder';
+  static const String settingsFolderFirstNoticeEncrypted =
+      'Backups include borrower and collateral photos. With backup encryption on, files and photos are encrypted and need your recovery code (or optional password) to open on another device. With encryption off, a cloud-synced folder uploads them readable.';
+  static const String actionContinue = 'Continue';
+  static const String actionExport = 'Export';
+  static const String settingsAutoBackupTitle = 'Automatic backups';
+  static const String settingsAutoBackupSubtitle =
+      'Save to backup folder on launch, when leaving, and on Windows close';
+  static const String settingsLastBackupTitle = 'Last backup';
+  static const String settingsNever = 'Never';
+  static const String settingsPreviewRestoreBtn = 'Preview restore';
+  static const String settingsNoSafetyCopies = 'No safety copy found to undo.';
+  static const String settingsUndoChoosePrompt =
+      'Choose a pre-restore safety snapshot to restore:';
+  static const String settingsUndoNewestNote =
+      'Newest snapshot (restores data + previous photos)';
+  static const String settingsUndoOlderNote =
+      'Older snapshot (restores data only)';
+  static const String settingsUnsupportedVersionTitle =
+      'Unsupported Backup Version';
+  static const String settingsInvalidBackupTitle = 'Invalid Backup File';
+  static const String settingsCheckPhotosSubtitle =
+      'Verify every monthly photo shard and repair missing copies';
+  static const String settingsSectionSecurity = 'Security & Privacy';
+  static const String settingsAppLockTitle = 'App Lock';
+  static const String settingsStatusOff = 'Off';
+  static const String settingsProtectWithPinTitle = 'Protect app with PIN';
+  static const String settingsDisabled = 'Disabled';
+  static const String settingsChangePin = 'Change PIN';
+  static const String settingsAutoLockTimeout = 'Auto-lock timeout';
+  static const String settingsTimeout1Min = '1 min';
+  static const String settingsTimeout5Min = '5 min';
+  static const String settingsTimeout15Min = '15 min';
+  static const String settingsBiometricReady =
+      'Biometrics / Windows Hello ready on unlock screen';
+  static const String settingsBiometricMissing =
+      'Biometrics / Windows Hello not configured on this device (PIN required)';
+  static const String settingsNotificationsTitle = 'Notifications';
+  static const String settingsNotificationsSubtitle =
+      'Choose how much detail appears in reminder alerts';
+  static const String settingsNotifCountsSubtitle =
+      'Hide borrower names and rupee amounts from reminders';
+  static const String settingsNotifNamesSubtitle =
+      'Include borrower names and amounts in notifications';
+  static const String settingsDangerZoneTitle = 'Danger Zone';
+  static const String settingsDangerZoneSubtitle =
+      'Permanently erase ledger data or reset app defaults';
+  static const String settingsClearDataDone =
+      'All ledger data and photos deleted.';
+  static const String settingsResetAppDone = 'App reset to first run.';
+  static const String settingsDataOnlySavedReady =
+      'Data-only JSON ready to share.';
+  static const String settingsLicencesSubtitle =
+      'View SQLCipher, OpenSSL, and package licences';
+  static const String settingsPinUpdated = 'PIN updated.';
+  static const String settingsAppLockEnabled = 'App lock enabled.';
+  static const String settingsAppLockDisabled = 'App lock turned off.';
+  static const String settingsSetPinTitle = 'Set App Lock PIN';
+  static const String settingsCurrentPinLabel = 'Current PIN';
+  static const String settingsNewPinLabel = 'New PIN (4–8 digits)';
+  static const String settingsConfirmPinLabel = 'Confirm PIN';
+  static const String settingsPinsDoNotMatch = 'PINs do not match.';
+  static const String settingsTurnOffLockTitle = 'Turn off App Lock';
+  static const String settingsTurnOffBtn = 'Turn off';
+
+  // D83 Dialog labels
+  static const String backupEncryptionSetupTitle = 'Set Up Backup Encryption';
+  static const String backupEncryptionSetupPasswordPrompt =
+      'Add an optional password to unlock backups on a new device, or skip to use the recovery code alone.';
+  static const String backupPasswordLabel = 'Backup password';
+  static const String backupPasswordConfirmLabel = 'Confirm password';
+  static const String backupPasswordEmptyError = 'Enter a password.';
+  static const String backupPasswordsMismatchError = 'Passwords do not match.';
+  static const String backupRecoveryCodeLabel = 'Recovery code';
+  static const String backupRecoveryCodeCopied = 'Recovery code copied.';
+  static const String backupRecoveryCodeConfirmPrompt =
+      'Type the 25-symbol recovery code back to finish setup.';
+  static const String backupRecoveryCodeInvalidError =
+      'Recovery code is invalid. Check every symbol and try again.';
+  static const String backupUnlockFolderTitle = 'Unlock Encrypted Backups';
+  static const String backupUnlockUsePasswordTab = 'Password';
+  static const String backupUnlockUseCodeTab = 'Recovery code';
+  static const String backupPasswordRemoveBtn = 'Remove password';
+  static const String backupEncryptionOffTitle = 'Turn off backup encryption?';
+  static const String backupEncryptionOffSaved =
+      'Backup encryption turned off.';
+  static const String backupEncryptionOnSaved = 'Backup encryption turned on.';
+  static const String backupPasswordUpdated = 'Backup password updated.';
+  static const String backupPasswordRemoved = 'Backup password removed.';
+  static const String backupKeyCreated = 'Backup encryption key saved.';
+  static const String backupRecoveryCodeRotated = 'New recovery code saved.';
+  static const String backupKeyMissingNoFolder =
+      'Set up the backup folder first.';
+
+  static String formatSettingsDefaultRateLine(int bp, String? phone) {
+    final base = 'Default rate ${formatRate(bp)}%/month';
+    return (phone != null && phone.trim().isNotEmpty)
+        ? '$base · ${phone.trim()}'
+        : base;
+  }
+
+  static String formatSettingsEpochLocal(int? epochMs) {
+    if (epochMs == null) return settingsNever;
+    final dt = DateTime.fromMillisecondsSinceEpoch(epochMs).toLocal();
+    final date = formatDate(DateOnly.fromDateTime(dt));
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$date at $hh:$mm';
+  }
+
+  static String formatBackupFolderSet(String displayName) =>
+      'Backup folder set to $displayName';
+  static String formatBackupFolderFailed(Object err) =>
+      'Could not set backup folder: $err';
+  static String formatBackupSavedToast(String fileName, int copiedPhotos) {
+    final word = copiedPhotos == 1 ? 'photo' : 'photos';
+    return 'Backup saved: $fileName ($copiedPhotos new $word copied)';
+  }
+
+  static String formatBackupFailedToast(Object err) => 'Backup failed: $err';
+  static String formatDataOnlySavedPath(String path) =>
+      'Data-only backup saved to $path';
+  static String formatExportFailed(Object err) => 'Export failed: $err';
+  static String formatListBackupsFailed(Object err) =>
+      'Failed to list backups: $err';
+  static String formatNoBackupsInFolder(String folderName) =>
+      'No backup files found in $folderName.';
+  static String formatByteSize(int bytes) => '$bytes bytes';
+  static String formatRestoreFailed(Object err) => 'Restore failed: $err';
+  static String formatImportFailed(Object err) => 'Import failed: $err';
+  static String formatUndoRestoreFailed(Object err) =>
+      'Undo restore failed: $err';
+  static String formatClearDataFailed(Object err) =>
+      'Clear all data failed: $err';
+  static String formatResetFailed(Object err) => 'Reset app failed: $err';
+  static String formatRestoreOutcomeToast({
+    required int borrowers,
+    required int lenders,
+    required int records,
+    required int missingPhotos,
+  }) {
+    final bWord = borrowers == 1 ? 'borrower' : 'borrowers';
+    final lWord = lenders == 1 ? 'lender' : 'lenders';
+    final rWord = records == 1 ? 'record' : 'records';
+    final pWord = missingPhotos == 1 ? 'photo' : 'photos';
+    final extra =
+        missingPhotos > 0 ? ' ($missingPhotos $pWord unavailable)' : '';
+    return 'Restored $borrowers $bWord, $lenders $lWord, $records $rWord$extra.';
+  }
+
+  static String formatBackupPhotoVerificationResult(int checked, int repaired) {
+    final pWord = checked == 1 ? 'photo' : 'photos';
+    return 'Checked $checked $pWord; repaired $repaired missing.';
+  }
+
+  static String formatAppLockActiveTimeout(int minutes) =>
+      'Active ($minutes min timeout)';
 
   // Rev 6.32 — D83–D91 Security, Database Health, Data Check & Paged Ledger
   static const String actionLoadMore = 'Load more';

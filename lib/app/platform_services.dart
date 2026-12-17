@@ -8,6 +8,7 @@ import '../core/platform/platform_interfaces.dart';
 import '../core/platform/platform_providers.dart';
 import '../platform/android/android_alert_service.dart';
 import '../platform/android/android_app_lock_service.dart';
+import '../platform/android/android_disk_space_service.dart';
 import '../platform/android/android_file_exchange_service.dart';
 import '../platform/android/android_notification_service.dart';
 import '../platform/android/android_pdf_delivery_service.dart';
@@ -16,6 +17,7 @@ import '../platform/android/android_screen_security_service.dart';
 import '../platform/shared/secure_storage_pin_store.dart';
 import '../platform/windows/windows_alert_service.dart';
 import '../platform/windows/windows_app_lock_service.dart';
+import '../platform/windows/windows_disk_space_service.dart';
 import '../platform/windows/windows_file_exchange_service.dart';
 import '../platform/windows/windows_notification_service.dart';
 import '../platform/windows/windows_pdf_delivery_service.dart';
@@ -85,6 +87,13 @@ void ensurePlatformServicesRegistered() {
       );
     }
     return WindowsAlertService(deps: deps);
+  };
+
+  PlatformServiceRegistry.diskSpaceFactory = () {
+    if (Platform.isAndroid) {
+      return const AndroidDiskSpaceService();
+    }
+    return const WindowsDiskSpaceService();
   };
 }
 

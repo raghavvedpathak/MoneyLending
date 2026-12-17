@@ -49,23 +49,20 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
     required AppSettings businessInfo,
     required DateOnly today,
   }) async {
+    final actions = ref.read(borrowerDetailActionsProvider);
     await runGuardedPdfExport(
       context: context,
-      ref: ref,
       isExporting: () => _isExportingPdf,
       setExporting: (busy) {
         if (mounted) setState(() => _isExportingPdf = busy);
       },
-      businessInfo: businessInfo,
-      today: today,
-      exportTask: (service, bizInfo, date) {
-        return service.exportBorrowerStatement(
-          borrower: borrower,
-          records: records,
-          businessInfo: bizInfo,
-          generatedDate: date,
-        );
-      },
+      exportTask: () => actions.exportStatement(
+        borrower: borrower,
+        records: records,
+        businessInfo: businessInfo,
+        generatedDate: today,
+      ),
+      onOpenSavedPdf: actions.openSavedPdf,
     );
   }
 

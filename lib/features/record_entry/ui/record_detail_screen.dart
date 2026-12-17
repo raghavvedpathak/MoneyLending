@@ -191,24 +191,21 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
     LedgerRecord settledRecord, {
     required RecordDetailViewData viewData,
   }) async {
+    final actions = ref.read(recordActionControllerProvider);
     await runGuardedPdfExport(
       context: context,
-      ref: ref,
       isExporting: () => _isExportingPdf,
       setExporting: (busy) {
         if (mounted) setState(() => _isExportingPdf = busy);
       },
-      businessInfo: viewData.businessInfo,
-      today: viewData.today,
-      exportTask: (service, bizInfo, date) {
-        return service.exportSettlementReceipt(
-          record: settledRecord,
-          borrower: viewData.borrower,
-          lender: viewData.lender,
-          businessInfo: bizInfo,
-          generatedDate: date,
-        );
-      },
+      exportTask: () => actions.exportSettlementReceipt(
+        record: settledRecord,
+        borrower: viewData.borrower,
+        lender: viewData.lender,
+        businessInfo: viewData.businessInfo,
+        generatedDate: viewData.today,
+      ),
+      onOpenSavedPdf: actions.openSavedPdf,
     );
   }
 

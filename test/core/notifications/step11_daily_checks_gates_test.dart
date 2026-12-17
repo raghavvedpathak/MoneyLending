@@ -282,9 +282,9 @@ void main() {
       expect(postedDetailed.body, contains('₹'));
     });
 
-    test('<= 3 candidates post individual notifications; > 3 post 1 grouped summary (alerts & overshoot)', () async {
+    test('<= 3 candidates post individual notifications; > 3 post 1 grouped summary (alerts, D80)', () async {
       const today = DateOnly(2026, 9, 20);
-      // Seed 4 overdue borrower records + Gold market rate causing collateral overshoot
+      // Seed 4 overdue borrower records + Gold market rate causing collateral overdue
       rateRepo.rates = [
         const ItemRate(
           id: 'rate-1',
@@ -295,7 +295,7 @@ void main() {
         ),
       ];
       // Item weight 10g @ 100% purity -> itemValue ₹10,000 (1,000,000p).
-      // Principal ₹9,800 @ 5%/mo from 2026-06-01 -> overshoot within +2 months AND >90d no activity!
+      // Principal ₹9,800 @ 5%/mo from 2026-06-01 -> projected overdue within +2 months AND >90d no activity!
       LedgerItem makeItem(String recId, String itemId) => LedgerItem(
             id: itemId,
             recordId: recId,
@@ -309,7 +309,7 @@ void main() {
             lendableAmount: const Money(900000),
           );
 
-      // First run with 3 records -> individual notifications (3 alerts + 3 overshoot)
+      // First run with 3 records -> individual notifications on moneylending_alerts only (3 alerts)
       recordRepo.activeRecords = [
         for (var i = 1; i <= 3; i++)
           _makeBorrowerRecord(
@@ -325,11 +325,14 @@ void main() {
       final res3 = await executeCheck(today);
       expect(res3.overdueNotificationsPosted, equals(3));
       expect(res3.overdueGrouped, isFalse);
-      expect(res3.overshootNotificationsPosted, equals(3));
-      expect(res3.overshootGrouped, isFalse);
-      expect(notifications.posted.length, equals(6));
+      expect(notifications.posted.length, equals(3));
+      expect(
+        notifications.posted
+            .every((n) => n.channelId == AppNotificationChannels.alerts),
+        isTrue,
+      );
 
-      // Fresh throttle store, 4 records -> 1 grouped summary per channel
+      // Fresh throttle store, 4 records -> 1 grouped summary on moneylending_alerts
       notifications.posted.clear();
       throttleStore = _InMemoryThrottleStore();
       recordRepo.activeRecords = [
@@ -347,22 +350,13 @@ void main() {
       final res4 = await executeCheck(today);
       expect(res4.overdueNotificationsPosted, equals(1));
       expect(res4.overdueGrouped, isTrue);
-      expect(res4.overshootNotificationsPosted, equals(1));
-      expect(res4.overshootGrouped, isTrue);
-      expect(notifications.posted.length, equals(2));
+      expect(notifications.posted.length, equals(1));
       expect(
         notifications.posted
             .where((n) => n.channelId == AppNotificationChannels.alerts)
             .single
             .body,
         equals(AppText.formatNotifOverdueCountsBody(4)),
-      );
-      expect(
-        notifications.posted
-            .where((n) => n.channelId == AppNotificationChannels.overshoot)
-            .single
-            .body,
-        equals(AppText.formatNotifOvershootCountsBody(4)),
       );
     });
 

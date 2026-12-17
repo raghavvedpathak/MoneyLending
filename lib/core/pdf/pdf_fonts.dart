@@ -37,8 +37,9 @@ class PdfFonts {
   });
 
   static final RegExp _devanagariCharRegex = RegExp(r'[\u0900-\u097F]');
-  static final RegExp _devanagariSpanRegex =
-      RegExp(r'[\u0900-\u097F]+(?:\s+[\u0900-\u097F]+)*');
+  static final RegExp _devanagariSpanRegex = RegExp(
+    r'[\u0900-\u097F][\u0900-\u097F\u200C\u200D]*(?:\s+[\u0900-\u097F][\u0900-\u097F\u200C\u200D]*)*',
+  );
 
   /// Returns true if [text] contains any Unicode Devanagari character (U+0900–U+097F).
   static bool containsDevanagari(String text) =>

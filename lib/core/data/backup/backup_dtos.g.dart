@@ -12,6 +12,7 @@ _BackupSettings _$BackupSettingsFromJson(Map<String, dynamic> json) =>
       phone: json['phone'] as String?,
       address: json['address'] as String? ?? '',
       defaultInterestRate: json['defaultInterestRate'] as num? ?? 0,
+      defaultItemCategory: json['defaultItemCategory'] as String?,
     );
 
 Map<String, dynamic> _$BackupSettingsToJson(_BackupSettings instance) =>
@@ -20,6 +21,7 @@ Map<String, dynamic> _$BackupSettingsToJson(_BackupSettings instance) =>
       'phone': instance.phone,
       'address': instance.address,
       'defaultInterestRate': instance.defaultInterestRate,
+      'defaultItemCategory': instance.defaultItemCategory,
     };
 
 _BackupItemRate _$BackupItemRateFromJson(Map<String, dynamic> json) =>
@@ -119,6 +121,7 @@ _BackupItem _$BackupItemFromJson(Map<String, dynamic> json) => _BackupItem(
   lendPercentage: json['lendPercentage'] as num? ?? 0,
   lendableAmount: json['lendableAmount'] as num? ?? 0,
   sourceItemId: json['sourceItemId'] as String?,
+  sortOrder: (json['sortOrder'] as num?)?.toInt(),
   images:
       (json['images'] as List<dynamic>?)
           ?.map((e) => BackupItemImage.fromJson(e as Map<String, dynamic>))
@@ -140,6 +143,7 @@ Map<String, dynamic> _$BackupItemToJson(_BackupItem instance) =>
       'lendPercentage': instance.lendPercentage,
       'lendableAmount': instance.lendableAmount,
       'sourceItemId': instance.sourceItemId,
+      'sortOrder': instance.sortOrder,
       'images': instance.images,
     };
 
@@ -247,6 +251,8 @@ _BackupAuditEntry _$BackupAuditEntryFromJson(Map<String, dynamic> json) =>
       changedAt: json['changedAt'],
       oldValue: json['oldValue'] as String?,
       newValue: json['newValue'] as String?,
+      prevHash: json['prevHash'] as String?,
+      hash: json['hash'] as String?,
     );
 
 Map<String, dynamic> _$BackupAuditEntryToJson(_BackupAuditEntry instance) =>
@@ -259,6 +265,42 @@ Map<String, dynamic> _$BackupAuditEntryToJson(_BackupAuditEntry instance) =>
       'changedAt': instance.changedAt,
       'oldValue': instance.oldValue,
       'newValue': instance.newValue,
+      'prevHash': instance.prevHash,
+      'hash': instance.hash,
+    };
+
+_BackupManifest _$BackupManifestFromJson(Map<String, dynamic> json) =>
+    _BackupManifest(
+      borrowerCount: (json['borrowerCount'] as num).toInt(),
+      lenderCount: (json['lenderCount'] as num).toInt(),
+      recordCount: (json['recordCount'] as num).toInt(),
+      itemCount: (json['itemCount'] as num).toInt(),
+      itemImageCount: (json['itemImageCount'] as num).toInt(),
+      paymentCount: (json['paymentCount'] as num).toInt(),
+      auditCount: (json['auditCount'] as num).toInt(),
+      retiredIdCount: (json['retiredIdCount'] as num).toInt(),
+      principalSumPaise: (json['principalSumPaise'] as num).toInt(),
+      paymentAmountSumPaise: (json['paymentAmountSumPaise'] as num).toInt(),
+      interestPaidSumPaise: (json['interestPaidSumPaise'] as num).toInt(),
+      dataRevision: (json['dataRevision'] as num).toInt(),
+      payloadSha256: json['payloadSha256'] as String,
+    );
+
+Map<String, dynamic> _$BackupManifestToJson(_BackupManifest instance) =>
+    <String, dynamic>{
+      'borrowerCount': instance.borrowerCount,
+      'lenderCount': instance.lenderCount,
+      'recordCount': instance.recordCount,
+      'itemCount': instance.itemCount,
+      'itemImageCount': instance.itemImageCount,
+      'paymentCount': instance.paymentCount,
+      'auditCount': instance.auditCount,
+      'retiredIdCount': instance.retiredIdCount,
+      'principalSumPaise': instance.principalSumPaise,
+      'paymentAmountSumPaise': instance.paymentAmountSumPaise,
+      'interestPaidSumPaise': instance.interestPaidSumPaise,
+      'dataRevision': instance.dataRevision,
+      'payloadSha256': instance.payloadSha256,
     };
 
 _BackupWrapper _$BackupWrapperFromJson(Map<String, dynamic> json) =>
@@ -292,6 +334,9 @@ _BackupWrapper _$BackupWrapperFromJson(Map<String, dynamic> json) =>
       auditLog: (json['auditLog'] as List<dynamic>?)
           ?.map((e) => BackupAuditEntry.fromJson(e as Map<String, dynamic>))
           .toList(),
+      manifest: json['manifest'] == null
+          ? null
+          : BackupManifest.fromJson(json['manifest'] as Map<String, dynamic>),
     );
 
 Map<String, dynamic> _$BackupWrapperToJson(_BackupWrapper instance) =>
@@ -305,4 +350,5 @@ Map<String, dynamic> _$BackupWrapperToJson(_BackupWrapper instance) =>
       'records': instance.records,
       'retiredIds': instance.retiredIds,
       'auditLog': instance.auditLog,
+      'manifest': instance.manifest,
     };

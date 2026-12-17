@@ -105,6 +105,21 @@ abstract interface class FileExchangeService {
     BackupFolderRef ref,
     String subfolder,
   );
+
+  /// Lists immediate child directory names inside [subfolder] (e.g., `yyyy-MM` shards, D87).
+  Future<List<String>> listSubfolders(
+    BackupFolderRef ref,
+    String subfolder,
+  );
+
+  /// Streams one file from [subfolder]/[name] to a local app-private [destPath] (D86).
+  Future<void> copyToAppFile(
+    BackupFolderRef ref,
+    String subfolder,
+    String name,
+    String destPath,
+  );
+
   Future<Uint8List> readBytes(
     BackupFolderRef ref,
     String subfolder,

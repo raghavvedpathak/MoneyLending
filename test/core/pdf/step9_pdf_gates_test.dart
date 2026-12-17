@@ -719,5 +719,59 @@ void main() {
       );
       expect(String.fromCharCodes(lenderReceiptPdf.take(5)), equals('%PDF-'));
     });
+
+    test('Marathi ZWJ/ZWNJ eyelash-ra stays intact and PDF view-models order items by sortOrder (D75)', () {
+      const eyelashConjunct = 'र\u094D\u200Dह आणि क\u094D\u200Cष';
+      expect(
+        PdfFonts.splitDevanagariRuns(eyelashConjunct),
+        equals(<String>[eyelashConjunct]),
+      );
+
+      final unsortedItems = [
+        activeBorrowerRec.items.single.copyWith(
+          id: 'item-c',
+          name: 'Third Item',
+          sortOrder: 2,
+        ),
+        activeBorrowerRec.items.single.copyWith(
+          id: 'item-a',
+          name: 'First Item',
+          sortOrder: 0,
+        ),
+        activeBorrowerRec.items.single.copyWith(
+          id: 'item-b',
+          name: 'Second Item',
+          sortOrder: 1,
+        ),
+      ];
+
+      final recWithUnsorted = activeBorrowerRec.copyWith(items: unsortedItems);
+      final stmtVm = buildBorrowerStatementViewModel(
+        borrowerMarathi,
+        [recWithUnsorted],
+        businessWithPhone,
+        today,
+      );
+      expect(
+        [for (final i in stmtVm.activeRecords.single.items) i.name],
+        equals(const ['First Item', 'Second Item', 'Third Item']),
+      );
+
+      final receiptVm = buildSettlementReceiptViewModel(
+        record: settledBorrowerRec,
+        borrower: borrowerMarathi,
+        items: unsortedItems,
+        businessInfo: businessWithPhone,
+        today: today,
+      );
+      expect(
+        [for (final i in receiptVm.items) i.description],
+        equals(const [
+          'First Item — दक्षिण मुंबई hallmark',
+          'Second Item — दक्षिण मुंबई hallmark',
+          'Third Item — दक्षिण मुंबई hallmark',
+        ]),
+      );
+    });
   });
 }

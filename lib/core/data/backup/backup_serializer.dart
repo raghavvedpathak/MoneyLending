@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:uuid/uuid.dart';
 
@@ -22,6 +23,7 @@ import '../../engine/ledger_engine.dart';
 import '../../ui/app_text.dart';
 import 'backup_decode.dart';
 import 'backup_dtos.dart';
+import 'backup_manifest.dart';
 
 export '../../domain/backup_models.dart' show BackupSemVer;
 
@@ -90,6 +92,8 @@ class ValidatedBackupImport {
   final String? exportedAt;
   final BackupSettings? settingsDto;
   final int? settingsDefaultRateBp;
+  final String? resolvedDefaultItemCategory;
+  final BackupManifest? manifest;
   final List<ItemRate>? itemRates;
   final List<Borrower> borrowers;
   final List<Lender> lenders;
@@ -110,6 +114,8 @@ class ValidatedBackupImport {
     required this.exportedAt,
     required this.settingsDto,
     required this.settingsDefaultRateBp,
+    this.resolvedDefaultItemCategory,
+    this.manifest,
     required this.itemRates,
     required this.borrowers,
     required this.lenders,
@@ -134,6 +140,8 @@ class ValidatedBackupImport {
   }
 
   int get totalPhotoEntryCount => expectedPhotoRelativePaths.length;
+
+  bool get hasManifest => manifest != null;
 }
 
 /// Pure JSON Backup Serializer & Legacy/1.6 Importer (§Step 10, D5, D17, D18, D31).
@@ -143,22 +151,74 @@ abstract final class BackupSerializer {
   static const BackupSemVer strictPrecisionMinVersion = BackupSemVer(1, 5);
   static const Uuid _uuid = Uuid();
 
-  /// Encodes [snapshot] into Formatted JSON Backup 1.6 text (pure, safe in `compute()`).
+  /// Encodes [snapshot] into compact UTF-8 JSON Backup 1.6 bytes with trailing
+  /// D84 integrity `manifest` and `payloadSha256` (normative Rev 6.32 Step 10).
+  static Future<({Uint8List utf8Bytes, BackupManifest manifest})>
+      encodeSnapshotWithManifest(
+    DatabaseBackupSnapshot snapshot, {
+    required DateTime exportedAtUtc,
+  }) async {
+    final wrapper = snapshotToWrapper(snapshot, exportedAtUtc: exportedAtUtc);
+    final payloadBytes = _encodePayloadBytesWithoutClosingBrace(wrapper);
+    final shaHex = await BackupManifestCodec.computePayloadSha256(payloadBytes);
+    final manifest = BackupManifestCodec.buildFromSnapshot(
+      snapshot,
+      payloadSha256: shaHex,
+    );
+    final suffix = utf8.encode(',"manifest":${jsonEncode(manifest.toJson())}}');
+    final combined = Uint8List(payloadBytes.length + suffix.length)
+      ..setRange(0, payloadBytes.length, payloadBytes)
+      ..setRange(payloadBytes.length, payloadBytes.length + suffix.length, suffix);
+    return (utf8Bytes: combined, manifest: manifest);
+  }
+
+  /// Synchronous compact UTF-8 JSON 1.6 encoder (no manifest; used for data-only share
+  /// or sync fixtures). For folder backups and safety copies use [encodeSnapshotWithManifest].
   static String encodeSnapshot(
     DatabaseBackupSnapshot snapshot, {
     required DateTime exportedAtUtc,
   }) {
     final wrapper = snapshotToWrapper(snapshot, exportedAtUtc: exportedAtUtc);
-    final rawMap = wrapperToWireMap(wrapper);
-    return const JsonEncoder.withIndent('  ').convert(rawMap);
+    final payloadBytes = _encodePayloadBytesWithoutClosingBrace(wrapper);
+    return '${utf8.decode(payloadBytes)}}';
   }
 
-  /// Converts a [DatabaseBackupSnapshot] to Freezed [BackupWrapper] (1.6).
+  /// Produces compact UTF-8 JSON bytes in exact D84 fixed key order up to (not including)
+  /// the closing `}` so `,"manifest":{...}}` appends directly while hashing the prefix.
+  static Uint8List _encodePayloadBytesWithoutClosingBrace(
+    BackupWrapper wrapper,
+  ) {
+    final map = wrapperToWireMap(wrapper)..remove('manifest');
+    final compact = jsonEncode(map);
+    // Strip the final `}` so the caller either appends `,"manifest":{...}}` or `}`.
+    final prefix = compact.substring(0, compact.length - 1);
+    return Uint8List.fromList(utf8.encode(prefix));
+  }
+
+  /// Converts a [DatabaseBackupSnapshot] to Freezed [BackupWrapper] (1.6)
+  /// with every table deterministically sorted in primary-key order (D84).
   static BackupWrapper snapshotToWrapper(
     DatabaseBackupSnapshot snapshot, {
     required DateTime exportedAtUtc,
   }) {
     final s = snapshot.settings;
+
+    final sortedRates = List<ItemRate>.from(snapshot.itemRates)
+      ..sort((a, b) => a.id.compareTo(b.id));
+    final sortedBorrowers = List<Borrower>.from(snapshot.borrowers)
+      ..sort((a, b) => a.id.compareTo(b.id));
+    final sortedLenders = List<Lender>.from(snapshot.lenders)
+      ..sort((a, b) => a.id.compareTo(b.id));
+    final sortedRecords = List<LedgerRecord>.from(snapshot.records)
+      ..sort((a, b) => a.id.compareTo(b.id));
+    final sortedRetired = List<RetiredId>.from(snapshot.retiredIds)
+      ..sort((a, b) {
+        final k = a.kind.value.compareTo(b.kind.value);
+        return k != 0 ? k : a.id.compareTo(b.id);
+      });
+    final sortedAudit = List<AuditEntry>.from(snapshot.auditEntries)
+      ..sort((a, b) => a.id.compareTo(b.id));
+
     return BackupWrapper(
       backupVersion: currentVersion,
       exportedAt: exportedAtUtc.toUtc().toIso8601String(),
@@ -169,19 +229,20 @@ abstract final class BackupSerializer {
               phone: s.phone,
               address: s.address,
               defaultInterestRate: bpToExportPercent(s.defaultInterestRate),
+              defaultItemCategory: s.defaultItemCategory,
             ),
       itemRates: [
-        for (final r in snapshot.itemRates)
+        for (final r in sortedRates)
           BackupItemRate(
             id: r.id,
             itemCategory: r.itemCategory,
             ratePerUnit: r.ratePerUnit.toExportNum(),
-            effectiveDate: r.effectiveDate.toIsoDateString(),
+            effectiveDate: r.effectiveDate.toBackupString(),
             updatedAt: r.updatedAt,
           ),
       ],
       borrowers: [
-        for (final b in snapshot.borrowers)
+        for (final b in sortedBorrowers)
           BackupBorrower(
             id: b.id,
             displayId: b.displayId,
@@ -196,7 +257,7 @@ abstract final class BackupSerializer {
           ),
       ],
       lenders: [
-        for (final l in snapshot.lenders)
+        for (final l in sortedLenders)
           BackupLender(
             id: l.id,
             displayId: l.displayId,
@@ -211,67 +272,85 @@ abstract final class BackupSerializer {
           ),
       ],
       records: [
-        for (final r in snapshot.records)
-          BackupRecord(
-            id: r.id,
-            transactionId: r.transactionId,
-            type: r.type.toWireString(),
-            borrowerId: r.borrowerId,
-            lenderId: r.lenderId,
-            startDate: r.startDate.toIsoDateString(),
-            principalAmount: r.principalAmount.toExportNum(),
-            interestRate: bpToExportPercent(r.interestRate),
-            endDate: r.endDate != null ? r.endDate!.toIsoDateString() : '',
-            status: r.status.name,
-            settledDate: r.settledDate?.toIsoDateString(),
-            calculatedInterest: r.calculatedInterest?.toExportNum(),
-            linkedRecordId: r.linkedRecordId,
-            createdAt: r.createdAt,
-            updatedAt: r.updatedAt,
-            items: [
-              for (final item in r.items)
-                BackupItem(
-                  id: item.id,
-                  recordId: item.recordId,
-                  name: item.name,
-                  itemCategory: item.itemCategory,
-                  description: item.description,
-                  weight: mgToExportGrams(item.weightMg),
-                  purity: bpToExportPercent(item.purityBp),
-                  rate: item.rate.toExportNum(),
-                  itemValue: item.itemValue.toExportNum(),
-                  lendPercentage: bpToExportPercent(item.lendPercentageBp),
-                  lendableAmount: item.lendableAmount.toExportNum(),
-                  sourceItemId: item.sourceItemId,
-                  images: [
-                    for (final img in item.images)
-                      BackupItemImage(
-                        id: img.id,
-                        itemId: img.itemId,
-                        file: img.file,
-                        createdAt: img.createdAt,
-                        sortOrder: img.sortOrder,
-                      ),
-                  ],
-                ),
-            ],
-            payments: [
-              for (final p in r.payments)
-                BackupPayment(
-                  id: p.id,
-                  recordId: p.recordId,
-                  amount: p.amount.toExportNum(),
-                  date: p.date.toIsoDateString(),
-                  notes: p.notes,
-                  interestPaid: p.interestPaid.toExportNum(),
-                  principalPaid: p.principalPaid.toExportNum(),
-                  paymentId: p.paymentId,
-                ),
-            ],
-          ),
+        for (final r in sortedRecords)
+          () {
+            final sortedItems = List<LedgerItem>.from(r.items)
+              ..sort((a, b) {
+                final c = a.sortOrder.compareTo(b.sortOrder);
+                return c != 0 ? c : a.id.compareTo(b.id);
+              });
+            final sortedPayments = List<Payment>.from(r.payments)
+              ..sort((a, b) => a.id.compareTo(b.id));
+            return BackupRecord(
+              id: r.id,
+              transactionId: r.transactionId,
+              type: r.type.toWireString(),
+              borrowerId: r.borrowerId,
+              lenderId: r.lenderId,
+              startDate: r.startDate.toBackupString(),
+              principalAmount: r.principalAmount.toExportNum(),
+              interestRate: bpToExportPercent(r.interestRate),
+              endDate: r.endDate != null ? r.endDate!.toBackupString() : '',
+              status: r.status.name,
+              settledDate: r.settledDate?.toBackupString(),
+              calculatedInterest: r.calculatedInterest?.toExportNum(),
+              linkedRecordId: r.linkedRecordId,
+              createdAt: r.createdAt,
+              updatedAt: r.updatedAt,
+              items: [
+                for (var itemIdx = 0; itemIdx < sortedItems.length; itemIdx++)
+                  () {
+                    final item = sortedItems[itemIdx];
+                    final sortedImgs = List<ItemImage>.from(item.images)
+                      ..sort((a, b) {
+                        final c = a.sortOrder.compareTo(b.sortOrder);
+                        return c != 0 ? c : a.id.compareTo(b.id);
+                      });
+                    return BackupItem(
+                      id: item.id,
+                      recordId: item.recordId,
+                      name: item.name,
+                      itemCategory: item.itemCategory,
+                      description: item.description,
+                      weight: mgToExportGrams(item.weightMg),
+                      purity: bpToExportPercent(item.purityBp),
+                      rate: item.rate.toExportNum(),
+                      itemValue: item.itemValue.toExportNum(),
+                      lendPercentage: bpToExportPercent(item.lendPercentageBp),
+                      lendableAmount: item.lendableAmount.toExportNum(),
+                      sourceItemId: item.sourceItemId,
+                      sortOrder: item.sortOrder,
+                      images: [
+                        for (final img in sortedImgs)
+                          BackupItemImage(
+                            id: img.id,
+                            itemId: img.itemId,
+                            file: img.file,
+                            createdAt: img.createdAt,
+                            sortOrder: img.sortOrder,
+                          ),
+                      ],
+                    );
+                  }(),
+              ],
+              payments: [
+                for (final p in sortedPayments)
+                  BackupPayment(
+                    id: p.id,
+                    recordId: p.recordId,
+                    amount: p.amount.toExportNum(),
+                    date: p.date.toBackupString(),
+                    notes: p.notes,
+                    interestPaid: p.interestPaid.toExportNum(),
+                    principalPaid: p.principalPaid.toExportNum(),
+                    paymentId: p.paymentId,
+                  ),
+              ],
+            );
+          }(),
       ],
       retiredIds: [
-        for (final ret in snapshot.retiredIds)
+        for (final ret in sortedRetired)
           BackupRetiredId(
             kind: ret.kind.value,
             displayId: ret.id,
@@ -279,7 +358,7 @@ abstract final class BackupSerializer {
           ),
       ],
       auditLog: [
-        for (final a in snapshot.auditEntries)
+        for (final a in sortedAudit)
           BackupAuditEntry(
             id: a.id,
             entityKind: a.entityKind.name,
@@ -289,18 +368,30 @@ abstract final class BackupSerializer {
             changedAt: a.changedAt,
             oldValue: a.oldValue,
             newValue: a.newValue,
+            prevHash: a.prevHash,
+            hash: a.hash.isEmpty ? null : a.hash,
           ),
       ],
     );
   }
 
-  /// Emits exact 1.6 wire map (`endDate: ''` when open-ended R67-7, relative photos, no device-local settings).
+  /// Emits exact 1.6 wire map in D84 fixed key order (`manifest` LAST when present).
   static Map<String, Object?> wrapperToWireMap(BackupWrapper wrapper) {
-    final json = wrapper.toJson();
-    json['retiredIds'] = [
-      for (final r in wrapper.retiredIds) r.toJson(),
-    ];
-    return json;
+    return <String, Object?>{
+      if (wrapper.backupVersion != null) 'backupVersion': wrapper.backupVersion,
+      if (wrapper.exportedAt != null) 'exportedAt': wrapper.exportedAt,
+      if (wrapper.settings != null) 'settings': wrapper.settings!.toJson(),
+      if (wrapper.itemRates != null)
+        'itemRates': [for (final r in wrapper.itemRates!) r.toJson()],
+      'borrowers': [for (final b in wrapper.borrowers) b.toJson()],
+      if (wrapper.lenders != null)
+        'lenders': [for (final l in wrapper.lenders!) l.toJson()],
+      'records': [for (final r in wrapper.records) r.toJson()],
+      'retiredIds': [for (final r in wrapper.retiredIds) r.toJson()],
+      if (wrapper.auditLog != null)
+        'auditLog': [for (final a in wrapper.auditLog!) a.toJson()],
+      if (wrapper.manifest != null) 'manifest': wrapper.manifest!.toJson(),
+    };
   }
 
   /// Coerces date-only strings (`YYYY-MM-DD`) to `YYYY-MM-DDT00:00:00` (migrate1_1To1_2).
@@ -552,6 +643,7 @@ abstract final class BackupSerializer {
       'auditLog': rootMap['auditLog'] ??
           rootMap['recordAudit'] ??
           rootMap['record_audit'],
+      if (rootMap['manifest'] != null) 'manifest': rootMap['manifest'],
     };
 
     final wrapper = BackupWrapper.fromJson(wrapperMap);
@@ -1115,6 +1207,32 @@ abstract final class BackupSerializer {
       }
     }
 
+    // D81: Resolve settings.defaultItemCategory; missing key keeps device value,
+    // unknown category (neither in file's itemRates nor built-in Gold/Silver) becomes Gold.
+    String? resolvedDefaultCategory;
+    final rawDefCat = w.settings?.defaultItemCategory?.trim();
+    if (rawDefCat != null && rawDefCat.isNotEmpty) {
+      final targetLower = rawDefCat.toLowerCase();
+      String? matched;
+      if (itemRates != null) {
+        for (final r in itemRates) {
+          if (r.itemCategory.toLowerCase() == targetLower) {
+            matched = r.itemCategory;
+            break;
+          }
+        }
+      }
+      if (matched == null) {
+        for (final builtIn in builtInItemCategories) {
+          if (builtIn.toLowerCase() == targetLower) {
+            matched = builtIn;
+            break;
+          }
+        }
+      }
+      resolvedDefaultCategory = matched ?? defaultBuiltInItemCategory;
+    }
+
     // Duplicate checks & entity conversion: Borrowers
     final seenBorrowerIds = <String>{};
     final seenBorrowerDisplayIds = <String>{};
@@ -1329,7 +1447,8 @@ abstract final class BackupSerializer {
       }
 
       final items = <LedgerItem>[];
-      for (final itemDto in rDto.items) {
+      for (var itemIdx = 0; itemIdx < rDto.items.length; itemIdx++) {
+        final itemDto = rDto.items[itemIdx];
         totalItemCount++;
         final weightMg = BackupDecode.decodeGrams(
           itemDto.weight,
@@ -1451,6 +1570,7 @@ abstract final class BackupSerializer {
             lendPercentageBp: lendBp,
             lendableAmount: lendable,
             sourceItemId: itemDto.sourceItemId,
+            sortOrder: itemDto.sortOrder ?? itemIdx,
             images: imgs,
           ),
         );
@@ -1482,7 +1602,8 @@ abstract final class BackupSerializer {
           field: 'payments.amount',
           onRounded: countRounded,
         );
-        if (amount.paise.abs() > LedgerCaps.maxPaymentPaise) {
+        if (amount.paise < -LedgerCaps.maxPaymentPaise ||
+            amount.paise > LedgerCaps.maxPaymentPaise) {
           throw BackupValidationException(
             'Payment amount exceeds cap',
             transactionId: txId,
@@ -1560,6 +1681,7 @@ abstract final class BackupSerializer {
       final baseRec = LedgerRecord(
         id: rDto.id!,
         transactionId: txId,
+        txnSeq: parseNumericSequenceFromId(txId),
         type: type,
         borrowerId: rDto.borrowerId,
         lenderId: rDto.lenderId,
@@ -1607,6 +1729,89 @@ abstract final class BackupSerializer {
       }
     }
 
+    // Custody link validation (D79, Step 10):
+    // Reject the whole import naming transactionId when:
+    // 1. A Borrower record has a linkedRecordId
+    // 2. A Lender record's linkedRecordId points at a Lender record
+    // 3. A Borrower-record item has a sourceItemId
+    // 4. A sourceItemId (present in file) points at an item outside the linked Borrower record
+    // 5. Two ACTIVE Lender records hold copies of the same sourceItemId
+    // (Links whose target ID is missing from the file remain allowed here and are
+    // set to null and counted during restore.)
+    final recordById = <String, LedgerRecord>{
+      for (final r in records) r.id: r,
+    };
+    final itemOwnerRecordId = <String, String>{
+      for (final r in records)
+        for (final item in r.items) item.id: r.id,
+    };
+    final activePledgedSourceIds = <String, String>{};
+
+    for (final rec in records) {
+      final linkId = rec.linkedRecordId?.trim();
+      final hasLink = linkId != null && linkId.isNotEmpty;
+
+      if (rec.type.isBorrower) {
+        if (hasLink) {
+          throw BackupValidationException(
+            'Borrower record cannot carry linkedRecordId',
+            transactionId: rec.transactionId,
+            field: 'linkedRecordId',
+          );
+        }
+        for (final item in rec.items) {
+          if (item.sourceItemId != null &&
+              item.sourceItemId!.trim().isNotEmpty) {
+            throw BackupValidationException(
+              'Borrower-record item cannot carry sourceItemId',
+              transactionId: rec.transactionId,
+              field: 'sourceItemId',
+            );
+          }
+        }
+        continue;
+      }
+
+      // Lender record checks
+      if (hasLink) {
+        final target = recordById[linkId];
+        if (target != null && target.type.isLender) {
+          throw BackupValidationException(
+            'Lender record linkedRecordId cannot point to a Lender record',
+            transactionId: rec.transactionId,
+            field: 'linkedRecordId',
+          );
+        }
+      }
+
+      for (final item in rec.items) {
+        final srcId = item.sourceItemId?.trim();
+        if (srcId == null || srcId.isEmpty) continue;
+
+        final ownerRecId = itemOwnerRecordId[srcId];
+        if (ownerRecId != null) {
+          if (!hasLink || ownerRecId != linkId) {
+            throw BackupValidationException(
+              'Item sourceItemId points outside the linked Borrower record',
+              transactionId: rec.transactionId,
+              field: 'sourceItemId',
+            );
+          }
+          if (rec.status.isActive) {
+            final existingHolder = activePledgedSourceIds[srcId];
+            if (existingHolder != null && existingHolder != rec.id) {
+              throw BackupValidationException(
+                'Source item $srcId is pledged by multiple active Lender records',
+                transactionId: rec.transactionId,
+                field: 'sourceItemId',
+              );
+            }
+            activePledgedSourceIds[srcId] = rec.id;
+          }
+        }
+      }
+    }
+
     // Photo entry cap check (R61-1: <= borrowers + 5 * items)
     final maxPhotoEntries = borrowers.length + (5 * totalItemCount);
     if (rawPhotoEntryCount > maxPhotoEntries) {
@@ -1647,6 +1852,8 @@ abstract final class BackupSerializer {
             changedAt: _parseEpochOrNull(a.changedAt) ?? nowEpoch,
             oldValue: a.oldValue,
             newValue: a.newValue,
+            prevHash: a.prevHash,
+            hash: a.hash ?? '',
           ),
       ];
     }
@@ -1660,6 +1867,8 @@ abstract final class BackupSerializer {
       exportedAt: w.exportedAt,
       settingsDto: w.settings,
       settingsDefaultRateBp: settingsDefaultRateBp,
+      resolvedDefaultItemCategory: resolvedDefaultCategory,
+      manifest: w.manifest,
       itemRates: itemRates,
       borrowers: borrowers,
       lenders: lenders,
@@ -1674,6 +1883,31 @@ abstract final class BackupSerializer {
       settledSplitMismatchCount: settledSplitMismatchCount,
       expectedPhotoRelativePaths: expectedPhotos,
     );
+  }
+
+  /// Verifies the trailing D84 `manifest` SHA-256 over raw UTF-8 bytes, runs
+  /// [prepareImport], and recounts counts & paise sums against the manifest.
+  static Future<ValidatedBackupImport> prepareImportFromUtf8Bytes(
+    Uint8List utf8Bytes, {
+    DateOnly? today,
+    int? importEpochMs,
+    DatabaseBackupSnapshot? expectedLiveSnapshot,
+  }) async {
+    final hashCheck = await BackupManifestCodec.verifyPayloadHash(utf8Bytes);
+    final jsonText = utf8.decode(utf8Bytes);
+    final imported = prepareImport(
+      jsonText,
+      today: today,
+      importEpochMs: importEpochMs,
+    );
+    if (hashCheck.hasManifest && hashCheck.manifest != null) {
+      BackupManifestCodec.verifyImportMatchesManifest(
+        imported,
+        hashCheck.manifest!,
+        expectedSnapshot: expectedLiveSnapshot,
+      );
+    }
+    return imported;
   }
 
   static String? _normalizeOptionalPhone(String? raw) {

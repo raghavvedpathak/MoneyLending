@@ -23,7 +23,10 @@ import '../backup/backup_coordinator.dart';
 import '../backup/backup_restore_service.dart';
 import '../data_check_service.dart';
 import '../database/database.dart'
-    show AppDatabase, SecureStorageDatabaseKeyStore;
+    show
+        AppDatabase,
+        SecureStorageDatabaseKeyStore,
+        backupEncryptionMasterKeyName;
 import '../repositories/drift_audit_repository.dart';
 import '../repositories/drift_borrower_repository.dart';
 import '../repositories/drift_item_rate_repository.dart';
@@ -112,6 +115,7 @@ final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
       await secureStorage.delete('ml_pin_hash_v1');
       await secureStorage.delete('ml_pin_failed_attempts_v1');
       await secureStorage.delete('ml_pin_lockout_until_utc_ms_v1');
+      await secureStorage.delete(backupEncryptionMasterKeyName);
       try {
         await const SecureStorageDatabaseKeyStore().deleteBackupMasterKey();
       } on Object {
@@ -146,33 +150,30 @@ final itemRateRepositoryProvider = Provider<ItemRateRepository>((ref) {
   return DriftItemRateRepository(db, rateUpsertLock: lock);
 });
 
-/// KeepAlive BackupRestoreService provider (Step 10).
+/// KeepAlive BackupRestoreService provider (Step 10, D83, D89, D90).
 final backupRestoreServiceProvider = Provider<BackupRestoreService>((ref) {
-  final db = ref.watch(appDatabaseProvider);
-  final fileExchange = ref.watch(fileExchangeServiceProvider);
-  final imagesRoot = ref.watch(imagesRootPathProvider);
   return BackupRestoreService(
-    db: db,
-    fileExchange: fileExchange,
-    imagesRootPath: imagesRoot,
+    db: ref.watch(appDatabaseProvider),
+    fileExchange: ref.watch(fileExchangeServiceProvider),
+    imagesRootPath: ref.watch(imagesRootPathProvider),
+    keySecureStorage: ref.watch(pinSecureStorageProvider),
+    diskSpaceService: ref.watch(diskSpaceServiceProvider),
+    dataCheckService: ref.watch(dataCheckServiceProvider),
   );
 });
 
-/// KeepAlive BackupCoordinator singleton (Step 10, D42, D65, D66).
+/// KeepAlive BackupCoordinator singleton (Step 10, D42, D65, D66, D72, D83–D89).
 final backupCoordinatorProvider = Provider<BackupCoordinator>((ref) {
-  final db = ref.watch(appDatabaseProvider);
-  final settingsRepo = ref.watch(settingsRepositoryProvider);
-  final fileExchange = ref.watch(fileExchangeServiceProvider);
-  final photoStore = ref.watch(photoStoreProvider);
-  final restoreSvc = ref.watch(backupRestoreServiceProvider);
-  final notifications = ref.watch(notificationServiceProvider);
   return BackupCoordinator(
-    db: db,
-    settingsRepository: settingsRepo,
-    fileExchange: fileExchange,
-    photoStore: photoStore,
-    restoreService: restoreSvc,
-    notificationService: notifications,
+    db: ref.watch(appDatabaseProvider),
+    settingsRepository: ref.watch(settingsRepositoryProvider),
+    fileExchange: ref.watch(fileExchangeServiceProvider),
+    photoStore: ref.watch(photoStoreProvider),
+    restoreService: ref.watch(backupRestoreServiceProvider),
+    photoBackupLedger: ref.watch(photoBackupLedgerProvider),
+    keySecureStorage: ref.watch(pinSecureStorageProvider),
+    diskSpaceService: ref.watch(diskSpaceServiceProvider),
+    notificationService: ref.watch(notificationServiceProvider),
   );
 });
 

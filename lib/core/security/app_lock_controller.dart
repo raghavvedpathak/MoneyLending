@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../clock/clock.dart';
@@ -14,7 +15,7 @@ abstract final class PinStorageKeys {
   static const String lockoutUntilUtcMs = 'ml_pin_lockout_until_utc_ms_v1';
 }
 
-/// Immutable state for App Lock & PIN lockout (§Step 10, D21).
+/// Immutable state for App Lock & PIN lockout (Step 10, D21, D91).
 class AppLockState {
   final bool initialized;
   final bool enabled;
@@ -89,9 +90,9 @@ class PinAttemptResult {
   });
 }
 
-/// KeepAlive App Lock controller managing salted PIN verification, persistent
-/// exponential lockout (30 s -> 60 s -> ... -> 15 min), Android FLAG_SECURE,
-/// biometric / Windows Hello unlock, and inactivity timeout (§Step 10, D21).
+/// KeepAlive App Lock controller managing D91 PBKDF2 PIN verification in `compute()`,
+/// persistent D21 exponential lockout (30 s -> ... -> 15 min), release-always `FLAG_SECURE`,
+/// biometric / Windows Hello unlock, and inactivity timeout (Step 10, D21, D91).
 class AppLockController extends Notifier<AppLockState> {
   @override
   AppLockState build() => const AppLockState();
@@ -116,7 +117,7 @@ class AppLockController extends Notifier<AppLockState> {
 
     state = AppLockState(
       initialized: true,
-      enabled: settings.appLockEnabled && hasPin,
+      enabled: shouldLock,
       hasPin: hasPin,
       isLocked: shouldLock,
       timeoutMinutes: settings.lockTimeoutMinutes,
@@ -127,10 +128,10 @@ class AppLockController extends Notifier<AppLockState> {
     );
 
     ref.read(appLockedProvider.notifier).setLocked(shouldLock);
-    await _screenSecurity.setSecureScreenEnabled(settings.appLockEnabled && hasPin);
+    await _screenSecurity.setSecureScreenEnabled(kReleaseMode || shouldLock);
   }
 
-  /// Sets/updates PIN (4-8 digits) and enables App Lock.
+  /// Sets/updates PIN (4–8 digits) and enables App Lock.
   Future<void> enableWithPin({
     required String pin,
     int? timeoutMinutes,
@@ -138,7 +139,10 @@ class AppLockController extends Notifier<AppLockState> {
     if (!PinHasher.isValidPinFormat(pin)) {
       throw ArgumentError(AppText.appLockPinLengthError);
     }
-    final hash = PinHasher.hashPin(pin);
+    final hash = await PinHasher.hashPin(
+      pin,
+      iterationsOverride: ref.read(pinPbkdf2IterationsProvider),
+    );
     await _storage.write(PinStorageKeys.pinHash, hash);
     await _storage.delete(PinStorageKeys.failedAttempts);
     await _storage.delete(PinStorageKeys.lockoutUntilUtcMs);
@@ -173,7 +177,12 @@ class AppLockController extends Notifier<AppLockState> {
     state = state.copyWith(timeoutMinutes: minutes);
   }
 
-  /// Turning app lock off requires verifying the current PIN (§Step 10).
+  /// Verifies the current PIN (used before changing PIN) with persistent D21 lockout.
+  Future<PinAttemptResult> verifyCurrentPin(String currentPin) {
+    return _verifyPinOnly(currentPin);
+  }
+
+  /// Turning app lock off requires verifying the current PIN (Step 10).
   Future<PinAttemptResult> disableWithPin(String currentPin) async {
     final attempt = await _verifyPinOnly(currentPin);
     if (!attempt.success) return attempt;
@@ -194,7 +203,8 @@ class AppLockController extends Notifier<AppLockState> {
       clearLockout: true,
     );
     ref.read(appLockedProvider.notifier).setLocked(false);
-    await _screenSecurity.setSecureScreenEnabled(false);
+    // D91(3): Android release builds keep FLAG_SECURE enabled even with lock off.
+    await _screenSecurity.setSecureScreenEnabled(kReleaseMode);
     return attempt;
   }
 
@@ -235,12 +245,13 @@ class AppLockController extends Notifier<AppLockState> {
         success: false,
         lockoutSecondsRemaining: remSec,
         failedAttempts: storedFailed,
-        errorMessage: 'Too many attempts. Try again in $remSec s.',
+        errorMessage: AppText.formatPinLockoutRetry(remSec),
       );
     }
 
     final storedHash = await _storage.read(PinStorageKeys.pinHash);
-    final ok = storedHash != null && PinHasher.verifyPin(enteredPin, storedHash);
+    final ok =
+        storedHash != null && await PinHasher.verifyPin(enteredPin, storedHash);
     if (ok) {
       await _storage.delete(PinStorageKeys.failedAttempts);
       await _storage.delete(PinStorageKeys.lockoutUntilUtcMs);
@@ -273,14 +284,14 @@ class AppLockController extends Notifier<AppLockState> {
       lockoutSecondsRemaining: waitSec,
       failedAttempts: nextFailed,
       errorMessage: waitSec > 0
-          ? 'Incorrect PIN. Locked for $waitSec seconds.'
-          : 'Incorrect PIN.',
+          ? AppText.formatIncorrectPinLocked(waitSec)
+          : AppText.errorIncorrectPin,
     );
   }
 
   /// Unlocks via Android BiometricPrompt / Windows Hello when supported.
   Future<bool> unlockWithBiometric({
-    String reason = 'Unlock MoneyLending',
+    String reason = AppText.biometricUnlockReason,
   }) async {
     final ok = await _authService.authenticateBiometric(reason: reason);
     if (!ok) return false;
@@ -307,8 +318,6 @@ class AppLockController extends Notifier<AppLockState> {
     }
   }
 
-  /// Checks elapsed time since last activity / background and engages lock when
-  /// inactivity timeout (`1`, `5`, or `15` min) has elapsed (§Step 10).
   void checkInactivityTimeout() {
     if (!state.enabled || !state.hasPin || state.isLocked) return;
     final last = state.lastActiveUtcMs;
@@ -331,11 +340,10 @@ class AppLockController extends Notifier<AppLockState> {
     await _storage.delete(PinStorageKeys.lockoutUntilUtcMs);
     state = const AppLockState(initialized: true);
     ref.read(appLockedProvider.notifier).setLocked(false);
-    await _screenSecurity.setSecureScreenEnabled(false);
+    await _screenSecurity.setSecureScreenEnabled(kReleaseMode);
   }
 
-  /// Performs Forgot-PIN Reset App cleanly inside the security/controller layer
-  /// so `AppLockGate` requires zero direct `core/data` imports (Step 10, Rule 12).
+  /// Performs Forgot-PIN Reset App inside the controller layer.
   Future<void> resetAppFromLockGate() async {
     await ref.read(backupCoordinatorProvider).runExclusive(
           () => ref.read(settingsRepositoryProvider).resetApp(),
@@ -344,18 +352,23 @@ class AppLockController extends Notifier<AppLockState> {
   }
 }
 
+/// PBKDF2 iteration count used by [AppLockController] (D91 floor: 210,000).
+@visibleForTesting
+final pinPbkdf2IterationsProvider = Provider<int>(
+  (_) => PinHasher.minIterations,
+);
+
 final appLockControllerProvider =
     NotifierProvider<AppLockController, AppLockState>(
   AppLockController.new,
 );
 
-/// Reactive lock state consumed by `FullScreenPhotoViewer` (Step 6.2).
-/// Re-enforces secure screen whenever app lock is enabled.
+/// Reactive lock state consumed by `FullScreenPhotoViewer` (Step 6.2, D91).
 final photoViewerLockedProvider = Provider<bool>((ref) {
   final appLockEnabled =
       ref.watch(appSettingsProvider).asData?.value.appLockEnabled ?? false;
   final isLocked = ref.watch(appLockedProvider);
-  if (appLockEnabled) {
+  if (kReleaseMode || appLockEnabled) {
     ref.read(screenSecurityServiceProvider).setSecureScreenEnabled(true);
   }
   return appLockEnabled && isLocked;
@@ -366,7 +379,7 @@ final enforcePhotoViewerSecureProvider = Provider<void Function()>((ref) {
   return () {
     final appLockEnabled =
         ref.read(appSettingsProvider).asData?.value.appLockEnabled ?? false;
-    if (appLockEnabled) {
+    if (kReleaseMode || appLockEnabled) {
       ref.read(screenSecurityServiceProvider).setSecureScreenEnabled(true);
     }
   };

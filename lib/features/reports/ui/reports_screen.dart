@@ -6,7 +6,8 @@ import '../../../core/ui/app_ui.dart';
 import '../providers/reports_provider.dart';
 import 'reports_tables.dart';
 
-/// Reports Screen hosting 5 sub-tabs: Overview, Monthly, Overdue, Borrowers, Lenders (Step 8).
+/// Reports Screen hosting 6 sub-tabs: Overview, Profit, Monthly, Overdue,
+/// Borrowers, Lenders (Step 8, D74, D80, D88).
 ///
 /// - NO FloatingActionButton anywhere.
 /// - Preserves sub-tab selection via [reportsNotifierProvider] (`int activeSubTab` only).
@@ -26,6 +27,7 @@ class ReportsScreen extends ConsumerStatefulWidget {
 }
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
+  static const int _tabCount = 6;
   late final List<ScrollController> _scrollControllers;
   bool _isExportingPdf = false;
 
@@ -33,7 +35,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   void initState() {
     super.initState();
     _scrollControllers = List<ScrollController>.generate(
-      5,
+      _tabCount,
       (_) => ScrollController(),
     );
 
@@ -70,46 +72,40 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   }
 
   Future<void> _exportAllBorrowersPdf(ReportsViewData data) async {
+    final actions = ref.read(reportsExportActionsProvider);
     await runGuardedPdfExport(
       context: context,
-      ref: ref,
       isExporting: () => _isExportingPdf,
       setExporting: (busy) {
         if (mounted) setState(() => _isExportingPdf = busy);
       },
-      businessInfo: data.businessInfo,
-      today: data.today,
-      exportTask: (service, businessInfo, today) {
-        return service.exportAllBorrowersReport(
-          borrowers: data.borrowers,
-          records: data.activeRecords,
-          overdueRecordIds: data.overdueRecordIds,
-          businessInfo: businessInfo,
-          generatedDate: today,
-        );
-      },
+      exportTask: () => actions.exportAllBorrowersReport(
+        borrowers: data.borrowers,
+        records: data.activeRecords,
+        overdueRecordIds: data.overdueRecordIds,
+        businessInfo: data.businessInfo,
+        generatedDate: data.today,
+      ),
+      onOpenSavedPdf: actions.openSavedPdf,
     );
   }
 
   Future<void> _exportAllLendersPdf(ReportsViewData data) async {
+    final actions = ref.read(reportsExportActionsProvider);
     await runGuardedPdfExport(
       context: context,
-      ref: ref,
       isExporting: () => _isExportingPdf,
       setExporting: (busy) {
         if (mounted) setState(() => _isExportingPdf = busy);
       },
-      businessInfo: data.businessInfo,
-      today: data.today,
-      exportTask: (service, businessInfo, today) {
-        return service.exportAllLendersReport(
-          lenders: data.lenders,
-          records: data.activeRecords,
-          overdueRecordIds: data.overdueRecordIds,
-          businessInfo: businessInfo,
-          generatedDate: today,
-        );
-      },
+      exportTask: () => actions.exportAllLendersReport(
+        lenders: data.lenders,
+        records: data.activeRecords,
+        overdueRecordIds: data.overdueRecordIds,
+        businessInfo: data.businessInfo,
+        generatedDate: data.today,
+      ),
+      onOpenSavedPdf: actions.openSavedPdf,
     );
   }
 
@@ -128,7 +124,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             : null,
         title: const Text(AppText.tabReports),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(52),
+          preferredSize: const Size.fromHeight(
+            AppTokens.space48 + AppTokens.space4,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -146,7 +144,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     key: const Key('reports_subtab_bar'),
                     scrollable: true,
                     padding: const EdgeInsets.all(AppTokens.space4),
-                    value: activeSubTab.clamp(0, 4),
+                    value: activeSubTab.clamp(
+                      ReportsNotifier.tabOverview,
+                      ReportsNotifier.tabLenders,
+                    ),
                     onChanged: (index) {
                       ref
                           .read(reportsNotifierProvider.notifier)
@@ -155,34 +156,43 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     tabs: const [
                       AppTab(
                         key: Key('reports_tab_overview'),
-                        value: 0,
+                        value: ReportsNotifier.tabOverview,
                         child: Text(AppText.reportTabOverview),
                       ),
                       AppTab(
+                        key: Key('reports_tab_profit'),
+                        value: ReportsNotifier.tabProfit,
+                        child: Text(AppText.reportTabProfit),
+                      ),
+                      AppTab(
                         key: Key('reports_tab_monthly'),
-                        value: 1,
+                        value: ReportsNotifier.tabMonthly,
                         child: Text(AppText.reportTabMonthly),
                       ),
                       AppTab(
                         key: Key('reports_tab_overdue'),
-                        value: 2,
+                        value: ReportsNotifier.tabOverdue,
                         child: Text(AppText.reportTabOverdue),
                       ),
                       AppTab(
                         key: Key('reports_tab_borrowers'),
-                        value: 3,
+                        value: ReportsNotifier.tabBorrowers,
                         child: Text(AppText.reportTabBorrowers),
                       ),
                       AppTab(
                         key: Key('reports_tab_lenders'),
-                        value: 4,
+                        value: ReportsNotifier.tabLenders,
                         child: Text(AppText.reportTabLenders),
                       ),
                     ],
                   ),
                 ),
               ),
-              Divider(height: 1, thickness: 1, color: colors.outlineVariant),
+              Divider(
+                height: AppTokens.elevation1,
+                thickness: AppTokens.elevation1,
+                color: colors.outlineVariant,
+              ),
             ],
           ),
         ),
@@ -191,63 +201,66 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         child: SafeArea(
           top: false,
           bottom: false,
-          child: switch (uiState) {
-            UiLoading<ReportsViewData>() => const Center(
-                child: CircularProgressIndicator(),
-              ),
-            UiError<ReportsViewData>(:final message) => Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppTokens.space24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        AppIcons.errorOutline,
-                        color: semantic.red,
-                        size: AppTokens.iconSizeLarge,
+          child: activeSubTab == ReportsNotifier.tabProfit
+              ? ReportsProfitTab(scrollController: _scrollControllers[1])
+              : switch (uiState) {
+                  UiLoading<ReportsViewData>() => const Center(
+                      child: CircularProgressIndicator(),
+                    ),
+                  UiError<ReportsViewData>(:final message) => Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(AppTokens.space24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              AppIcons.errorOutline,
+                              color: semantic.red,
+                              size: AppTokens.iconSizeLarge,
+                            ),
+                            const Gap(AppTokens.space12),
+                            Text(message, textAlign: TextAlign.center),
+                          ],
+                        ),
                       ),
-                      const Gap(AppTokens.space12),
-                      Text(message, textAlign: TextAlign.center),
-                    ],
-                  ),
-                ),
-              ),
-            UiSuccess<ReportsViewData>(:final data) => switch (activeSubTab) {
-                ReportsNotifier.tabOverview => ReportsOverviewTab(
-                    stats: data.overview,
-                    scrollController: _scrollControllers[0],
-                  ),
-                ReportsNotifier.tabMonthly => ReportsMonthlyTab(
-                    earnings: data.monthlyEarnings,
-                    scrollController: _scrollControllers[1],
-                  ),
-                ReportsNotifier.tabOverdue => ReportsOverdueTab(
-                    rows: data.overdueRows,
-                    missingRateCategories: data.missingRateCategories,
-                    scrollController: _scrollControllers[2],
-                  ),
-                ReportsNotifier.tabBorrowers => ReportsBorrowersTab(
-                    reports: data.borrowerReports,
-                    totals: data.borrowersTotals,
-                    scrollController: _scrollControllers[3],
-                    onExportAllPdf: _isExportingPdf
-                        ? null
-                        : () => _exportAllBorrowersPdf(data),
-                  ),
-                ReportsNotifier.tabLenders => ReportsLendersTab(
-                    rows: data.lenderRows,
-                    totals: data.lendersTotals,
-                    scrollController: _scrollControllers[4],
-                    onExportAllPdf: _isExportingPdf
-                        ? null
-                        : () => _exportAllLendersPdf(data),
-                  ),
-                _ => ReportsOverviewTab(
-                    stats: data.overview,
-                    scrollController: _scrollControllers[0],
-                  ),
-              },
-          },
+                    ),
+                  UiSuccess<ReportsViewData>(:final data) =>
+                    switch (activeSubTab) {
+                      ReportsNotifier.tabOverview => ReportsOverviewTab(
+                          stats: data.overview,
+                          scrollController: _scrollControllers[0],
+                        ),
+                      ReportsNotifier.tabMonthly => ReportsMonthlyTab(
+                          earnings: data.monthlyEarnings,
+                          scrollController: _scrollControllers[2],
+                        ),
+                      ReportsNotifier.tabOverdue => ReportsOverdueTab(
+                          rows: data.overdueRows,
+                          missingRateCategories: data.missingRateCategories,
+                          scrollController: _scrollControllers[3],
+                        ),
+                      ReportsNotifier.tabBorrowers => ReportsBorrowersTab(
+                          reports: data.borrowerReports,
+                          totals: data.borrowersTotals,
+                          scrollController: _scrollControllers[4],
+                          onExportAllPdf: _isExportingPdf
+                              ? null
+                              : () => _exportAllBorrowersPdf(data),
+                        ),
+                      ReportsNotifier.tabLenders => ReportsLendersTab(
+                          rows: data.lenderRows,
+                          totals: data.lendersTotals,
+                          scrollController: _scrollControllers[5],
+                          onExportAllPdf: _isExportingPdf
+                              ? null
+                              : () => _exportAllLendersPdf(data),
+                        ),
+                      _ => ReportsOverviewTab(
+                          stats: data.overview,
+                          scrollController: _scrollControllers[0],
+                        ),
+                    },
+                },
         ),
       ),
     );

@@ -1,7 +1,7 @@
 import 'exceptions.dart';
 import 'money.dart';
 
-/// Parsed major.minor backup version pair (R6-9).
+/// Parsed major.minor backup version pair (Step 10).
 class BackupSemVer implements Comparable<BackupSemVer> {
   final int major;
   final int minor;
@@ -52,7 +52,7 @@ class BackupSemVer implements Comparable<BackupSemVer> {
   String toString() => '$major.$minor';
 }
 
-/// Listed backup or safety file metadata sorted newest first by filename stamp (R614-9).
+/// Listed backup or safety file metadata sorted newest first by UTC filename stamp.
 class BackupFileListItem {
   final String fileName;
   final String stamp;
@@ -67,9 +67,12 @@ class BackupFileListItem {
     required this.sizeBytes,
     this.hasPhotosSubdir = false,
   });
+
+  bool get isEncryptedEnvelope => fileName.endsWith('.mlbak');
 }
 
-/// Detailed confirmation preview computed prior to running replace-all restore (D39, D60).
+/// Detailed confirmation preview computed prior to running replace-all restore
+/// (D39, D60, D84, D91).
 class RestorePreview {
   final String sourceLabel;
   final BackupSemVer? sourceVersion;
@@ -93,6 +96,10 @@ class RestorePreview {
   final Money deltaTotalDue;
   final int settledSplitMismatchCount;
   final String safetyDirectoryPath;
+  final bool hasManifest; // D84: whether backup carries a trailing integrity manifest
+  final int auditChainModifiedCount; // D91
+  final int auditChainBrokenLinkCount; // D91
+  final bool auditChainUnhashedLegacy; // D91
 
   const RestorePreview({
     required this.sourceLabel,
@@ -117,7 +124,14 @@ class RestorePreview {
     required this.deltaTotalDue,
     required this.settledSplitMismatchCount,
     required this.safetyDirectoryPath,
+    this.hasManifest = false,
+    this.auditChainModifiedCount = 0,
+    this.auditChainBrokenLinkCount = 0,
+    this.auditChainUnhashedLegacy = false,
   });
+
+  int get auditChainIssueCount =>
+      auditChainModifiedCount + auditChainBrokenLinkCount;
 }
 
 /// Summary returned upon successful completion of a restore / undo restore.
@@ -138,6 +152,8 @@ class RestoreOutcome {
   final int skippedInvalidPhotos;
   final int missingPhotos;
   final String? safetyFilePath;
+  final int auditChainIssueCount; // D91
+  final int? dataCheckIssuesAfterRestore; // D90
 
   const RestoreOutcome({
     required this.restoredBorrowers,
@@ -156,5 +172,7 @@ class RestoreOutcome {
     required this.skippedInvalidPhotos,
     required this.missingPhotos,
     this.safetyFilePath,
+    this.auditChainIssueCount = 0,
+    this.dataCheckIssuesAfterRestore,
   });
 }

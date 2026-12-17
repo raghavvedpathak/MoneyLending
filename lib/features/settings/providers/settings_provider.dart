@@ -1,10 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/data/backup/backup_coordinator.dart';
-import '../../../core/data/backup/backup_restore_service.dart';
+import '../../../core/data/backup/backup_keyinfo.dart';
 import '../../../core/data/backup/backup_serializer.dart';
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/app_settings.dart';
@@ -18,7 +16,13 @@ import '../../../core/ui/app_text.dart';
 import '../../../core/ui/ui_state.dart';
 
 export '../../../core/data/backup/backup_coordinator.dart'
-    show FolderBackupResult;
+    show BackupPhotoVerificationResult, FolderBackupResult;
+export '../../../core/data/backup/backup_keyinfo.dart'
+    show
+        BackupKeyInfoEntry,
+        BackupKeyInfoFile,
+        RecoveryCodeCodec,
+        UnlockedBackupMasterKey;
 export '../../../core/domain/backup_models.dart'
     show BackupFileListItem, RestoreOutcome, RestorePreview;
 export '../../../core/platform/platform_interfaces.dart' show BackupFolderRef;
@@ -55,11 +59,14 @@ class PreparedRestoreJob {
     required this.preview,
     required ValidatedBackupImport validated,
     this.folder,
-  }) : _validated = validated;
+    UnlockedBackupMasterKey? decryptionKey,
+  })  : _validated = validated,
+        _decryptionKey = decryptionKey;
 
   final RestorePreview preview;
   final ValidatedBackupImport _validated;
   final BackupFolderRef? folder;
+  final UnlockedBackupMasterKey? _decryptionKey;
 }
 
 final settingsViewProvider = Provider<UiState<SettingsViewData>>((ref) {
@@ -85,7 +92,8 @@ final settingsViewProvider = Provider<UiState<SettingsViewData>>((ref) {
   );
 });
 
-/// Encapsulates all Settings mutations, backup/restore workflows, and danger-zone actions.
+/// Encapsulates all Settings mutations, D83 encryption/key management, D87 photo
+/// verification, backup/restore workflows, and danger-zone actions.
 class SettingsActions {
   const SettingsActions(this._ref);
 
@@ -112,7 +120,6 @@ class SettingsActions {
   }
 
   /// Validates and saves business info and default monthly interest rate.
-  /// Returns a validation error message if invalid, or `null` when saved cleanly.
   Future<String?> saveBusinessInfo({
     required String name,
     required String phone,
@@ -145,11 +152,9 @@ class SettingsActions {
   }
 
   Future<BackupFolderRef?> pickAndSaveBackupFolder() async {
-    final picked = await _ref
-        .read(backupCoordinatorProvider)
-        .pickAndSaveBackupFolder();
+    final picked =
+        await _ref.read(backupCoordinatorProvider).pickAndSaveBackupFolder();
     if (picked != null) {
-      // D65: request Android 13+ notification permission when automatic backup is first used.
       await _ref.read(notificationServiceProvider).requestPermissionIfNeeded();
     }
     return picked;
@@ -170,8 +175,114 @@ class SettingsActions {
         .updateDeviceLocalSettings(notificationDetail: showDetails);
   }
 
+  // --------------------------------------------------------------------------
+  // D83 Backup Encryption & Key Management
+  // --------------------------------------------------------------------------
+
+  Future<BackupKeyInfoFile?> readFolderKeyInfo(BackupFolderRef folder) {
+    return _ref.read(backupCoordinatorProvider).readFolderKeyInfo(folder);
+  }
+
+  Future<bool> hasStoredMasterKey() async {
+    final key =
+        await _ref.read(backupCoordinatorProvider).readStoredMasterKey();
+    return key != null;
+  }
+
+  Future<({
+    UnlockedBackupMasterKey unlockedKey,
+    BackupKeyInfoEntry entry,
+    String recoveryCodeGrouped,
+  })> generatePendingKeyEntry({String? password}) {
+    return BackupKeyInfoCodec.createNewKeyEntry(password: password);
+  }
+
+  Future<void> commitBackupEncryptionSetup({
+    required BackupFolderRef folder,
+    required BackupKeyInfoEntry entry,
+    required UnlockedBackupMasterKey unlockedKey,
+    required String confirmedRecoveryCode,
+  }) {
+    return _ref.read(backupCoordinatorProvider).commitBackupEncryptionSetup(
+          folder: folder,
+          entry: entry,
+          unlockedKey: unlockedKey,
+          confirmedRecoveryCode: confirmedRecoveryCode,
+        );
+  }
+
+  Future<UnlockedBackupMasterKey> unlockFolderWithRecoveryCode({
+    required BackupFolderRef folder,
+    required String recoveryCode,
+    String? targetKeyIdHex,
+    bool persistIfNewest = true,
+  }) {
+    return _ref.read(backupCoordinatorProvider).unlockWithRecoveryCode(
+          folder: folder,
+          recoveryCode: recoveryCode,
+          targetKeyIdHex: targetKeyIdHex,
+          persistIfNewest: persistIfNewest,
+        );
+  }
+
+  Future<UnlockedBackupMasterKey> unlockFolderWithPassword({
+    required BackupFolderRef folder,
+    required String password,
+    String? targetKeyIdHex,
+    bool persistIfNewest = true,
+  }) {
+    return _ref.read(backupCoordinatorProvider).unlockWithPassword(
+          folder: folder,
+          password: password,
+          targetKeyIdHex: targetKeyIdHex,
+          persistIfNewest: persistIfNewest,
+        );
+  }
+
+  Future<void> updateBackupPassword({
+    required BackupFolderRef folder,
+    required String? newPassword,
+    String? currentPassword,
+    String? currentRecoveryCode,
+  }) {
+    return _ref.read(backupCoordinatorProvider).updateBackupPassword(
+          folder: folder,
+          newPassword: newPassword,
+          currentPassword: currentPassword,
+          currentRecoveryCode: currentRecoveryCode,
+        );
+  }
+
+  Future<String> rotateRecoveryCode({
+    required BackupFolderRef folder,
+    String? currentPassword,
+    String? currentRecoveryCode,
+  }) {
+    return _ref.read(backupCoordinatorProvider).rotateRecoveryCode(
+          folder: folder,
+          currentPassword: currentPassword,
+          currentRecoveryCode: currentRecoveryCode,
+        );
+  }
+
+  Future<void> setBackupEncryptionEnabled(bool enabled) {
+    return _ref
+        .read(backupCoordinatorProvider)
+        .setBackupEncryptionEnabled(enabled);
+  }
+
+  // --------------------------------------------------------------------------
+  // Backup, Photo Verification (D87), Restore & Danger Zone
+  // --------------------------------------------------------------------------
+
   Future<FolderBackupResult> runBackupNow() {
     return _ref.read(backupCoordinatorProvider).runFolderBackup();
+  }
+
+  Future<BackupPhotoVerificationResult> verifyBackupPhotos() {
+    return _ref
+        .read(backupCoordinatorProvider)
+        .verifyAndRepairAllBackupPhotos();
   }
 
   Future<String?> exportDataOnlyJson({required bool isWindowsPlatform}) {
@@ -184,21 +295,25 @@ class SettingsActions {
     return _ref.read(backupRestoreServiceProvider).listBackupFiles(folder);
   }
 
+  /// Prepares restore preview from any supported folder backup format (`.mlbak`, gzip, `.json`).
   Future<PreparedRestoreJob> prepareFolderRestore({
     required BackupFolderRef folder,
     required String fileName,
+    UnlockedBackupMasterKey? decryptionKey,
   }) async {
     final restoreSvc = _ref.read(backupRestoreServiceProvider);
     final bytes = await restoreSvc.readBackupFileBytes(folder, fileName);
-    final jsonText = utf8.decode(bytes);
-    final prepared = await restoreSvc.preparePreviewFromJson(
-      jsonText,
+    final prepared = await restoreSvc.preparePreviewFromBytes(
+      bytes,
       sourceLabel: fileName,
+      decryptionKey: decryptionKey,
+      folder: folder,
     );
     return PreparedRestoreJob._(
       preview: prepared.preview,
       validated: prepared.validated,
       folder: folder,
+      decryptionKey: decryptionKey,
     );
   }
 
@@ -209,7 +324,7 @@ class SettingsActions {
     final restoreSvc = _ref.read(backupRestoreServiceProvider);
     final prepared = await restoreSvc.preparePreviewFromJson(
       jsonText,
-      sourceLabel: 'Imported JSON file',
+      sourceLabel: AppText.importedJsonFileLabel,
     );
     return PreparedRestoreJob._(
       preview: prepared.preview,
@@ -223,6 +338,7 @@ class SettingsActions {
           () => restoreSvc.executeRestore(
             validated: job._validated,
             folder: job.folder,
+            photoDecryptionKey: job._decryptionKey,
           ),
         );
   }

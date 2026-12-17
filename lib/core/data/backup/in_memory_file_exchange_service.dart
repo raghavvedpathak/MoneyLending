@@ -100,6 +100,40 @@ class InMemoryFileExchangeService implements FileExchangeService {
   }
 
   @override
+  Future<List<String>> listSubfolders(
+    BackupFolderRef ref,
+    String subfolder,
+  ) async {
+    _checkWritable(ref);
+    final tree = _folders[ref.uriOrPath];
+    if (tree == null) return const [];
+    final prefix = subfolder.isEmpty ? '' : '$subfolder/';
+    final dirs = <String>{};
+    for (final key in tree.keys) {
+      if (prefix.isEmpty) {
+        if (key.isNotEmpty) dirs.add(key.split('/').first);
+      } else if (key.startsWith(prefix)) {
+        final rest = key.substring(prefix.length);
+        if (rest.isNotEmpty) dirs.add(rest.split('/').first);
+      }
+    }
+    return dirs.toList()..sort();
+  }
+
+  @override
+  Future<void> copyToAppFile(
+    BackupFolderRef ref,
+    String subfolder,
+    String name,
+    String destPath,
+  ) async {
+    final bytes = await readBytes(ref, subfolder, name);
+    final out = File(destPath);
+    await out.parent.create(recursive: true);
+    await out.writeAsBytes(bytes, flush: true);
+  }
+
+  @override
   Future<Uint8List> readBytes(
     BackupFolderRef ref,
     String subfolder,

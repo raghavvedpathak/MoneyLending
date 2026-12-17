@@ -5,7 +5,6 @@ import '../domain/ledger_record.dart';
 import '../domain/party.dart';
 import '../domain/record_type.dart';
 import '../domain/repositories.dart';
-import '../domain/risk.dart';
 import '../engine/ledger_engine.dart';
 import '../navigation/app_route.dart';
 import '../platform/platform_interfaces.dart';
@@ -43,20 +42,16 @@ class SharedPrefsThrottleStore implements NotificationThrottleStore {
   Future<void> remove(String key) => _prefs.remove(key);
 }
 
-/// Summary returned by [runDailyChecks] for diagnostics and gate tests.
+/// Summary returned by [runDailyChecks] for diagnostics and gate tests (Step 11, D80).
 class DailyCheckSummary {
   const DailyCheckSummary({
     required this.overdueNotificationsPosted,
-    required this.overshootNotificationsPosted,
     required this.overdueGrouped,
-    required this.overshootGrouped,
     required this.clearedRecoveredKeys,
   });
 
   final int overdueNotificationsPosted;
-  final int overshootNotificationsPosted;
   final bool overdueGrouped;
-  final bool overshootGrouped;
   final int clearedRecoveredKeys;
 }
 
@@ -85,11 +80,12 @@ String encodeThrottleValue(DateOnly date, Iterable<String> reasons) {
   }
 }
 
-/// Shared Step 11A / 11B daily check runner.
+/// Shared Step 11A / 11B daily check runner (D80).
 ///
 /// Fetches `getAllActiveRecordsOnce()` ONCE and `getCurrentRatesOnce()` ONCE
-/// (zero streams), evaluates overdue + overshoot with 7-day throttle, cleans up
-/// recovered keys, groups when > 3 candidates pass, and posts via [NotificationService].
+/// (zero streams), evaluates merged activity + collateral overdue on
+/// `moneylending_alerts` with 7-day throttling, cleans up recovered keys,
+/// groups when > 3 candidates pass, and posts via [NotificationService].
 Future<DailyCheckSummary> runDailyChecks({
   required RecordRepository recordRepository,
   required ItemRateRepository itemRateRepository,
@@ -126,9 +122,7 @@ Future<DailyCheckSummary> runDailyChecks({
 
   var clearedKeys = 0;
 
-  // --------------------------------------------------------------------------
-  // 1. Channel: moneylending_alerts (merged overdue: Borrower + Lender records)
-  // --------------------------------------------------------------------------
+  // Channel: moneylending_alerts (merged overdue: Borrower + Lender records, D80)
   final activityOverdue = getOverdue(activeRecords, today);
   final collateralOverdue =
       computeCollateralOverdue(activeRecords, currentRates, today);
@@ -146,7 +140,8 @@ Future<DailyCheckSummary> runDailyChecks({
     }
   }
 
-  final overdueToNotify = <({LedgerRecord record, Set<String> reasons})>[];
+  final overdueToNotify =
+      <({LedgerRecord record, Set<String> reasons, Money totalDue})>[];
   for (final item in mergedOverdue) {
     final reasons = {for (final r in item.reasons) r.name};
     final prev = decodeThrottleValue(
@@ -160,7 +155,11 @@ Future<DailyCheckSummary> runDailyChecks({
       lastNotifiedDate: prev?.date,
       today: today,
     )) {
-      overdueToNotify.add((record: item.record, reasons: reasons));
+      overdueToNotify.add((
+        record: item.record,
+        reasons: reasons,
+        totalDue: item.totalDueToday,
+      ));
     }
   }
 
@@ -189,7 +188,7 @@ Future<DailyCheckSummary> runDailyChecks({
           ? AppText.formatNotifOverdueDetailBody(
               partyName: resolvePartyName(c.record),
               transactionId: c.record.transactionId,
-              totalDue: calculateRecordFinancials(c.record, today).totalDue,
+              totalDue: c.totalDue,
             )
           : AppText.formatNotifOverdueCountsBody(1);
       await notificationService.post(
@@ -207,92 +206,9 @@ Future<DailyCheckSummary> runDailyChecks({
     }
   }
 
-  // --------------------------------------------------------------------------
-  // 2. Channel: moneylending_overshoot (ACTIVE Borrower records with overshoot)
-  // --------------------------------------------------------------------------
-  final risks = computeRecordRisks(activeRecords, currentRates, today);
-  final overshootRisks = [
-    for (final r in risks)
-      if (r.overshoot) r,
-  ];
-  final flaggedOvershootIds = {for (final r in overshootRisks) r.record.id};
-
-  const overshootPrefix = 'notified.${AppNotificationChannels.overshoot}.';
-  for (final key in throttleStore.getKeys().toList()) {
-    if (!key.startsWith(overshootPrefix)) continue;
-    final recId = key.substring(overshootPrefix.length);
-    if (!flaggedOvershootIds.contains(recId)) {
-      await throttleStore.remove(key);
-      clearedKeys++;
-    }
-  }
-
-  const overshootReasons = <String>{'overshoot'};
-  final overshootToNotify = <RecordRisk>[];
-  for (final r in overshootRisks) {
-    final prev = decodeThrottleValue(
-      throttleStore.getString(
-        throttleKey(AppNotificationChannels.overshoot, r.record.id),
-      ),
-    );
-    if (shouldNotify(
-      reasons: overshootReasons,
-      previousReasons: prev?.reasons,
-      lastNotifiedDate: prev?.date,
-      today: today,
-    )) {
-      overshootToNotify.add(r);
-    }
-  }
-
-  var overshootPosted = 0;
-  var overshootGrouped = false;
-  if (overshootToNotify.length > 3) {
-    overshootGrouped = true;
-    await notificationService.post(
-      AppNotificationChannels.overshoot,
-      AppNotificationIds.overshootGroupSummary,
-      AppText.notifOvershootTitle,
-      AppText.formatNotifOvershootCountsBody(overshootToNotify.length),
-      AppRoute.dashboardAlerts.path,
-    );
-    overshootPosted = 1;
-    for (final r in overshootToNotify) {
-      await throttleStore.setString(
-        throttleKey(AppNotificationChannels.overshoot, r.record.id),
-        encodeThrottleValue(today, overshootReasons),
-      );
-    }
-  } else {
-    for (var i = 0; i < overshootToNotify.length; i++) {
-      final r = overshootToNotify[i];
-      final body = showDetails
-          ? AppText.formatNotifOvershootDetailBody(
-              partyName: resolvePartyName(r.record),
-              transactionId: r.record.transactionId,
-              projectedOutstanding: r.projectedOutstanding,
-            )
-          : AppText.formatNotifOvershootCountsBody(1);
-      await notificationService.post(
-        AppNotificationChannels.overshoot,
-        AppNotificationIds.overshootBase + i,
-        AppText.notifOvershootTitle,
-        body,
-        AppRoute.dashboardAlerts.path,
-      );
-      overshootPosted++;
-      await throttleStore.setString(
-        throttleKey(AppNotificationChannels.overshoot, r.record.id),
-        encodeThrottleValue(today, overshootReasons),
-      );
-    }
-  }
-
   return DailyCheckSummary(
     overdueNotificationsPosted: overduePosted,
-    overshootNotificationsPosted: overshootPosted,
     overdueGrouped: overdueGrouped,
-    overshootGrouped: overshootGrouped,
     clearedRecoveredKeys: clearedKeys,
   );
 }

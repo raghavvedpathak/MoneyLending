@@ -22,6 +22,7 @@ import '../../../core/domain/risk.dart';
 import '../../../core/engine/ledger_engine.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
+import '../../../core/pdf/pdf_export_service.dart';
 import '../../../core/ui/app_text.dart';
 import '../../../core/ui/ui_state.dart';
 
@@ -587,6 +588,26 @@ class RecordActionController {
       _ref.invalidate(recordByIdProvider(recordId));
       rethrow;
     }
+  }
+
+  Future<String?> exportSettlementReceipt({
+    required LedgerRecord record,
+    required AppSettings businessInfo,
+    required DateOnly generatedDate,
+    Borrower? borrower,
+    Lender? lender,
+  }) {
+    return _ref.read(pdfExportServiceProvider).exportSettlementReceipt(
+          record: record,
+          borrower: borrower,
+          lender: lender,
+          businessInfo: businessInfo,
+          generatedDate: generatedDate,
+        );
+  }
+
+  Future<bool> openSavedPdf(String filePath) {
+    return _ref.read(pdfExportServiceProvider).openSavedPdf(filePath);
   }
 }
 

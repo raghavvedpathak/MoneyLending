@@ -5,7 +5,7 @@ import '../../core/platform/platform_interfaces.dart';
 import '../../core/ui/app_text.dart';
 
 /// Android implementation of [NotificationService] using `flutter_local_notifications`
-/// with 4 channels (alerts, overshoot, silent backup, high-priority backup failure).
+/// with 3 Rev 6.32 channels (alerts, silent backup, high-priority backup failure).
 class AndroidNotificationService implements NotificationService {
   AndroidNotificationService({FlutterLocalNotificationsPlugin? plugin})
       : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
@@ -19,13 +19,6 @@ class AndroidNotificationService implements NotificationService {
     AppText.notifChannelAlertsName,
     description: 'Daily overdue and collateral risk notifications',
     importance: Importance.defaultImportance,
-  );
-
-  static const _overshootChannel = AndroidNotificationChannel(
-    AppNotificationChannels.overshoot,
-    AppText.notifChannelOvershootName,
-    description: 'High-priority collateral overshoot alerts',
-    importance: Importance.high,
   );
 
   static const _backupChannel = AndroidNotificationChannel(
@@ -72,7 +65,6 @@ class AndroidNotificationService implements NotificationService {
           AndroidFlutterLocalNotificationsPlugin>();
       if (android == null) return;
       await android.createNotificationChannel(_alertsChannel);
-      await android.createNotificationChannel(_overshootChannel);
       await android.createNotificationChannel(_backupChannel);
       await android.createNotificationChannel(_backupFailedChannel);
     } on Object {
@@ -114,12 +106,6 @@ class AndroidNotificationService implements NotificationService {
   ) async {
     await ensureChannels();
     final androidDetails = switch (channelId) {
-      AppNotificationChannels.overshoot => const AndroidNotificationDetails(
-          AppNotificationChannels.overshoot,
-          AppText.notifChannelOvershootName,
-          importance: Importance.high,
-          priority: Priority.high,
-        ),
       AppNotificationChannels.backup => const AndroidNotificationDetails(
           AppNotificationChannels.backup,
           AppText.notifChannelBackupName,

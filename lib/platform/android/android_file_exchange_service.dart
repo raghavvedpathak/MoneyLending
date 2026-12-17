@@ -5,10 +5,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/domain/exceptions.dart';
 import '../../core/platform/platform_interfaces.dart';
+import '../../core/ui/app_text.dart';
 
 /// Android Storage Access Framework (SAF) + Share sheet implementation of
-/// [FileExchangeService] (B-SPIKE-1, R63-7, R69-3, R615-4).
+/// [FileExchangeService] (B-SPIKE-1, D64, D78, D86, D87).
 ///
 /// Never requests broad storage permissions; uses `com.moneylending/saf_backup`
 /// MethodChannel for persisted `ACTION_OPEN_DOCUMENT_TREE` backup folders,
@@ -37,9 +39,16 @@ class AndroidFileExchangeService implements FileExchangeService {
     if (res == null) return null;
     final uri = res['uri'] as String?;
     if (uri == null || uri.isEmpty) return null;
+
+    // D78 / B-SPIKE-1(e): reject any tree other than Documents or Documents/MoneyLending.
+    final isValidDocuments = res['isValidDocumentsFolder'] as bool? ?? true;
+    if (!isValidDocuments) {
+      throw const BackupFolderException('not_documents_folder');
+    }
+
     return BackupFolderRef(
       uriOrPath: uri,
-      displayName: (res['displayName'] as String?) ?? 'Backup folder',
+      displayName: (res['displayName'] as String?) ?? AppText.backupFolderLabel,
     );
   }
 
@@ -70,6 +79,36 @@ class AndroidFileExchangeService implements FileExchangeService {
             sizeBytes: (item['sizeBytes'] as num?)?.toInt() ?? 0,
           ),
     ];
+  }
+
+  @override
+  Future<List<String>> listSubfolders(
+    BackupFolderRef ref,
+    String subfolder,
+  ) async {
+    final rawList = await _safChannel.invokeListMethod<String>(
+      'listSubfolders',
+      {'treeUri': ref.uriOrPath, 'subfolder': subfolder},
+    );
+    return rawList ?? const [];
+  }
+
+  @override
+  Future<void> copyToAppFile(
+    BackupFolderRef ref,
+    String subfolder,
+    String name,
+    String destPath,
+  ) async {
+    await _safChannel.invokeMethod<void>(
+      'copyToAppFile',
+      {
+        'treeUri': ref.uriOrPath,
+        'subfolder': subfolder,
+        'name': name,
+        'destPath': destPath,
+      },
+    );
   }
 
   @override

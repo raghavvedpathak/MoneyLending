@@ -3,11 +3,11 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'backup_dtos.freezed.dart';
 part 'backup_dtos.g.dart';
 
-/// Wire format 1.6 Backup DTOs (R610-5, D5, D17, D18, D31, R66-11).
+/// Wire format 1.6 Backup DTOs (D5, D17, D18, D31, D52, D67, D75, D81, D84, D91).
 ///
 /// Strictly separated from domain models in `core/domain/` and contains
 /// zero occurrences of the banned float keyword (`num` is used and decoded
-/// via `BackupDecode` D52 converters at the repository boundary).
+/// via `BackupDecode` D52 converters at the boundary).
 
 @freezed
 abstract class BackupSettings with _$BackupSettings {
@@ -16,6 +16,7 @@ abstract class BackupSettings with _$BackupSettings {
     String? phone,
     @Default('') String address,
     @Default(0) num defaultInterestRate,
+    String? defaultItemCategory, // D81: nullable on import (absent keeps device value)
   }) = _BackupSettings;
 
   factory BackupSettings.fromJson(Map<String, Object?> json) =>
@@ -99,6 +100,7 @@ abstract class BackupItem with _$BackupItem {
     @Default(0) num lendPercentage,
     @Default(0) num lendableAmount,
     String? sourceItemId,
+    int? sortOrder, // D75: nullable on import (absent takes position in file)
     @Default(<BackupItemImage>[]) List<BackupItemImage> images,
   }) = _BackupItem;
 
@@ -113,7 +115,7 @@ abstract class BackupPayment with _$BackupPayment {
     String? recordId,
     required num amount,
     required String date,
-    String? notes,
+    String? notes, // D67: optional payment note
     @Default(0) num interestPaid,
     @Default(0) num principalPaid,
     @Default('') String paymentId,
@@ -175,10 +177,35 @@ abstract class BackupAuditEntry with _$BackupAuditEntry {
     Object? changedAt,
     String? oldValue,
     String? newValue,
+    String? prevHash, // D91: nullable chain link
+    String? hash, // D91: nullable SHA-256 entry hash
   }) = _BackupAuditEntry;
 
   factory BackupAuditEntry.fromJson(Map<String, Object?> json) =>
       _$BackupAuditEntryFromJson(json);
+}
+
+/// Trailing integrity manifest written LAST in every 1.6 backup JSON (D84).
+@freezed
+abstract class BackupManifest with _$BackupManifest {
+  const factory BackupManifest({
+    required int borrowerCount,
+    required int lenderCount,
+    required int recordCount,
+    required int itemCount,
+    required int itemImageCount,
+    required int paymentCount,
+    required int auditCount,
+    required int retiredIdCount,
+    required int principalSumPaise,
+    required int paymentAmountSumPaise,
+    required int interestPaidSumPaise,
+    required int dataRevision,
+    required String payloadSha256,
+  }) = _BackupManifest;
+
+  factory BackupManifest.fromJson(Map<String, Object?> json) =>
+      _$BackupManifestFromJson(json);
 }
 
 @freezed
@@ -193,6 +220,7 @@ abstract class BackupWrapper with _$BackupWrapper {
     @Default(<BackupRecord>[]) List<BackupRecord> records,
     @Default(<BackupRetiredId>[]) List<BackupRetiredId> retiredIds,
     List<BackupAuditEntry>? auditLog,
+    BackupManifest? manifest, // D84: nullable, always written last
   }) = _BackupWrapper;
 
   factory BackupWrapper.fromJson(Map<String, Object?> json) =>

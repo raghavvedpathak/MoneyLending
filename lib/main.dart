@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_launchers.dart';
 import 'app/bootstrap.dart';
@@ -17,6 +18,7 @@ import 'core/data/backup/backup_restore_service.dart';
 import 'core/data/database/database.dart';
 import 'core/data/providers/repository_providers.dart';
 import 'core/domain/exceptions.dart';
+import 'core/navigation/app_route.dart';
 import 'core/pdf/temp_share_cleanup.dart';
 import 'core/platform/platform_interfaces.dart';
 import 'core/platform/platform_providers.dart';
@@ -207,6 +209,8 @@ Future<void> _launchApp() async {
           final coordinator = container.read(backupCoordinatorProvider);
           await coordinator.ensureDefaultBackupFolderOnStartup();
           await coordinator.runAutoBackupOnLaunch();
+
+          await _maybeShowFirstRunPinPrompt(container);
         },
       ),
     );
@@ -214,6 +218,47 @@ Future<void> _launchApp() async {
     await _showUnreadableDatabaseScreen(container, imagesRootPath);
   } on DatabaseCipherMissingException {
     await _showUnreadableDatabaseScreen(container, imagesRootPath);
+  }
+}
+
+Future<void> _maybeShowFirstRunPinPrompt(ProviderContainer container) async {
+  try {
+    final settings =
+        await container.read(settingsRepositoryProvider).getSettingsOnce();
+    if (settings.appLockEnabled || settings.lockPromptDismissed) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    const shownKey = 'first_run_pin_prompt_shown';
+    if (prefs.getBool(shownKey) ?? false) return;
+    await prefs.setBool(shownKey, true);
+
+    final dialogCtx = rootNavigatorKey.currentContext;
+    if (dialogCtx == null || !dialogCtx.mounted) return;
+    final goSetPin = await showAppDialog<bool>(
+      context: dialogCtx,
+      builder: (ctx) => AppDialog.alert(
+        title: const Text(AppText.appLockFirstRunTitle),
+        description: const Text(AppText.appLockFirstRunMessage),
+        actions: [
+          AppButton.ghost(
+            onPressed: () => closeAppModal<bool>(ctx, false),
+            child: const Text(AppText.actionNotNow),
+          ),
+          AppButton(
+            onPressed: () => closeAppModal<bool>(ctx, true),
+            child: const Text(AppText.actionSetPin),
+          ),
+        ],
+      ),
+    );
+    if (goSetPin == true) {
+      final navCtx = rootNavigatorKey.currentContext;
+      if (navCtx != null && navCtx.mounted) {
+        GoRouter.of(navCtx).go(AppRoute.settings.path);
+      }
+    }
+  } on Object {
+    // Non-fatal in headless tests or before navigator mounts.
   }
 }
 

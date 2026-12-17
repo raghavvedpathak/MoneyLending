@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/domain/backup_models.dart';
-import '../../../core/domain/money.dart';
-import '../../../core/format/format.dart';
 import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 
-/// Displays the D39 / D60 pre-restore confirmation summary before
-/// running a replace-all restore from a folder backup or imported JSON file.
+/// Displays the D39 / D60 / D84 / D91 pre-restore confirmation summary before
+/// running a replace-all restore from a folder backup or imported file.
 Future<bool> showRestorePreviewDialog(
   BuildContext context,
   RestorePreview preview,
@@ -20,29 +18,16 @@ Future<bool> showRestorePreviewDialog(
       final hasLost =
           preview.lostRecordCount > 0 || preview.lostPaymentCount > 0;
       final versionStr = preview.sourceVersion != null
-          ? '${preview.sourceVersion!.major}.${preview.sourceVersion!.minor}'
-          : 'Legacy (< 1.2)';
+          ? preview.sourceVersion.toString()
+          : AppText.restorePreviewLegacyVersion;
       final exportedStr = (preview.exportedAt == null ||
               preview.exportedAt!.trim().isEmpty)
           ? AppText.emptyValueDash
           : preview.exportedAt!.trim();
 
-      final lostRecLabel =
-          preview.lostRecordCount == 1 ? 'record' : 'records';
-      final lostPayLabel =
-          preview.lostPaymentCount == 1 ? 'payment' : 'payments';
-      final roundedLabel =
-          preview.roundedValueCount == 1 ? 'value' : 'values';
-      final resplitLabel = preview.resplitActiveRecordCount == 1
-          ? 'active record has'
-          : 'active records have';
-      final settledLabel = preview.settledSplitMismatchCount == 1
-          ? 'settled record keeps its'
-          : 'settled records keep their';
-
       return AppDialog(
         key: const Key('restore_preview_dialog'),
-        title: const Text('Confirm Restore'),
+        title: const Text(AppText.restorePreviewTitle),
         actions: [
           AppButton.ghost(
             key: const Key('restore_preview_cancel'),
@@ -82,9 +67,8 @@ Future<bool> showRestorePreviewDialog(
                       Expanded(
                         child: Text(
                           AppText.importReplacesAllWarning,
-                          style: theme.textTheme.bodySmall?.copyWith(
+                          style: theme.textTheme.labelMedium?.copyWith(
                             color: colors.red,
-                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
@@ -92,49 +76,115 @@ Future<bool> showRestorePreviewDialog(
                   ),
                 ),
                 const Gap(AppTokens.space12),
-                _PreviewRow(label: 'Source', value: preview.sourceLabel),
-                _PreviewRow(label: 'Format version', value: versionStr),
-                _PreviewRow(label: 'Exported at', value: exportedStr),
+                _PreviewRow(
+                  label: AppText.restorePreviewSourceLabel,
+                  value: preview.sourceLabel,
+                ),
+                _PreviewRow(
+                  label: AppText.restorePreviewFormatLabel,
+                  value: versionStr,
+                ),
+                _PreviewRow(
+                  label: AppText.restorePreviewExportedAtLabel,
+                  value: exportedStr,
+                ),
+                if (!preview.hasManifest) ...[
+                  const Gap(AppTokens.space8),
+                  Container(
+                    key: const Key('restore_preview_no_manifest_note'),
+                    padding: const EdgeInsets.all(AppTokens.space8),
+                    decoration: BoxDecoration(
+                      color: colors.amberContainer,
+                      borderRadius: BorderRadius.circular(AppTokens.radius8),
+                    ),
+                    child: Text(
+                      AppText.backupNoIntegrityManifestNote,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.amber,
+                      ),
+                    ),
+                  ),
+                ],
+                if (preview.auditChainIssueCount > 0) ...[
+                  const Gap(AppTokens.space8),
+                  Container(
+                    key: const Key('restore_preview_audit_chain_note'),
+                    padding: const EdgeInsets.all(AppTokens.space8),
+                    decoration: BoxDecoration(
+                      color: colors.amberContainer,
+                      borderRadius: BorderRadius.circular(AppTokens.radius8),
+                    ),
+                    child: Text(
+                      AppText.formatRestoreAuditChainIssues(
+                        preview.auditChainModifiedCount,
+                        preview.auditChainBrokenLinkCount,
+                      ),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.amber,
+                      ),
+                    ),
+                  ),
+                ] else if (preview.auditChainUnhashedLegacy) ...[
+                  const Gap(AppTokens.space8),
+                  Container(
+                    key: const Key('restore_preview_audit_chain_note'),
+                    padding: const EdgeInsets.all(AppTokens.space8),
+                    decoration: BoxDecoration(
+                      color: colors.amberContainer,
+                      borderRadius: BorderRadius.circular(AppTokens.radius8),
+                    ),
+                    child: Text(
+                      AppText.restorePreviewAuditUnhashedNote,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ],
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     vertical: AppTokens.space8,
                   ),
                   child: Divider(
-                    height: 1,
-                    thickness: 1,
+                    height: AppTokens.elevation1,
+                    thickness: AppTokens.elevation1,
                     color: colors.borderSubtle,
                   ),
                 ),
                 Text(
-                  'Incoming vs Current Data',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  AppText.restorePreviewComparisonHeading,
+                  style: theme.textTheme.labelLarge,
                 ),
                 const Gap(AppTokens.space8),
                 _PreviewRow(
                   label: AppText.reportTabBorrowers,
-                  value:
-                      '${preview.incomingBorrowerCount} incoming (currently ${preview.existingBorrowerCount})',
+                  value: AppText.formatIncomingVsCurrent(
+                    preview.incomingBorrowerCount,
+                    preview.existingBorrowerCount,
+                  ),
                 ),
                 _PreviewRow(
                   label: AppText.reportTabLenders,
-                  value:
-                      '${preview.incomingLenderCount} incoming (currently ${preview.existingLenderCount})',
+                  value: AppText.formatIncomingVsCurrent(
+                    preview.incomingLenderCount,
+                    preview.existingLenderCount,
+                  ),
                 ),
                 _PreviewRow(
-                  label: 'Records',
-                  value:
-                      '${preview.incomingRecordCount} incoming (currently ${preview.existingRecordCount})',
+                  label: AppText.restorePreviewRecordsLabel,
+                  value: AppText.formatIncomingVsCurrent(
+                    preview.incomingRecordCount,
+                    preview.existingRecordCount,
+                  ),
                 ),
                 _PreviewRow(
                   label: AppText.pdfPaymentsLabel,
-                  value:
-                      '${preview.incomingPaymentCount} incoming (currently ${preview.existingPaymentCount})',
+                  value: AppText.formatIncomingVsCurrent(
+                    preview.incomingPaymentCount,
+                    preview.existingPaymentCount,
+                  ),
                 ),
                 _PreviewRow(
-                  label: 'Photos referenced',
-                  value: '${preview.incomingPhotoCount}',
+                  label: AppText.restorePreviewPhotosReferencedLabel,
+                  value: preview.incomingPhotoCount.toString(),
                 ),
                 if (hasLost) ...[
                   const Gap(AppTokens.space12),
@@ -149,15 +199,17 @@ Future<bool> showRestorePreviewDialog(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'Data on this device not in backup will be removed:',
-                          style: theme.textTheme.bodySmall?.copyWith(
+                          AppText.restorePreviewLostHeading,
+                          style: theme.textTheme.labelMedium?.copyWith(
                             color: colors.red,
-                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         const Gap(AppTokens.space4),
                         Text(
-                          '${preview.lostRecordCount} $lostRecLabel and ${preview.lostPaymentCount} $lostPayLabel will be lost.',
+                          AppText.formatRestoreLostSummary(
+                            preview.lostRecordCount,
+                            preview.lostPaymentCount,
+                          ),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.red,
                           ),
@@ -165,7 +217,7 @@ Future<bool> showRestorePreviewDialog(
                         if (preview.isLostCountApproximate) ...[
                           const Gap(AppTokens.space4),
                           Text(
-                            'Count is approximate because this pre-1.6 backup lacks internal UUIDs.',
+                            AppText.restorePreviewApproximateLostNote,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.red,
                             ),
@@ -178,7 +230,7 @@ Future<bool> showRestorePreviewDialog(
                 if (preview.roundedValueCount > 0) ...[
                   const Gap(AppTokens.space8),
                   Text(
-                    'Rounded ${preview.roundedValueCount} $roundedLabel from decimal legacy figures.',
+                    AppText.formatRestoreRoundedNote(preview.roundedValueCount),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -198,24 +250,29 @@ Future<bool> showRestorePreviewDialog(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          '${preview.resplitActiveRecordCount} $resplitLabel payment splits updated to chronological oldest-first rules:',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
+                          AppText.formatRestoreResplitHeading(
+                            preview.resplitActiveRecordCount,
+                          ),
+                          style: theme.textTheme.labelMedium?.copyWith(
                             color: theme.colorScheme.onSurface,
                           ),
                         ),
                         const Gap(AppTokens.space4),
                         Text(
-                          'Before total due: ${formatCurrency(preview.beforeTotalDue)}',
-                        ),
-                        Text(
-                          'After total due: ${formatCurrency(preview.afterTotalDue)}',
-                        ),
-                        Text(
-                          'Change: ${_formatSignedDelta(preview.deltaTotalDue)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                          AppText.formatRestoreBeforeTotalDue(
+                            preview.beforeTotalDue,
                           ),
+                        ),
+                        Text(
+                          AppText.formatRestoreAfterTotalDue(
+                            preview.afterTotalDue,
+                          ),
+                        ),
+                        Text(
+                          AppText.formatRestoreDeltaTotalDue(
+                            preview.deltaTotalDue,
+                          ),
+                          style: theme.textTheme.labelLarge,
                         ),
                       ],
                     ),
@@ -224,7 +281,9 @@ Future<bool> showRestorePreviewDialog(
                 if (preview.settledSplitMismatchCount > 0) ...[
                   const Gap(AppTokens.space8),
                   Text(
-                    '${preview.settledSplitMismatchCount} $settledLabel original payment splits untouched.',
+                    AppText.formatRestoreSettledMismatchNote(
+                      preview.settledSplitMismatchCount,
+                    ),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -232,7 +291,9 @@ Future<bool> showRestorePreviewDialog(
                 ],
                 const Gap(AppTokens.space12),
                 Text(
-                  'Safety copy folder: ${preview.safetyDirectoryPath}',
+                  AppText.formatRestoreSafetyFolder(
+                    preview.safetyDirectoryPath,
+                  ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -247,12 +308,6 @@ Future<bool> showRestorePreviewDialog(
   return result == true;
 }
 
-String _formatSignedDelta(Money delta) {
-  if (delta.isNegative) return formatCurrency(delta);
-  if (delta.isPositive) return '+${formatCurrency(delta)}';
-  return formatCurrency(Money.zero);
-}
-
 class _PreviewRow extends StatelessWidget {
   const _PreviewRow({
     required this.label,
@@ -265,13 +320,16 @@ class _PreviewRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    const labelWidth =
+        AppTokens.space48 + AppTokens.space48 + AppTokens.space32;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: AppTokens.space2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const SizedBox(width: AppTokens.space2),
           SizedBox(
-            width: 130,
+            width: labelWidth,
             child: Text(
               label,
               style: theme.textTheme.bodySmall?.copyWith(
@@ -282,9 +340,7 @@ class _PreviewRow extends StatelessWidget {
           Expanded(
             child: Text(
               value,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w500,
-              ),
+              style: theme.textTheme.labelMedium,
             ),
           ),
         ],

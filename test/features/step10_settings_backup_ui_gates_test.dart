@@ -18,6 +18,7 @@ import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
 import 'package:money_lending/core/security/app_lock_controller.dart';
+import 'package:money_lending/core/security/pin_hasher.dart';
 import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/features/settings/ui/settings_screen.dart';
@@ -93,6 +94,7 @@ void main() {
         imagesRootPathProvider.overrideWithValue(imagesRootPath),
         fileExchangeServiceProvider.overrideWithValue(fakeExchange),
         pinSecureStorageProvider.overrideWithValue(fakePinStore),
+        pinPbkdf2IterationsProvider.overrideWithValue(1000),
         appLockServiceProvider.overrideWithValue(fakeLockSvc),
         screenSecurityServiceProvider.overrideWithValue(fakeScreenSec),
       ],
@@ -159,6 +161,15 @@ void main() {
       if (i >= 6 && !coord.isBusy) break;
     }
     await tester.pumpAndSettle();
+  }
+
+  Future<void> waitForAsyncUi(WidgetTester tester, {int steps = 12}) async {
+    for (int i = 0; i < steps; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pumpAndSettle();
+    }
   }
 
   group('Step 10 — Settings UI, Reminder Banner, Clear All Data & Reset App', () {
@@ -244,7 +255,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Subsequent folder change skips first-time notice
+        // D78: Healthy folder hides "Choose folder again" (no "Change folder" button).
+        expect(
+          find.byKey(const Key('settings_choose_folder_button')),
+          findsNothing,
+        );
+
+        // When folder permission/folder errors on non-Windows, "Choose folder again"
+        // appears and skips the first-time notice.
+        await container.read(settingsRepositoryProvider).updateBackupMetadata(
+              lastBackupError: 'Folder permission lost',
+            );
+        await tester.pumpAndSettle();
         fakeExchange.nextPickedFolder = null;
         await scrollAndTap(
           tester,
@@ -254,10 +276,33 @@ void main() {
           find.byKey(const Key('backup_folder_first_notice_continue')),
           findsNothing,
         );
+        await container.read(settingsRepositoryProvider).updateBackupMetadata(
+              clearLastBackupError: true,
+            );
+        await tester.pumpAndSettle();
 
         await scrollAndTap(
           tester,
           find.byKey(const Key('settings_backup_now_button')),
+        );
+        // D83 first-time backup encryption setup runs automatically on first backup.
+        expect(
+          find.byKey(const Key('backup_encryption_setup_dialog')),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.byKey(const Key('backup_setup_skip_password_btn')),
+        );
+        await waitForAsyncUi(tester);
+        final codeDisplay = tester.widget<SelectableText>(
+          find.byKey(const Key('backup_recovery_code_display')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('backup_setup_confirm_code_field')),
+          codeDisplay.data!,
+        );
+        await tester.tap(
+          find.byKey(const Key('backup_setup_confirm_code_btn')),
         );
         await waitForCoordinatorIdle(tester, container);
         expect(find.byKey(const Key('backup_reminder_banner')), findsNothing);
@@ -305,9 +350,11 @@ void main() {
               name: 'Kept Shop',
               defaultInterestRate: 300,
             );
-        await container
-            .read(appLockControllerProvider.notifier)
-            .enableWithPin(pin: '2468');
+        await tester.runAsync(
+          () => container
+              .read(appLockControllerProvider.notifier)
+              .enableWithPin(pin: '2468'),
+        );
         await db.into(db.itemRates).insert(
               ItemRatesCompanion.insert(
                 id: 'rate-1',
@@ -373,9 +420,11 @@ void main() {
               name: 'Resettable Shop',
               defaultInterestRate: 450,
             );
-        await container
-            .read(appLockControllerProvider.notifier)
-            .enableWithPin(pin: '1357');
+        await tester.runAsync(
+          () => container
+              .read(appLockControllerProvider.notifier)
+              .enableWithPin(pin: '1357'),
+        );
         await db.into(db.itemRates).insert(
               ItemRatesCompanion.insert(
                 id: 'rate-1',
@@ -514,6 +563,22 @@ void main() {
 
   group('Step 10 — App Lock, Exponential Lockout, Inactivity & Gate', () {
     test(
+      'D91 PinHasher stores structured PBKDF2-HMAC-SHA256 (>= 210,000 iter) in compute()',
+      () async {
+        expect(PinHasher.minIterations, greaterThanOrEqualTo(210000));
+        final recordJson = await PinHasher.hashPin('2468');
+        final decoded = jsonDecode(recordJson) as Map<String, Object?>;
+        expect(decoded['v'], equals(2));
+        expect(decoded['alg'], equals('pbkdf2-hmac-sha256'));
+        expect((decoded['iter'] as num).toInt(), greaterThanOrEqualTo(210000));
+        expect(base64Decode(decoded['salt'] as String).length, equals(16));
+        expect(base64Decode(decoded['hash'] as String).length, equals(32));
+        expect(await PinHasher.verifyPin('2468', recordJson), isTrue);
+        expect(await PinHasher.verifyPin('0000', recordJson), isFalse);
+      },
+    );
+
+    test(
       'PIN lockout schedule: 5 wrong = 30s, doubles to 60s/120s/240s/480s, max 15 min = 900s',
       () {
         expect(pinLockoutSchedule(4), equals(0));
@@ -546,7 +611,7 @@ void main() {
           '2468',
         );
         await tester.tap(find.byKey(const Key('set_pin_save_button')));
-        await tester.pumpAndSettle();
+        await waitForAsyncUi(tester);
         expect(fakeScreenSec.lastSecureEnabled, isTrue);
 
         await scrollAndTap(
@@ -558,7 +623,7 @@ void main() {
           '9999',
         );
         await tester.tap(find.byKey(const Key('disable_pin_confirm_button')));
-        await tester.pumpAndSettle();
+        await waitForAsyncUi(tester);
         expect(find.byKey(const Key('disable_pin_error')), findsOneWidget);
         await tester.tap(find.text(AppText.actionCancel));
         await tester.pumpAndSettle();
@@ -582,7 +647,7 @@ void main() {
             '0000',
           );
           await tester.tap(find.byKey(const Key('lock_gate_unlock_button')));
-          await tester.pumpAndSettle();
+          await waitForAsyncUi(tester);
         }
         expect(
           find.byKey(const Key('lock_gate_lockout_banner')),
@@ -630,7 +695,7 @@ void main() {
         await tester.ensureVisible(unlockBtn);
         await tester.pumpAndSettle();
         await tester.tap(unlockBtn);
-        await tester.pumpAndSettle();
+        await waitForAsyncUi(tester);
         expect(
           container.read(appLockControllerProvider).isLocked,
           isFalse,
@@ -660,9 +725,11 @@ void main() {
             body: Center(child: Text('Unlocked Home')),
           ),
         );
-        await container
-            .read(appLockControllerProvider.notifier)
-            .enableWithPin(pin: '2468');
+        await tester.runAsync(
+          () => container
+              .read(appLockControllerProvider.notifier)
+              .enableWithPin(pin: '2468'),
+        );
         container.read(appLockControllerProvider.notifier).lockNow();
         await tester.pumpAndSettle();
 
