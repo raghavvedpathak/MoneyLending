@@ -25,6 +25,10 @@ abstract final class AppText {
   static const String tabLenders = 'Lenders';
   static const String tabReports = 'Reports';
   static const String tabSettings = 'Settings';
+  static const String navNewRecordShortcut = 'Ctrl+N';
+  static const String navSectionCore = 'CORE';
+  static const String navSectionSystem = 'SYSTEM';
+  static const String navOfflineEncryptedBadge = 'Offline · Encrypted';
 
   // Actions
   static const String actionSave = 'Save';
@@ -634,7 +638,11 @@ abstract final class AppText {
   static const String financialsSummaryTitle = 'Financials Summary';
   static const String repaymentProgressLabel = 'Repayment Progress';
   static const String noPaymentsYet = 'No payments recorded yet';
+  static const String itemSpecAtLendingLabel = 'Value at lending';
+  static const String itemSpecLendableLabel = 'Lendable';
   static const String noHistoryYet = 'No history entries yet';
+  static const String tooltipShowHistory = 'Show history';
+  static const String tooltipHideHistory = 'Hide history';
   static const String tooltipDeletePayment = 'Delete payment';
   static const String fieldAmountRequired = 'Amount *';
   static const String fieldPaymentDate = 'Payment date';
@@ -717,6 +725,33 @@ abstract final class AppText {
     final numLabel = hasHalf ? '$wholeMonths.5' : '$wholeMonths';
     final isOne = !hasHalf && wholeMonths == 1;
     return '$numLabel ${isOne ? 'month' : 'months'}';
+  }
+
+  static String formatCalendarMonthsAndDays(int months, int days) {
+    final safeMonths = months < 0 ? 0 : months;
+    final safeDays = days < 0 ? 0 : days;
+    final monthWord = safeMonths == 1 ? 'month' : 'months';
+    if (safeDays == 0) {
+      return '$safeMonths $monthWord';
+    }
+    final dayWord = safeDays == 1 ? 'day' : 'days';
+    return '$safeMonths $monthWord $safeDays $dayWord';
+  }
+
+  static String formatAccruedInterestPeriodLabel({
+    required int months,
+    required int days,
+    required int halfMonths,
+    required DateOnly startDate,
+    required DateOnly endDate,
+  }) {
+    final range = '${formatDate(startDate)} → ${formatDate(endDate)}';
+    if (days <= 0) {
+      return '${formatCalendarMonthsAndDays(months, 0)} ($range)';
+    }
+    final calendar = formatCalendarMonthsAndDays(months, days);
+    final billed = formatHalfMonthsDuration(halfMonths);
+    return '$calendar · $billed billed ($range)';
   }
 
   static String formatRecordInterestSummary({
@@ -1552,6 +1587,10 @@ abstract final class AppText {
     profitSectionUnlinked,
     profitColInterestEarned,
     profitColInterestCost,
+    itemSpecAtLendingLabel,
+    itemSpecLendableLabel,
+    tooltipShowHistory,
+    tooltipHideHistory,
     backupFolderLabel,
     actionChooseFolderAgain,
     errorChooseDocumentsFolder,

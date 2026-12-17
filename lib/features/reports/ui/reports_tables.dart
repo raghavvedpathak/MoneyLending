@@ -634,7 +634,133 @@ class ReportsProfitTab extends ConsumerWidget {
               ],
             ),
           )
-        else
+        else if (windowClassOf(context).isCompact) ...[
+          for (final row in rows) ...[
+            AppGlassCard(
+              key: ValueKey('profit_deal_row_${row.deal.primaryRecord.id}'),
+              padding: const EdgeInsets.all(AppTokens.space16),
+              onTap: () => context.push(
+                AppRoute.recordDetail(row.deal.primaryRecord.id).path,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              AppText.formatPartyAndTransactionId(
+                                row.deal.primaryRecord.transactionId,
+                                row.primaryPartyName,
+                              ),
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            if (row.linkedLenderNames.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: AppTokens.space2,
+                                ),
+                                child: Text(
+                                  AppText.formatProfitLinkedLenders(
+                                    row.linkedLenderNames,
+                                  ),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const Gap(AppTokens.space8),
+                      AppBadge.secondary(
+                        child: Text(
+                          row.deal.isFinal
+                              ? AppText.profitStatusFinal
+                              : AppText.profitStatusInterim,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Gap(AppTokens.space12),
+                  AppKpiGrid(
+                    items: [
+                      AppKpiTileData(
+                        label: AppText.profitAccruedLabel,
+                        value: formatCurrency(row.deal.accruedProfit),
+                        valueColor: _signedMoneyColor(
+                          row.deal.accruedProfit,
+                          semantic,
+                        ),
+                      ),
+                      AppKpiTileData(
+                        label: AppText.profitCashLabel,
+                        value: formatCurrency(row.deal.cashProfit),
+                        valueColor: _signedMoneyColor(
+                          row.deal.cashProfit,
+                          semantic,
+                        ),
+                      ),
+                      AppKpiTileData(
+                        label: AppText.profitColInterestEarned,
+                        value: formatCurrency(row.deal.interestEarned),
+                      ),
+                      AppKpiTileData(
+                        label: AppText.profitColInterestCost,
+                        value: formatCurrency(row.deal.interestCost),
+                      ),
+                      if (row.deal.writtenOff.isPositive)
+                        AppKpiTileData(
+                          label: AppText.profitWrittenOffLabel,
+                          value: formatCurrency(row.deal.writtenOff),
+                          valueColor: semantic.red,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Gap(AppTokens.space8),
+          ],
+          AppGlassCard(
+            tonal: true,
+            padding: const EdgeInsets.all(AppTokens.space16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  AppText.profitSubtotalLabel,
+                  style: theme.textTheme.titleSmall,
+                ),
+                const Gap(AppTokens.space8),
+                AppKpiGrid(
+                  items: [
+                    AppKpiTileData(
+                      label: AppText.profitAccruedLabel,
+                      value: formatCurrency(totals.accruedProfit),
+                      valueColor: _signedMoneyColor(
+                        totals.accruedProfit,
+                        semantic,
+                      ),
+                    ),
+                    AppKpiTileData(
+                      label: AppText.profitCashLabel,
+                      value: formatCurrency(totals.cashProfit),
+                      valueColor: _signedMoneyColor(
+                        totals.cashProfit,
+                        semantic,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ] else
           _HorizontalReportTableCard(
             minTableWidth: tableMinWidth,
             columns: _columns,
@@ -962,96 +1088,136 @@ class ReportsOverdueTab extends StatelessWidget {
             )
           else
             for (final row in rows) ...[
-              AppGlassCard(
-                key: ValueKey('overdue_row_${row.record.id}'),
-                padding: EdgeInsets.zero,
-                onTap: () => context.push(
-                  AppRoute.recordDetail(row.record.id).path,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppTokens.space16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: AppTokens.space8,
-                        runSpacing: AppTokens.space4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+              Builder(
+                builder: (context) {
+                  final highScale =
+                      MediaQuery.textScalerOf(context).scale(14.0) >= 18.0;
+                  final stackDue =
+                      windowClassOf(context).isCompact || highScale;
+                  final isBreached = row.reasons.contains(
+                    OverdueReason.collateralBreachedNow,
+                  );
+                  final dueColor = isBreached ? semantic.red : semantic.amber;
+                  final dueCell = AppMetricCell(
+                    alignment: stackDue
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.end,
+                    label: RecordLabels.forType(row.record.type).totalDueLabel,
+                    value: formatCurrency(row.totalDue),
+                    valueColor: dueColor,
+                  );
+
+                  return AppGlassCard(
+                    key: ValueKey('overdue_row_${row.record.id}'),
+                    padding: EdgeInsets.zero,
+                    borderColor: dueColor.withValues(alpha: 0.45),
+                    onTap: () => context.push(
+                      AppRoute.recordDetail(row.record.id).path,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppTokens.space16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            AppText.formatPartyNameOrId(
-                              row.partyName,
-                              row.partyDisplayId,
-                            ),
-                            style: theme.textTheme.titleSmall,
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(
+                                      spacing: AppTokens.space8,
+                                      runSpacing: AppTokens.space4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          AppText.formatPartyNameOrId(
+                                            row.partyName,
+                                            row.partyDisplayId,
+                                          ),
+                                          style: theme.textTheme.titleSmall,
+                                        ),
+                                        AppBadge.secondary(
+                                          child: Text(
+                                            RecordLabels.forType(
+                                              row.record.type,
+                                            ).typeLabel,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const Gap(AppTokens.space4),
+                                    Text(
+                                      row.record.transactionId,
+                                      style:
+                                          theme.textTheme.labelMedium?.copyWith(
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (!stackDue) ...[
+                                const Gap(AppTokens.space12),
+                                Flexible(child: dueCell),
+                              ],
+                            ],
                           ),
-                          AppBadge.secondary(
-                            child: Text(
-                              RecordLabels.forType(row.record.type).typeLabel,
+                          if (stackDue) ...[
+                            const Gap(AppTokens.space8),
+                            dueCell,
+                          ],
+                          if (row.hasCollateralReason &&
+                              row.collateralValueToday != null &&
+                              row.totalDueIn2Months != null) ...[
+                            const Gap(AppTokens.space4),
+                            Text(
+                              AppText.formatOverdueCollateralFigures(
+                                totalDueToday: row.totalDue,
+                                collateralValueToday: row.collateralValueToday!,
+                                dateIn2Months: row.dateIn2Months,
+                                totalDueIn2Months: row.totalDueIn2Months!,
+                              ),
+                              key: ValueKey('overdue_figures_${row.record.id}'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontFeatures: AppTokens.tabularFigures,
+                              ),
                             ),
+                          ],
+                          if (row.hasNoActivityReason &&
+                              row.lastActivityDate != null) ...[
+                            const Gap(AppTokens.space4),
+                            Text(
+                              AppText.formatOverdueLastActivity(
+                                row.lastActivityDate!,
+                              ),
+                              key: ValueKey(
+                                'overdue_last_activity_${row.record.id}',
+                              ),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                          const Gap(AppTokens.space8),
+                          Wrap(
+                            spacing: AppTokens.space8,
+                            runSpacing: AppTokens.space4,
+                            children: [
+                              for (final reason in row.reasons)
+                                _OverdueReasonBadge(
+                                  label: _reasonLabel(reason),
+                                  isSevere: reason ==
+                                      OverdueReason.collateralBreachedNow,
+                                ),
+                            ],
                           ),
                         ],
                       ),
-                      const Gap(AppTokens.space4),
-                      Wrap(
-                        spacing: AppTokens.space12,
-                        runSpacing: AppTokens.space4,
-                        children: [
-                          Text(row.record.transactionId),
-                          Text(
-                            AppText.formatLabelAmount(
-                              RecordLabels.forType(row.record.type)
-                                  .totalDueLabel,
-                              row.totalDue,
-                            ),
-                            style: theme.textTheme.labelLarge,
-                          ),
-                        ],
-                      ),
-                      if (row.hasCollateralReason &&
-                          row.collateralValueToday != null &&
-                          row.totalDueIn2Months != null) ...[
-                        const Gap(AppTokens.space4),
-                        Text(
-                          AppText.formatOverdueCollateralFigures(
-                            totalDueToday: row.totalDue,
-                            collateralValueToday: row.collateralValueToday!,
-                            dateIn2Months: row.dateIn2Months,
-                            totalDueIn2Months: row.totalDueIn2Months!,
-                          ),
-                          key: ValueKey('overdue_figures_${row.record.id}'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontFeatures: AppTokens.tabularFigures,
-                          ),
-                        ),
-                      ],
-                      if (row.hasNoActivityReason &&
-                          row.lastActivityDate != null) ...[
-                        const Gap(AppTokens.space4),
-                        Text(
-                          AppText.formatOverdueLastActivity(
-                            row.lastActivityDate!,
-                          ),
-                          key: ValueKey('overdue_last_activity_${row.record.id}'),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                      const Gap(AppTokens.space8),
-                      Wrap(
-                        spacing: AppTokens.space8,
-                        runSpacing: AppTokens.space4,
-                        children: [
-                          for (final reason in row.reasons)
-                            _OverdueReasonBadge(
-                              label: _reasonLabel(reason),
-                              isSevere:
-                                  reason == OverdueReason.collateralBreachedNow,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
               const Gap(AppTokens.space8),
             ],

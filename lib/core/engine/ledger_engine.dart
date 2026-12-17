@@ -2,7 +2,8 @@
 // TABLE OF CONTENTS
 // ============================================================================
 // 1. NUMBERS: Money arithmetic extensions, mulDivRound, safe math, D52 converters
-// 2. DATES: addMonths, daysInMonth, daysBetween, getMonthsBetween, accrualEndDate
+// 2. DATES: addMonths, daysInMonth, daysBetween, getMonthsBetween,
+//    getCalendarMonthsAndDays, accrualEndDate
 // 3. ITEMS: fine weight, item value, lendable, totals, live item value, sub-form
 // 4. INTEREST AND PAYMENTS: calculateInterestForPeriod, monthly interest,
 //    allocatePayment, reallocatePayments, checkPaymentInsert, checkPaymentDelete,
@@ -503,6 +504,26 @@ int getHalfMonthsBetween(DateOnly start, DateOnly end) {
   return math.max(0, math.min(raw, maxHalfMonthsBound));
 }
 // endregion
+
+/// Returns exact calendar `(months, days)` elapsed from [start] to [end]
+/// using integer date arithmetic (zero `double`). Floors to `(0, 0)` if `end < start`.
+({int months, int days}) getCalendarMonthsAndDays(
+  DateOnly start,
+  DateOnly end,
+) {
+  if (end < start) return (months: 0, days: 0);
+
+  var months = (end.year - start.year) * 12 + (end.month - start.month);
+  final dayDiff = end.day - start.day;
+  if (dayDiff >= 0) {
+    return (months: months, days: dayDiff);
+  }
+
+  months -= 1;
+  final anchor = addMonths(start, months);
+  final days = daysBetween(anchor, end);
+  return (months: months, days: days < 0 ? 0 : days);
+}
 
 /// Effective accrual end date: `min(endDate, target, addMonths(startDate, 600))`.
 DateOnly accrualEndDate(LedgerRecord record, DateOnly target) {

@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
@@ -140,6 +142,19 @@ abstract final class AppTokens {
       offset: Offset(0, -3),
     ),
   ];
+  static const List<BoxShadow> floatingDockShadows = [
+    BoxShadow(
+      color: Color(0x14111827),
+      blurRadius: 24,
+      spreadRadius: -2,
+      offset: Offset(0, 8),
+    ),
+    BoxShadow(
+      color: Color(0x08111827),
+      blurRadius: 8,
+      offset: Offset(0, 2),
+    ),
+  ];
 
   // Touch Target & Icons
   static const double minTouchTarget = 48.0;
@@ -248,11 +263,16 @@ WindowClass windowClassOf(BuildContext context) {
 
 abstract final class AppIcons {
   static const IconData dashboard = Icons.space_dashboard_rounded;
+  static const IconData dashboardOutlined = Icons.space_dashboard_outlined;
   static const IconData ledger = Icons.receipt_long_rounded;
+  static const IconData ledgerOutlined = Icons.receipt_long_outlined;
   static const IconData borrowers = Icons.people_alt_rounded;
+  static const IconData borrowersOutlined = Icons.people_alt_outlined;
   static const IconData lenders = Icons.account_balance_rounded;
   static const IconData reports = Icons.insights_rounded;
+  static const IconData reportsOutlined = Icons.insights_outlined;
   static const IconData settings = Icons.tune_rounded;
+  static const IconData settingsOutlined = Icons.tune_outlined;
 
   static const IconData add = Icons.add_rounded;
   static const IconData edit = Icons.edit_rounded;
@@ -692,12 +712,12 @@ abstract final class AppTheme {
         }),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: colorScheme.surfaceContainerLowest,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         indicatorColor: colorScheme.primaryContainer,
         indicatorShape: const StadiumBorder(),
         elevation: 0,
-        height: 72,
+        height: 66,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
@@ -711,7 +731,7 @@ abstract final class AppTheme {
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return textTheme.labelSmall?.copyWith(
-            fontSize: 11.5,
+            fontSize: 11.0,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             color: selected
                 ? colorScheme.primary
@@ -720,7 +740,7 @@ abstract final class AppTheme {
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: colorScheme.surfaceContainerLowest,
+        backgroundColor: Colors.transparent,
         indicatorColor: colorScheme.primaryContainer,
         indicatorShape: const StadiumBorder(),
         selectedIconTheme: IconThemeData(
@@ -890,6 +910,7 @@ class AppGlassBar extends StatelessWidget {
   final Border? border;
   final BorderRadius? borderRadius;
   final List<BoxShadow>? boxShadow;
+  final bool frosted;
 
   const AppGlassBar({
     super.key,
@@ -898,6 +919,7 @@ class AppGlassBar extends StatelessWidget {
     this.border,
     this.borderRadius,
     this.boxShadow,
+    this.frosted = false,
   });
 
   @override
@@ -907,6 +929,39 @@ class AppGlassBar extends StatelessWidget {
     Widget content = child;
     if (padding != null) {
       content = Padding(padding: padding!, child: content);
+    }
+
+    if (frosted) {
+      final colors = Theme.of(context).colorScheme;
+      final surfaceDecor = DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              colors.surfaceContainerLowest.withValues(alpha: 0.88),
+              colors.surfaceContainerLow.withValues(alpha: 0.82),
+            ],
+          ),
+          border: border,
+        ),
+        child: content,
+      );
+
+      return Container(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: boxShadow,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: surfaceDecor,
+          ),
+        ),
+      );
     }
 
     return Container(

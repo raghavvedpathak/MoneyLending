@@ -144,16 +144,28 @@ final recordDetailViewProvider =
     } else if (record.settledDate != null) {
       final effEnd = accrualEndDate(record, record.settledDate!);
       final halfMonths = getHalfMonthsBetween(record.startDate, effEnd);
-      interestPeriodLabel =
-          '${AppText.formatHalfMonthsDuration(halfMonths)} (${formatDate(record.startDate)} → ${formatDate(effEnd)})';
+      final cal = getCalendarMonthsAndDays(record.startDate, effEnd);
+      interestPeriodLabel = AppText.formatAccruedInterestPeriodLabel(
+        months: cal.months,
+        days: cal.days,
+        halfMonths: halfMonths,
+        startDate: record.startDate,
+        endDate: effEnd,
+      );
     } else {
       interestPeriodLabel = 'No interest at settlement';
     }
   } else {
     final effEnd = accrualEndDate(record, today);
     final halfMonths = getHalfMonthsBetween(record.startDate, effEnd);
-    interestPeriodLabel =
-        '${AppText.formatHalfMonthsDuration(halfMonths)} (${formatDate(record.startDate)} → ${formatDate(effEnd)})';
+    final cal = getCalendarMonthsAndDays(record.startDate, effEnd);
+    interestPeriodLabel = AppText.formatAccruedInterestPeriodLabel(
+      months: cal.months,
+      days: cal.days,
+      halfMonths: halfMonths,
+      startDate: record.startDate,
+      endDate: effEnd,
+    );
   }
 
   final lifetimePaise = summary.totalObligation.paise;

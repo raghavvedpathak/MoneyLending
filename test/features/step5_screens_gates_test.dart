@@ -350,11 +350,19 @@ void main() {
         );
         await _pumpUntilSettled(tester);
 
-        // D81: Dashboard has NO Add category row; lists Gold first, Silver second ("Rate not set") + Manage button
+        // Dashboard has NO Add category row; shows ONLY the selected default category (Gold by default) + Manage button,
+        // and updates dynamically when defaultItemCategory changes in Rate Management.
         expect(find.byKey(const Key('dash_add_category_btn')), findsNothing);
         expect(find.byKey(const Key('dash_add_category_name')), findsNothing);
         expect(find.byKey(const Key('dash_manage_rates_btn')), findsOneWidget);
         expect(find.byKey(const ValueKey('dash_rate_Gold')), findsOneWidget);
+        expect(find.byKey(const ValueKey('dash_rate_Silver')), findsNothing);
+
+        await container
+            .read(settingsRepositoryProvider)
+            .setDefaultItemCategory('Silver');
+        await _pumpUntilSettled(tester);
+        expect(find.byKey(const ValueKey('dash_rate_Gold')), findsNothing);
         expect(find.byKey(const ValueKey('dash_rate_Silver')), findsOneWidget);
         expect(
           find.descendant(
@@ -363,12 +371,13 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(
-          tester.getTopLeft(find.byKey(const ValueKey('dash_rate_Gold'))).dy,
-          lessThan(
-            tester.getTopLeft(find.byKey(const ValueKey('dash_rate_Silver'))).dy,
-          ),
-        );
+
+        await container
+            .read(settingsRepositoryProvider)
+            .setDefaultItemCategory('Gold');
+        await _pumpUntilSettled(tester);
+        expect(find.byKey(const ValueKey('dash_rate_Gold')), findsOneWidget);
+        expect(find.byKey(const ValueKey('dash_rate_Silver')), findsNothing);
 
         // Zero-rate & over-cap (> ₹1,00,000/g, D68) updates are rejected inline on Dashboard
         await tester.enterText(

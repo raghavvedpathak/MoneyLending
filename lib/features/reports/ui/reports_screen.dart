@@ -116,6 +116,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final semantic = context.appColors;
+    final overdueCount = switch (uiState) {
+      UiSuccess<ReportsViewData>(:final data) => data.overdueRows.length,
+      _ => 0,
+    };
 
     return Scaffold(
       appBar: AppBar(
@@ -153,33 +157,47 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           .read(reportsNotifierProvider.notifier)
                           .setSubTab(index);
                     },
-                    tabs: const [
-                      AppTab(
+                    tabs: [
+                      const AppTab(
                         key: Key('reports_tab_overview'),
                         value: ReportsNotifier.tabOverview,
                         child: Text(AppText.reportTabOverview),
                       ),
-                      AppTab(
+                      const AppTab(
                         key: Key('reports_tab_profit'),
                         value: ReportsNotifier.tabProfit,
                         child: Text(AppText.reportTabProfit),
                       ),
-                      AppTab(
+                      const AppTab(
                         key: Key('reports_tab_monthly'),
                         value: ReportsNotifier.tabMonthly,
                         child: Text(AppText.reportTabMonthly),
                       ),
                       AppTab(
-                        key: Key('reports_tab_overdue'),
+                        key: const Key('reports_tab_overdue'),
                         value: ReportsNotifier.tabOverdue,
-                        child: Text(AppText.reportTabOverdue),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(AppText.reportTabOverdue),
+                            if (overdueCount > 0) ...[
+                              const Gap(AppTokens.space6),
+                              AppBadge(
+                                key: const Key('reports_tab_overdue_count'),
+                                backgroundColor: semantic.redContainer,
+                                foregroundColor: semantic.red,
+                                child: Text(overdueCount.toString()),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                      AppTab(
+                      const AppTab(
                         key: Key('reports_tab_borrowers'),
                         value: ReportsNotifier.tabBorrowers,
                         child: Text(AppText.reportTabBorrowers),
                       ),
-                      AppTab(
+                      const AppTab(
                         key: Key('reports_tab_lenders'),
                         value: ReportsNotifier.tabLenders,
                         child: Text(AppText.reportTabLenders),

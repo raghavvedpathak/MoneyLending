@@ -1,10 +1,14 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/data/providers/repository_providers.dart';
 import '../core/navigation/app_route.dart';
 import '../core/navigation/navigation_helpers.dart';
+import '../core/security/app_lock_controller.dart';
 import '../core/ui/app_text.dart';
 import '../core/ui/app_ui.dart';
 import '../core/ui/new_record_launcher.dart';
@@ -311,8 +315,29 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
 class NavItemSpec {
   final String label;
   final IconData icon;
+  final IconData selectedIcon;
 
-  const NavItemSpec(this.label, this.icon);
+  const NavItemSpec(
+    this.label,
+    this.icon, {
+    IconData? selectedIcon,
+  }) : selectedIcon = selectedIcon ?? icon;
+}
+
+Widget _buildNavBadgedIcon(
+  BuildContext context, {
+  required IconData icon,
+  double size = AppTokens.iconSizeSmall,
+  Color? color,
+  bool showDot = false,
+}) {
+  final iconWidget = Icon(icon, size: size, color: color);
+  if (!showDot) return iconWidget;
+  return Badge(
+    backgroundColor: context.appColors.amber,
+    smallSize: AppTokens.space8,
+    child: iconWidget,
+  );
 }
 
 class NavigationSidebar extends StatelessWidget {
@@ -320,6 +345,9 @@ class NavigationSidebar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final Widget header;
+  final VoidCallback? onOpenNewRecord;
+  final bool showSettingsBadge;
+  final Widget? footer;
 
   const NavigationSidebar({
     super.key,
@@ -327,78 +355,222 @@ class NavigationSidebar extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
     required this.header,
+    this.onOpenNewRecord,
+    this.showSettingsBadge = false,
+    this.footer,
   });
+
+  Widget _buildNavTile(BuildContext context, int index) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final item = items[index];
+    final isSelected = index == selectedIndex;
+    final isSettings = index == items.length - 1;
+    final fg = isSelected ? colors.onPrimaryContainer : colors.onSurfaceVariant;
+
+    return AnimatedContainer(
+      duration: AppTokens.durationFast,
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: isSelected
+            ? colors.primaryContainer.withValues(alpha: 0.92)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppTokens.radiusFull),
+        border: Border.all(
+          color: isSelected
+              ? colors.primary.withValues(alpha: 0.25)
+              : Colors.transparent,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppTokens.radiusFull),
+        child: InkWell(
+          onTap: () => onSelected(index),
+          borderRadius: BorderRadius.circular(AppTokens.radiusFull),
+          hoverColor: colors.primary.withValues(alpha: 0.06),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppTokens.space16,
+              vertical: AppTokens.space12,
+            ),
+            child: Row(
+              children: [
+                _buildNavBadgedIcon(
+                  context,
+                  icon: isSelected ? item.selectedIcon : item.icon,
+                  color: fg,
+                  showDot: isSettings && showSettingsBadge,
+                ),
+                const Gap(AppTokens.space12),
+                Expanded(
+                  child: Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                      color: isSelected
+                          ? colors.onPrimaryContainer
+                          : colors.onSurface,
+                    ),
+                  ),
+                ),
+                if (isSelected)
+                  Container(
+                    width: AppTokens.space6,
+                    height: AppTokens.space6,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: colors.primary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final hasSeparateSystemTab = items.length > 1;
+    final coreCount = hasSeparateSystemTab ? items.length - 1 : items.length;
+    final isWindows = defaultTargetPlatform == TargetPlatform.windows;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         header,
-        Divider(height: 1, thickness: 1, color: colors.outlineVariant),
-        const Gap(AppTokens.space8),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: AppTokens.space8),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const Gap(AppTokens.space4),
-            itemBuilder: (context, index) {
-              final item = items[index];
-              final isSelected = index == selectedIndex;
-              return Material(
-                color: isSelected
-                    ? colors.primaryContainer
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
-                child: InkWell(
-                  onTap: () => onSelected(index),
-                  borderRadius: BorderRadius.circular(999),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space16,
-                      vertical: 12,
+        if (onOpenNewRecord != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.space12,
+              0,
+              AppTokens.space12,
+              AppTokens.space12,
+            ),
+            child: AppButton(
+              key: const Key('sidebar_new_record_btn'),
+              onPressed: onOpenNewRecord,
+              child: Row(
+                children: [
+                  const Icon(AppIcons.add, size: AppTokens.iconSizeSmall),
+                  const Gap(AppTokens.space8),
+                  const Expanded(
+                    child: Text(
+                      AppText.actionNewRecord,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          item.icon,
-                          size: AppTokens.iconSizeSmall,
-                          color: isSelected
-                              ? colors.onPrimaryContainer
-                              : colors.onSurfaceVariant,
+                  ),
+                  if (isWindows) ...[
+                    const Gap(AppTokens.space6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppTokens.space6,
+                        vertical: AppTokens.space2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.onPrimary.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(AppTokens.space6),
+                      ),
+                      child: Text(
+                        AppText.navNewRecordShortcut,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onPrimary,
                         ),
-                        const Gap(AppTokens.space12),
-                        Expanded(
-                          child: Text(
-                            item.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: isSelected
-                                  ? colors.onPrimaryContainer
-                                  : colors.onSurface,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        Divider(height: 1, thickness: 1, color: colors.outlineVariant),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.space10,
+              AppTokens.space12,
+              AppTokens.space10,
+              AppTokens.space8,
+            ),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppTokens.space12,
+                  0,
+                  AppTokens.space12,
+                  AppTokens.space6,
+                ),
+                child: Text(
+                  AppText.navSectionCore,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    letterSpacing: 0.8,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              for (int i = 0; i < coreCount; i++) ...[
+                if (i > 0) const Gap(AppTokens.space4),
+                _buildNavTile(context, i),
+              ],
+            ],
+          ),
+        ),
+        if (hasSeparateSystemTab) ...[
+          Divider(height: 1, thickness: 1, color: colors.outlineVariant),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.space10,
+              AppTokens.space8,
+              AppTokens.space10,
+              AppTokens.space8,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppTokens.space12,
+                    0,
+                    AppTokens.space12,
+                    AppTokens.space4,
+                  ),
+                  child: Text(
+                    AppText.navSectionSystem,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      letterSpacing: 0.8,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ),
-              );
-            },
+                _buildNavTile(context, items.length - 1),
+              ],
+            ),
           ),
-        ),
+        ],
+        if (footer != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.space12,
+              0,
+              AppTokens.space12,
+              AppTokens.space12,
+            ),
+            child: footer!,
+          ),
       ],
     );
   }
 }
 
-class _AppShellScaffold extends StatelessWidget {
+class _AppShellScaffold extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
   final VoidCallback onOpenNewRecord;
 
@@ -407,12 +579,34 @@ class _AppShellScaffold extends StatelessWidget {
     required this.onOpenNewRecord,
   });
 
+  static const int _settingsTabIndex = 4;
+
   static const List<NavItemSpec> _items = [
-    NavItemSpec(AppText.tabDashboard, AppIcons.dashboard),
-    NavItemSpec(AppText.tabLedger, AppIcons.ledger),
-    NavItemSpec(AppText.tabBorrowersAndLenders, AppIcons.borrowers),
-    NavItemSpec(AppText.tabReports, AppIcons.reports),
-    NavItemSpec(AppText.tabSettings, AppIcons.settings),
+    NavItemSpec(
+      AppText.tabDashboard,
+      AppIcons.dashboardOutlined,
+      selectedIcon: AppIcons.dashboard,
+    ),
+    NavItemSpec(
+      AppText.tabLedger,
+      AppIcons.ledgerOutlined,
+      selectedIcon: AppIcons.ledger,
+    ),
+    NavItemSpec(
+      AppText.tabBorrowersAndLenders,
+      AppIcons.borrowersOutlined,
+      selectedIcon: AppIcons.borrowers,
+    ),
+    NavItemSpec(
+      AppText.tabReports,
+      AppIcons.reportsOutlined,
+      selectedIcon: AppIcons.reports,
+    ),
+    NavItemSpec(
+      AppText.tabSettings,
+      AppIcons.settingsOutlined,
+      selectedIcon: AppIcons.settings,
+    ),
   ];
 
   static const List<String> _compactLabels = [
@@ -424,6 +618,9 @@ class _AppShellScaffold extends StatelessWidget {
   ];
 
   void _onSelectIndex(int index) {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      HapticFeedback.selectionClick();
+    }
     navigationShell.goBranch(
       index,
       initialLocation: index == navigationShell.currentIndex,
@@ -431,46 +628,94 @@ class _AppShellScaffold extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final windowClass = windowClassOf(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final semantic = context.appColors;
     final selectedIndex = navigationShell.currentIndex;
+
+    final backupStatus = ref.watch(backupReminderStatusProvider);
+    final lockEnabled = ref.watch(
+      appLockControllerProvider.select((s) => s.enabled),
+    );
+    final showSettingsAttention =
+        backupStatus.shouldShow || backupStatus.hasError;
 
     final Widget shellScaffold;
     if (windowClass.isCompact) {
       shellScaffold = Scaffold(
+        extendBody: true,
         body: navigationShell,
-        bottomNavigationBar: AppGlassBar(
-          border: Border(
-            top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.85)),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(
+            AppTokens.space12,
+            0,
+            AppTokens.space12,
+            AppTokens.space10,
           ),
-          boxShadow: AppTokens.navDockShadows,
-          child: NavigationBar(
-            backgroundColor: Colors.transparent,
-            selectedIndex: selectedIndex,
-            onDestinationSelected: _onSelectIndex,
-            destinations: [
-              for (int i = 0; i < _items.length; i++)
-                NavigationDestination(
-                  icon: Icon(_items[i].icon),
-                  label: _compactLabels[i],
-                ),
-            ],
+          child: AppGlassBar(
+            key: const Key('floating_nav_dock'),
+            frosted: true,
+            borderRadius: BorderRadius.circular(AppTokens.radius24),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: 0.9),
+            ),
+            boxShadow: AppTokens.floatingDockShadows,
+            child: NavigationBar(
+              selectedIndex: selectedIndex,
+              onDestinationSelected: _onSelectIndex,
+              destinations: [
+                for (int i = 0; i < _items.length; i++)
+                  NavigationDestination(
+                    icon: _buildNavBadgedIcon(
+                      context,
+                      icon: _items[i].icon,
+                      size: AppTokens.iconSizeMedium,
+                      showDot: i == _settingsTabIndex && showSettingsAttention,
+                    ),
+                    selectedIcon: _buildNavBadgedIcon(
+                      context,
+                      icon: _items[i].selectedIcon,
+                      size: AppTokens.iconSizeMedium,
+                      showDot: i == _settingsTabIndex && showSettingsAttention,
+                    ),
+                    label: _compactLabels[i],
+                  ),
+              ],
+            ),
           ),
         ),
       );
     } else if (windowClass.isExtendedRail) {
+      final hasBackupFolder = backupStatus.hasFolder;
+      final backupChipBg = backupStatus.hasError
+          ? semantic.redContainer
+          : (hasBackupFolder && !backupStatus.shouldShow
+              ? semantic.greenContainer
+              : semantic.amberContainer);
+      final backupChipFg = backupStatus.hasError
+          ? semantic.red
+          : (hasBackupFolder && !backupStatus.shouldShow
+              ? semantic.green
+              : semantic.amber);
+      final backupChipLabel = !hasBackupFolder
+          ? AppText.settingsNoBackupFolderChip
+          : AppText.settingsBackupReadyChip;
+
       shellScaffold = Scaffold(
         body: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: 244,
+              width: 248,
               child: AppGlassBar(
+                frosted: true,
                 border: Border(
                   right: BorderSide(color: colors.outlineVariant),
                 ),
+                boxShadow: AppGlassStyle.shadowsFor(subtle: true),
                 child: SafeArea(
                   right: false,
                   bottom: false,
@@ -478,8 +723,15 @@ class _AppShellScaffold extends StatelessWidget {
                     items: _items,
                     selectedIndex: selectedIndex,
                     onSelected: _onSelectIndex,
+                    onOpenNewRecord: onOpenNewRecord,
+                    showSettingsBadge: showSettingsAttention,
                     header: Padding(
-                      padding: const EdgeInsets.all(AppTokens.space16),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppTokens.space16,
+                        AppTokens.space16,
+                        AppTokens.space16,
+                        AppTokens.space12,
+                      ),
                       child: Row(
                         children: [
                           const AppBrandLogo(
@@ -488,15 +740,55 @@ class _AppShellScaffold extends StatelessWidget {
                           ),
                           const Gap(AppTokens.space12),
                           Expanded(
-                            child: Text(
-                              AppText.appName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  AppText.appName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  AppText.navOfflineEncryptedBadge,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+                    footer: AppGlassCard(
+                      tonal: true,
+                      padding: const EdgeInsets.all(AppTokens.space10),
+                      borderRadius: BorderRadius.circular(AppTokens.radius12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AppFlowPill(
+                            icon: AppIcons.backup,
+                            label: backupChipLabel,
+                            backgroundColor: backupChipBg,
+                            foregroundColor: backupChipFg,
+                          ),
+                          if (lockEnabled) ...[
+                            const Gap(AppTokens.space6),
+                            AppFlowPill(
+                              icon: AppIcons.lock,
+                              label: AppText.settingsPinLockActiveChip,
+                              backgroundColor: semantic.greenContainer,
+                              foregroundColor: semantic.green,
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -516,42 +808,83 @@ class _AppShellScaffold extends StatelessWidget {
             SizedBox(
               width: 96,
               child: AppGlassBar(
+                frosted: true,
                 border: Border(
                   right: BorderSide(color: colors.outlineVariant),
                 ),
                 child: SafeArea(
                   right: false,
                   bottom: false,
-                  child: NavigationRail(
-                    labelType: NavigationRailLabelType.all,
-                    backgroundColor: Colors.transparent,
-                    selectedIndex: selectedIndex,
-                    onDestinationSelected: _onSelectIndex,
-                    leading: const Padding(
-                      padding: EdgeInsets.only(
-                        top: AppTokens.space8,
-                        bottom: AppTokens.space12,
-                      ),
-                      child: AppBrandLogo(
-                        key: Key('rail_brand_logo'),
-                        size: 36,
-                      ),
-                    ),
-                    destinations: [
-                      for (final item in _items)
-                        NavigationRailDestination(
-                          icon: Icon(item.icon),
-                          label: SizedBox(
-                            width: 80,
-                            child: Text(
-                              item.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: IntrinsicHeight(
+                          child: NavigationRail(
+                            labelType: NavigationRailLabelType.all,
+                            backgroundColor: Colors.transparent,
+                            selectedIndex: selectedIndex,
+                            onDestinationSelected: _onSelectIndex,
+                            leading: Padding(
+                              padding: const EdgeInsets.only(
+                                top: AppTokens.space8,
+                                bottom: AppTokens.space8,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const AppBrandLogo(
+                                    key: Key('rail_brand_logo'),
+                                    size: 36,
+                                  ),
+                                  const Gap(AppTokens.space12),
+                                  Tooltip(
+                                    message: AppText.actionNewRecord,
+                                    child: FloatingActionButton.small(
+                                      key: const Key('rail_new_record_btn'),
+                                      heroTag: null,
+                                      elevation: AppTokens.elevation0,
+                                      onPressed: onOpenNewRecord,
+                                      child: const Icon(AppIcons.add),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
+                            destinations: [
+                              for (int i = 0; i < _items.length; i++)
+                                NavigationRailDestination(
+                                  icon: _buildNavBadgedIcon(
+                                    context,
+                                    icon: _items[i].icon,
+                                    size: AppTokens.iconSizeMedium,
+                                    showDot: i == _settingsTabIndex &&
+                                        showSettingsAttention,
+                                  ),
+                                  selectedIcon: _buildNavBadgedIcon(
+                                    context,
+                                    icon: _items[i].selectedIcon,
+                                    size: AppTokens.iconSizeMedium,
+                                    showDot: i == _settingsTabIndex &&
+                                        showSettingsAttention,
+                                  ),
+                                  label: SizedBox(
+                                    width: 80,
+                                    child: Text(
+                                      _items[i].label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                    ],
+                      ),
+                    ),
                   ),
                 ),
               ),

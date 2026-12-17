@@ -490,86 +490,189 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
     final fin = row.financials;
     final labels = RecordLabels.forType(rec.type);
     final isActive = rec.status == RecordStatus.active;
+    final highScale = MediaQuery.textScalerOf(context).scale(14.0) >= 18.0;
+
+    final dueColumn = Column(
+      crossAxisAlignment:
+          highScale ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppMetricCell(
+          alignment:
+              highScale ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+          label: labels.totalDueLabel,
+          value: formatCurrency(fin.totalDue),
+          valueColor: semantic.borrowerAccent,
+        ),
+        const Gap(AppTokens.space4),
+        AppStatusBadge(isActive: isActive),
+      ],
+    );
 
     return RepaintBoundary(
       child: AppGlassCard(
         padding: EdgeInsets.zero,
-        child: AppListTile(
+        borderColor: semantic.partyBorder(isBorrower: true, alpha: 0.25),
+        onTap: () => openPush(context, AppRoute.recordDetail(rec.id)),
+        child: Padding(
           key: ValueKey('borrower_record_row_${rec.id}'),
-          title: Wrap(
-            spacing: AppTokens.space8,
-            runSpacing: AppTokens.space4,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          padding: const EdgeInsets.all(AppTokens.space12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                AppText.formatPartyAndTransactionId(
-                  borrower.name,
-                  rec.transactionId,
-                ),
-                style: theme.textTheme.titleSmall,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppText.formatPartyAndTransactionId(
+                            borrower.name,
+                            rec.transactionId,
+                          ),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        const Gap(AppTokens.space2),
+                        Text(
+                          AppText.formatRecordDateSpanPrincipal(
+                            startDate: rec.startDate,
+                            isActive: isActive,
+                            settledDate: rec.settledDate,
+                            endDate: rec.endDate,
+                            principal: rec.principalAmount,
+                          ),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontFeatures: AppTokens.tabularFigures,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!highScale) ...[
+                    const Gap(AppTokens.space12),
+                    dueColumn,
+                  ],
+                ],
               ),
-              AppStatusBadge(isActive: isActive),
-            ],
-          ),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (row.linkedLenderSummary != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppTokens.space2),
+              if (highScale) ...[
+                const Gap(AppTokens.space8),
+                dueColumn,
+              ],
+              if (row.linkedLenderSummary != null) ...[
+                const Gap(AppTokens.space8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space8,
+                    vertical: AppTokens.space6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: semantic.amberContainer.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(AppTokens.radius8),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        AppIcons.link,
+                        size: AppTokens.iconSizeSmall,
+                        color: semantic.amber,
+                      ),
+                      const Gap(AppTokens.space6),
+                      Expanded(
+                        child: Text(
+                          AppText.formatLinkedLenderLine(
+                            row.linkedLenderSummary!,
+                          ),
+                          key: ValueKey('borrower_record_linked_lender_${rec.id}'),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: semantic.amber,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const Gap(AppTokens.space8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space12,
+                  vertical: AppTokens.space8,
+                ),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(AppTokens.radius12),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        AppText.formatRecordInterestSummary(
+                          interestRateBp: rec.interestRate,
+                          monthlyInterest: row.monthlyInterest,
+                          interestLabel: labels.interestLabel,
+                          totalInterest: fin.totalInterest,
+                        ),
+                        key: ValueKey('borrower_record_interest_${rec.id}'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                    ),
+                    const Gap(AppTokens.space8),
+                    Icon(
+                      AppIcons.arrowForward,
+                      size: AppTokens.iconSizeSmall,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+              if (row.showRefundBanner) ...[
+                const Gap(AppTokens.space8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space12,
+                    vertical: AppTokens.space6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: semantic.redContainer,
+                    borderRadius: BorderRadius.circular(AppTokens.radius8),
+                  ),
                   child: Text(
-                    AppText.formatLinkedLenderLine(row.linkedLenderSummary!),
-                    key: ValueKey('borrower_record_linked_lender_${rec.id}'),
+                    AppText.formatLabelAmount(
+                      labels.refundBannerLabel,
+                      fin.overpaymentAmount,
+                    ),
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: semantic.amber,
+                      color: semantic.red,
                     ),
                   ),
                 ),
-              Text(
-                AppText.formatRecordDateSpanPrincipal(
-                  startDate: rec.startDate,
-                  isActive: isActive,
-                  settledDate: rec.settledDate,
-                  endDate: rec.endDate,
-                  principal: rec.principalAmount,
-                ),
-              ),
-              Text(
-                AppText.formatRecordInterestSummary(
-                  interestRateBp: rec.interestRate,
-                  monthlyInterest: row.monthlyInterest,
-                  interestLabel: labels.interestLabel,
-                  totalInterest: fin.totalInterest,
-                ),
-                key: ValueKey('borrower_record_interest_${rec.id}'),
-              ),
-              Text(
-                AppText.formatLabelAmount(labels.totalDueLabel, fin.totalDue),
-              ),
-              if (row.showRefundBanner)
-                Text(
-                  AppText.formatLabelAmount(
-                    labels.refundBannerLabel,
-                    fin.overpaymentAmount,
+              ] else if (row.showFullySettledBanner) ...[
+                const Gap(AppTokens.space8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space12,
+                    vertical: AppTokens.space6,
                   ),
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: semantic.red,
+                  decoration: BoxDecoration(
+                    color: semantic.greenContainer,
+                    borderRadius: BorderRadius.circular(AppTokens.radius8),
                   ),
-                )
-              else if (row.showFullySettledBanner)
-                Text(
-                  AppText.bannerFullySettled,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: semantic.green,
+                  child: Text(
+                    AppText.bannerFullySettled,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: semantic.green,
+                    ),
                   ),
                 ),
+              ],
             ],
           ),
-          trailing: const Icon(
-            AppIcons.arrowForward,
-            size: AppTokens.iconSizeSmall,
-          ),
-          onTap: () => openPush(context, AppRoute.recordDetail(rec.id)),
         ),
       ),
     );

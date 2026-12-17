@@ -1416,6 +1416,26 @@ void main() {
             findsOneWidget,
           );
 
+          // 4b. Partial-month duration displays calendar months + days alongside billed half-month slab (Option A)
+          final partialRec = await rRepo.insertRecordWithSequence(
+            RecordDraft(
+              type: RecordType.lender,
+              lenderId: lender.id,
+              startDate: const DateOnly(2025, 10, 3), // 11m 17d to 2026-09-20 -> 12m billed
+              principalAmount: const Money(1000000),
+              interestRate: 200,
+            ),
+            const [],
+          );
+          router.go('/record/${partialRec.id}');
+          await _pumpUntilSettled(tester);
+          expect(
+            find.text(
+              '11 months 17 days · 12 months billed (3 October 2025 → 20 September 2026)',
+            ),
+            findsOneWidget,
+          );
+
           // 5. AddEditRecordBottomSheet for Lender renders live interest preview card
           router.go('/ledger');
           await _pumpUntilSettled(tester);

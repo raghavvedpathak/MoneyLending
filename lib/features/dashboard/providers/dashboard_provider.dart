@@ -66,11 +66,25 @@ Stream<T> debounceAfterFirst<T>(Stream<T> source, Duration duration) {
   return controller.stream;
 }
 
-/// Live (un-debounced) ordered categories stream scoped to the Dashboard feature
-/// (Gold & Silver first, then others A–Z; D81), keeping `dashboard_screen.dart`
-/// free of `core/data/` imports (Rule 12).
+/// Live (un-debounced) default category rate scoped to Dashboard (`settings.defaultItemCategory`),
+/// showing only the category chosen as default in Item Market Rates while keeping
+/// `dashboard_screen.dart` free of `core/data/` imports (Rule 12).
 final dashboardLiveCategoriesProvider = Provider<List<ItemCategoryRate>?>((ref) {
-  return ref.watch(itemCategoriesProvider).asData?.value;
+  final all = ref.watch(itemCategoriesProvider).asData?.value;
+  if (all == null) return null;
+  final configured = ref.watch(
+    appSettingsProvider.select((s) => s.asData?.value.defaultItemCategory),
+  );
+  final target = (configured == null || configured.trim().isEmpty)
+      ? defaultBuiltInItemCategory
+      : configured.trim();
+  final targetLower = target.toLowerCase();
+  for (final cat in all) {
+    if (cat.category.trim().toLowerCase() == targetLower) {
+      return [cat];
+    }
+  }
+  return all.isNotEmpty ? [all.first] : [ItemCategoryRate(category: target)];
 });
 
 /// Debounced current market rates stream provider (300 ms debounce on re-emits).
@@ -90,6 +104,7 @@ class DashboardViewData {
     required this.debouncedRates,
     required this.oldestStaleRateDate,
     required this.overdueBannerCount,
+    this.defaultItemCategory = defaultBuiltInItemCategory,
     this.dbSuspect = false,
     this.dataCheckIssues = 0,
     this.showAppLockOffBanner = false,
@@ -99,11 +114,13 @@ class DashboardViewData {
     required DateOnly today,
     required List<LedgerRecord> activeRecords,
     required List<ItemRate> rates,
+    String defaultItemCategory = defaultBuiltInItemCategory,
     bool dbSuspect = false,
     int dataCheckIssues = 0,
     bool showAppLockOffBanner = false,
   }) {
     final stats = getDashboard(activeRecords, today);
+    final trimmedDefault = defaultItemCategory.trim();
 
     return DashboardViewData(
       today: today,
@@ -111,6 +128,8 @@ class DashboardViewData {
       debouncedRates: rates,
       oldestStaleRateDate: engine.oldestStaleRateDate(rates, today),
       overdueBannerCount: engine.overdueBannerCount(activeRecords, rates, today),
+      defaultItemCategory:
+          trimmedDefault.isEmpty ? defaultBuiltInItemCategory : trimmedDefault,
       dbSuspect: dbSuspect,
       dataCheckIssues: dataCheckIssues,
       showAppLockOffBanner: showAppLockOffBanner,
@@ -122,6 +141,7 @@ class DashboardViewData {
   final List<ItemRate> debouncedRates;
   final DateOnly? oldestStaleRateDate;
   final int overdueBannerCount;
+  final String defaultItemCategory;
   final bool dbSuspect;
   final int dataCheckIssues;
   final bool showAppLockOffBanner;
@@ -155,6 +175,8 @@ class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
         today: today,
         activeRecords: activeRecords,
         rates: rates,
+        defaultItemCategory:
+            settings?.defaultItemCategory ?? defaultBuiltInItemCategory,
         dbSuspect: settings?.dbSuspect ?? false,
         dataCheckIssues: settings?.lastDataCheckIssues ?? 0,
         showAppLockOffBanner: settings != null &&

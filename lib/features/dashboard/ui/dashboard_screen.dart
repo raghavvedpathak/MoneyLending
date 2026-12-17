@@ -54,36 +54,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     super.dispose();
   }
 
-  List<ItemCategoryRate> _fallbackCategories(List<ItemRate> rates) {
-    final byLower = <String, ItemRate>{
-      for (final r in rates) r.itemCategory.trim().toLowerCase(): r,
-    };
-    final result = <ItemCategoryRate>[];
-    final seen = <String>{};
-    for (final builtIn in builtInItemCategories) {
-      final key = builtIn.toLowerCase();
-      seen.add(key);
-      final existing = byLower[key];
-      result.add(
-        ItemCategoryRate(
-          category: existing?.itemCategory ?? builtIn,
-          rate: existing,
-        ),
-      );
+  List<ItemCategoryRate> _fallbackCategories(
+    List<ItemRate> rates,
+    String defaultCategory,
+  ) {
+    final target = defaultCategory.trim().isEmpty
+        ? defaultBuiltInItemCategory
+        : defaultCategory.trim();
+    final targetLower = target.toLowerCase();
+    for (final r in rates) {
+      if (r.itemCategory.trim().toLowerCase() == targetLower) {
+        return [ItemCategoryRate(category: r.itemCategory, rate: r)];
+      }
     }
-    final extras = byLower.entries
-        .where((e) => !seen.contains(e.key))
-        .map((e) => e.value)
-        .toList()
-      ..sort(
-        (a, b) => a.itemCategory
-            .toLowerCase()
-            .compareTo(b.itemCategory.toLowerCase()),
-      );
-    for (final extra in extras) {
-      result.add(ItemCategoryRate(category: extra.itemCategory, rate: extra));
-    }
-    return result;
+    return [ItemCategoryRate(category: target)];
   }
 
   @override
@@ -169,8 +153,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 scrollController: _scrollController,
                 rateCardKey: _rateCardKey,
                 data: data,
-                categories:
-                    liveCategories ?? _fallbackCategories(data.debouncedRates),
+                categories: liveCategories ??
+                    _fallbackCategories(
+                      data.debouncedRates,
+                      data.defaultItemCategory,
+                    ),
                 backupBannerSlot: widget.backupBannerSlot,
                 onTapStaleRatesBanner: _scrollToRateCard,
                 onTapOverdueBanner: widget.onOpenOverdue ??

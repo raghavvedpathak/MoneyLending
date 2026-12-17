@@ -216,5 +216,24 @@ void main() {
         }
       }
     });
+
+    test('getCalendarMonthsAndDays returns exact calendar months and remaining days', () {
+      expect(
+        getCalendarMonthsAndDays(const DateOnly(2026, 1, 1), const DateOnly(2026, 12, 18)),
+        equals((months: 11, days: 17)),
+      );
+      expect(
+        getCalendarMonthsAndDays(const DateOnly(2026, 7, 20), const DateOnly(2026, 9, 20)),
+        equals((months: 2, days: 0)),
+      );
+      expect(
+        getCalendarMonthsAndDays(const DateOnly(2026, 1, 20), const DateOnly(2026, 2, 5)),
+        equals((months: 0, days: 16)),
+      );
+      expect(
+        getCalendarMonthsAndDays(const DateOnly(2026, 5, 1), const DateOnly(2026, 4, 1)),
+        equals((months: 0, days: 0)),
+      );
+    });
   });
 }

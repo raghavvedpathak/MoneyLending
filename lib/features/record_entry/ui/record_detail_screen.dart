@@ -32,6 +32,7 @@ class RecordDetailScreen extends ConsumerStatefulWidget {
 
 class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
   bool _isExportingPdf = false;
+  bool _showHistory = false;
 
   Future<void> _showMessageDialog(
     BuildContext context, {
@@ -708,6 +709,11 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                       value: formatCurrency(fin.totalInterest),
                       subtitle: interestPeriodLabel,
                     ),
+                    Divider(
+                      height: AppTokens.space16,
+                      thickness: AppTokens.elevation1,
+                      color: colors.borderSubtle,
+                    ),
                     _SummaryRow(
                       label: labels.receivedLabel,
                       value: formatCurrency(fin.totalPaid),
@@ -780,54 +786,74 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                           ),
                         ],
                         const Gap(AppTokens.space8),
-                        Wrap(
-                          spacing: AppTokens.space6,
-                          runSpacing: AppTokens.space6,
-                          children: [
-                            AppBadge.secondary(
-                              child: Text(
-                                AppText.formatWeightWithUnit(item.weightMg),
-                              ),
+                        AppKpiGrid(
+                          items: [
+                            AppKpiTileData(
+                              label: AppText.pdfColWeight,
+                              value: AppText.formatWeightWithUnit(item.weightMg),
                             ),
-                            AppBadge.secondary(
-                              child: Text(
-                                AppText.formatPercentWithSymbol(item.purityBp),
-                              ),
+                            AppKpiTileData(
+                              label: AppText.pdfColPurity,
+                              value:
+                                  AppText.formatPercentWithSymbol(item.purityBp),
                             ),
-                            AppBadge.secondary(
-                              child: Text(
-                                AppText.formatAtLendingValue(item.itemValue),
-                              ),
+                            AppKpiTileData(
+                              label: AppText.itemSpecAtLendingLabel,
+                              value: formatCurrency(item.itemValue),
                             ),
-                            AppBadge.secondary(
-                              child: Text(
-                                AppText.formatLendableValue(
-                                  item.lendableAmount,
-                                ),
-                              ),
+                            AppKpiTileData(
+                              label: AppText.itemSpecLendableLabel,
+                              value: formatCurrency(item.lendableAmount),
                             ),
                           ],
                         ),
                         const Gap(AppTokens.space8),
-                        Text(
-                          AppText.formatValueToday(liveItemValues[item.id]),
-                          key: ValueKey('item_live_value_${item.id}'),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontFeatures: AppTokens.tabularFigures,
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space12,
+                            vertical: AppTokens.space8,
                           ),
-                        ),
-                        if (liveItemValues[item.id] == null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: AppTokens.space2),
-                            child: Text(
-                              AppText.formatItemLiveRateMissing(
-                                item.itemCategory,
-                              ),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.red,
-                              ),
+                          decoration: BoxDecoration(
+                            color: liveItemValues[item.id] == null
+                                ? colors.redContainer
+                                : theme.colorScheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(
+                              AppTokens.radius12,
                             ),
                           ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                AppText.formatValueToday(
+                                  liveItemValues[item.id],
+                                ),
+                                key: ValueKey('item_live_value_${item.id}'),
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: liveItemValues[item.id] == null
+                                      ? colors.red
+                                      : theme.colorScheme.onSurface,
+                                  fontFeatures: AppTokens.tabularFigures,
+                                ),
+                              ),
+                              if (liveItemValues[item.id] == null)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: AppTokens.space2,
+                                  ),
+                                  child: Text(
+                                    AppText.formatItemLiveRateMissing(
+                                      item.itemCategory,
+                                    ),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.red,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                         if (custody.activeHoldingsByItemId[item.id]
                             case final holding?) ...[
                           const Gap(AppTokens.space8),
@@ -1028,36 +1054,116 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                 ],
               const Gap(AppTokens.space16),
 
-              // Audit History (newest first)
-              Text(
-                AppText.formatHistoryHeading(auditRows.length),
-                style: theme.textTheme.titleSmall,
-              ),
-              const Gap(AppTokens.space8),
-              if (auditRows.isEmpty)
-                const AppGlassCard(
-                  tonal: true,
-                  padding: EdgeInsets.all(AppTokens.space12),
-                  child: Text(AppText.noHistoryYet),
-                )
-              else
-                for (final row in auditRows) ...[
-                  AppGlassCard(
-                    padding: EdgeInsets.zero,
-                    child: AppListTile(
+              // Audit History (collapsible timeline, newest first)
+              AppGlassCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppListTile(
+                      key: const Key('record_detail_history_toggle'),
                       leading: const AppIconBadge(
                         icon: AppIcons.history,
                         size: AppTokens.space40,
                       ),
                       title: Text(
-                        row.title,
+                        AppText.formatHistoryHeading(auditRows.length),
                         style: theme.textTheme.titleSmall,
                       ),
-                      subtitle: Text(row.subtitle),
+                      trailing: AppTooltip(
+                        builder: (_) => Text(
+                          _showHistory
+                              ? AppText.tooltipHideHistory
+                              : AppText.tooltipShowHistory,
+                        ),
+                        child: AnimatedRotation(
+                          turns: _showHistory ? 0.5 : 0.0,
+                          duration: AppTokens.durationFast,
+                          child: Icon(
+                            AppIcons.chevronDown,
+                            size: AppTokens.iconSizeMedium,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      onTap: () =>
+                          setState(() => _showHistory = !_showHistory),
                     ),
-                  ),
-                  const Gap(AppTokens.space6),
-                ],
+                    if (_showHistory) ...[
+                      Divider(
+                        height: AppTokens.elevation1,
+                        thickness: AppTokens.elevation1,
+                        color: colors.borderSubtle,
+                      ),
+                      if (auditRows.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(AppTokens.space12),
+                          child: Text(AppText.noHistoryYet),
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space12,
+                            vertical: AppTokens.space8,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < auditRows.length; i++) ...[
+                                if (i > 0)
+                                  Divider(
+                                    height: AppTokens.space12,
+                                    thickness: AppTokens.elevation1,
+                                    color: colors.borderSubtle,
+                                  ),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        top: AppTokens.space6,
+                                      ),
+                                      child: Container(
+                                        width: AppTokens.space8,
+                                        height: AppTokens.space8,
+                                        decoration: BoxDecoration(
+                                          color: theme.colorScheme.primary,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                    ),
+                                    const Gap(AppTokens.space12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            auditRows[i].title,
+                                            style: theme.textTheme.labelLarge,
+                                          ),
+                                          const Gap(AppTokens.space2),
+                                          Text(
+                                            auditRows[i].subtitle,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                              color: theme.colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
               const Gap(AppTokens.space12),
               Text(
                 AppText.formatRecordPlaceholder(record.id),
