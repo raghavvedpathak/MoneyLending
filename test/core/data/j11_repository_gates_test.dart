@@ -955,34 +955,36 @@ void main() {
         equals(const Money(8500)),
       );
 
-      // Gate 7: lastActivityDate, getOverdue, mergeOverdueRecords priority order
-      expect(lastActivityDate(rec), equals(const DateOnly(2026, 3, 1)));
+      // Gate 7: getPastEndDateOverdue (D101/D102) & mergeOverdueRecords priority order
       final settledRec = await recordRepo.settleRecord(
         rec.id,
         settledDate: const DateOnly(2026, 4, 1),
         loadedUpdatedAt: rec.updatedAt,
       );
-      final noPayActive = await recordRepo.insertRecordWithSequence(
+      final pastEndActive = await recordRepo.insertRecordWithSequence(
         RecordDraft(
           type: RecordType.borrower,
           borrowerId: b.id,
           startDate: const DateOnly(2026, 8, 1),
+          endDate: const DateOnly(2026, 9, 10),
           principalAmount: const Money(50000),
           interestRate: 200,
         ),
         const [],
       );
-      expect(lastActivityDate(noPayActive), equals(const DateOnly(2026, 8, 1)));
-      final activityOverdue = getOverdue([settledRec, noPayActive], const DateOnly(2026, 9, 20));
-      expect(activityOverdue.length, equals(1));
-      expect(activityOverdue.single.record.id, equals(noPayActive.id));
-      expect(activityOverdue.single.daysWithoutActivity, equals(50));
+      final pastEndOverdue = getPastEndDateOverdue(
+        [settledRec, pastEndActive],
+        const DateOnly(2026, 9, 20),
+      );
+      expect(pastEndOverdue.length, equals(1));
+      expect(pastEndOverdue.single.record.id, equals(pastEndActive.id));
+      expect(pastEndOverdue.single.reason, equals(OverdueReason.pastEndDate));
 
       final merged = mergeOverdueRecords(
-        activityOverdue,
+        pastEndOverdue,
         [
           OverdueRecord(
-            record: noPayActive,
+            record: pastEndActive,
             reason: OverdueReason.collateralBreachedNow,
           ),
         ],

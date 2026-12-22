@@ -24,8 +24,11 @@ class AppSettings {
     this.dbSuspect = false,
     this.lastDataCheckAt,
     this.lastDataCheckIssues,
-    this.backupEncryptionEnabled = true,
+    this.backupEncryptionEnabled = false,
+    this.backupModeChosen = false,
     this.lockPromptDismissed = false,
+    this.auditRetentionMonths = 24,
+    this.lastAuditPurgeMonth,
   });
 
   const AppSettings.defaults()
@@ -50,8 +53,11 @@ class AppSettings {
         dbSuspect = false,
         lastDataCheckAt = null,
         lastDataCheckIssues = null,
-        backupEncryptionEnabled = true,
-        lockPromptDismissed = false;
+        backupEncryptionEnabled = false,
+        backupModeChosen = false,
+        lockPromptDismissed = false,
+        auditRetentionMonths = 24,
+        lastAuditPurgeMonth = null;
 
   final int id;
 
@@ -78,8 +84,11 @@ class AppSettings {
   final bool dbSuspect; // D89
   final int? lastDataCheckAt; // D90 (UTC epoch ms)
   final int? lastDataCheckIssues; // D90
-  final bool backupEncryptionEnabled; // D83
+  final bool backupEncryptionEnabled; // D83, D106: Simple mode default (false)
+  final bool backupModeChosen; // D106: setup chooser shown once
   final bool lockPromptDismissed; // D91
+  final int auditRetentionMonths; // D105: default 24 months (0 = Forever)
+  final String? lastAuditPurgeMonth; // D105: yyyy-MM of last completed purge
 
   AppSettings copyWith({
     String? name,
@@ -111,7 +120,11 @@ class AppSettings {
     int? lastDataCheckIssues,
     bool clearLastDataCheckIssues = false,
     bool? backupEncryptionEnabled,
+    bool? backupModeChosen,
     bool? lockPromptDismissed,
+    int? auditRetentionMonths,
+    String? lastAuditPurgeMonth,
+    bool clearLastAuditPurgeMonth = false,
   }) {
     return AppSettings(
       id: id,
@@ -147,7 +160,12 @@ class AppSettings {
           : (lastDataCheckIssues ?? this.lastDataCheckIssues),
       backupEncryptionEnabled:
           backupEncryptionEnabled ?? this.backupEncryptionEnabled,
+      backupModeChosen: backupModeChosen ?? this.backupModeChosen,
       lockPromptDismissed: lockPromptDismissed ?? this.lockPromptDismissed,
+      auditRetentionMonths: auditRetentionMonths ?? this.auditRetentionMonths,
+      lastAuditPurgeMonth: clearLastAuditPurgeMonth
+          ? null
+          : (lastAuditPurgeMonth ?? this.lastAuditPurgeMonth),
     );
   }
 }

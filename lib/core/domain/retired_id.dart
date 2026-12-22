@@ -2,7 +2,8 @@ enum IdKind {
   borrower('borrower'),
   lender('lender'),
   transaction('transaction'),
-  payment('payment');
+  payment('payment'),
+  advance('advance');
 
   final String value;
   const IdKind(this.value);

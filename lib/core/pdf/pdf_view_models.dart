@@ -1,3 +1,4 @@
+import '../domain/advance.dart';
 import '../domain/app_settings.dart';
 import '../domain/date_only.dart';
 import '../domain/enums.dart';
@@ -5,6 +6,7 @@ import '../domain/exceptions.dart';
 import '../domain/ledger_item.dart';
 import '../domain/ledger_record.dart';
 import '../domain/party.dart';
+import '../domain/period.dart';
 import '../domain/record_type.dart';
 import '../domain/reports.dart';
 import '../engine/ledger_engine.dart';
@@ -57,6 +59,20 @@ class PdfItemRowViewModel {
   });
 }
 
+class PdfAdvanceRowViewModel {
+  final String advanceId;
+  final String date;
+  final String amount;
+  final String? periodLine;
+
+  const PdfAdvanceRowViewModel({
+    required this.advanceId,
+    required this.date,
+    required this.amount,
+    this.periodLine,
+  });
+}
+
 class PdfPaymentRowViewModel {
   final String date;
   final String paymentId;
@@ -79,6 +95,9 @@ class PdfStatementRecordViewModel {
   final String startDate;
   final String? endDate;
   final String? settledDate;
+  final String? periodLine;
+  final String? chargedMonthsLine;
+  final String? openingAmount;
   final String principalLabel;
   final String principal;
   final String interestRate;
@@ -89,6 +108,7 @@ class PdfStatementRecordViewModel {
   final String totalDueLabel;
   final String totalDue;
   final String? writtenOffAmount;
+  final List<PdfAdvanceRowViewModel> advances;
   final List<PdfItemRowViewModel> items;
   final List<PdfPaymentRowViewModel> payments;
 
@@ -98,6 +118,9 @@ class PdfStatementRecordViewModel {
     required this.startDate,
     this.endDate,
     this.settledDate,
+    this.periodLine,
+    this.chargedMonthsLine,
+    this.openingAmount,
     required this.principalLabel,
     required this.principal,
     required this.interestRate,
@@ -108,6 +131,7 @@ class PdfStatementRecordViewModel {
     required this.totalDueLabel,
     required this.totalDue,
     this.writtenOffAmount,
+    this.advances = const [],
     required this.items,
     required this.payments,
   });
@@ -278,7 +302,20 @@ PdfStatementRecordViewModel _buildSingleStatementRecord(
   RecordLabels labels,
   DateOnly today,
 ) {
-  final fin = calculateRecordFinancials(rec, today);
+  final summary = computeFinancialsSummary(rec, today);
+  final fin = summary.financials;
+  final rp = getRecordPeriod(rec, today);
+  final advPeriodById = {
+    for (final ap in rp?.advances ?? const <AdvancePeriodRow>[])
+      ap.advanceId: ap,
+  };
+  final sortedAdvances = List<Advance>.from(rec.advances)
+    ..sort((a, b) {
+      final dateCmp = a.date.compareTo(b.date);
+      if (dateCmp != 0) return dateCmp;
+      return parseNumericSequenceFromId(a.advanceId)
+          .compareTo(parseNumericSequenceFromId(b.advanceId));
+    });
   final sortedPayments = List.of(rec.payments)
     ..sort((a, b) {
       final dateCmp = a.date.compareTo(b.date);
@@ -293,8 +330,15 @@ PdfStatementRecordViewModel _buildSingleStatementRecord(
     startDate: formatDate(rec.startDate),
     endDate: rec.endDate != null ? formatDate(rec.endDate!) : null,
     settledDate: rec.settledDate != null ? formatDate(rec.settledDate!) : null,
+    periodLine: rp != null
+        ? AppText.formatPeriodLine(rp.opening, hasAdvances: rp.hasAdvances)
+        : null,
+    chargedMonthsLine:
+        rp != null ? AppText.formatInterestChargedFor(rp.openingHalfMonths) : null,
+    openingAmount:
+        rec.advances.isNotEmpty ? formatCurrency(rec.principalAmount) : null,
     principalLabel: labels.amountLabel,
-    principal: formatCurrency(rec.principalAmount),
+    principal: formatCurrency(summary.totalPrincipal),
     interestRate:
         '${formatRate(rec.interestRate)}${AppText.pdfRatePerMonthSuffix}',
     interestLabel: labels.interestLabel,
@@ -305,6 +349,20 @@ PdfStatementRecordViewModel _buildSingleStatementRecord(
     totalDue: formatCurrency(fin.totalDue),
     writtenOffAmount:
         rec.status == RecordStatus.settled ? formatCurrency(fin.totalDue) : null,
+    advances: [
+      for (final adv in sortedAdvances)
+        () {
+          final ap = advPeriodById[adv.advanceId];
+          return PdfAdvanceRowViewModel(
+            advanceId: adv.advanceId,
+            date: formatDate(adv.date),
+            amount: formatCurrency(adv.amount),
+            periodLine: ap != null
+                ? AppText.formatAdvancePeriodLine(ap.period, ap.halfMonths)
+                : null,
+          );
+        }(),
+    ],
     items: [
       for (final item in _orderedItemsForPdf(rec.items))
         PdfItemRowViewModel(
@@ -658,6 +716,10 @@ class SettlementReceiptViewModel {
     required this.startDate,
     required this.settledOnLabel,
     required this.settledOnDate,
+    this.periodLine,
+    this.chargedMonthsLine,
+    this.openingAmountValue,
+    this.advances = const [],
     required this.amountLabel,
     required this.amountValue,
     required this.interestLabel,
@@ -682,6 +744,10 @@ class SettlementReceiptViewModel {
   final String startDate;
   final String settledOnLabel;
   final String settledOnDate;
+  final String? periodLine;
+  final String? chargedMonthsLine;
+  final String? openingAmountValue;
+  final List<PdfAdvanceRowViewModel> advances;
   final String amountLabel;
   final String amountValue;
   final String interestLabel;
@@ -718,7 +784,20 @@ SettlementReceiptViewModel buildSettlementReceiptViewModel({
 
   final isBorrower = record.type == RecordType.borrower;
   final labels = RecordLabels.forType(record.type);
-  final fin = calculateRecordFinancials(record, today);
+  final summary = computeFinancialsSummary(record, today);
+  final fin = summary.financials;
+  final rp = getRecordPeriod(record, today);
+  final advPeriodById = {
+    for (final ap in rp?.advances ?? const <AdvancePeriodRow>[])
+      ap.advanceId: ap,
+  };
+  final sortedAdvances = List<Advance>.from(record.advances)
+    ..sort((a, b) {
+      final dateCmp = a.date.compareTo(b.date);
+      if (dateCmp != 0) return dateCmp;
+      return parseNumericSequenceFromId(a.advanceId)
+          .compareTo(parseNumericSequenceFromId(b.advanceId));
+    });
   final receiptItems = _orderedItemsForPdf(items ?? record.items);
 
   final String partyName;
@@ -806,8 +885,29 @@ SettlementReceiptViewModel buildSettlementReceiptViewModel({
     settledOnDate: record.settledDate != null
         ? formatDate(record.settledDate!)
         : AppText.emptyValueDash,
+    periodLine: rp != null
+        ? AppText.formatPeriodLine(rp.opening, hasAdvances: rp.hasAdvances)
+        : null,
+    chargedMonthsLine:
+        rp != null ? AppText.formatInterestChargedFor(rp.openingHalfMonths) : null,
+    openingAmountValue:
+        record.advances.isNotEmpty ? formatCurrency(record.principalAmount) : null,
+    advances: [
+      for (final adv in sortedAdvances)
+        () {
+          final ap = advPeriodById[adv.advanceId];
+          return PdfAdvanceRowViewModel(
+            advanceId: adv.advanceId,
+            date: formatDate(adv.date),
+            amount: formatCurrency(adv.amount),
+            periodLine: ap != null
+                ? AppText.formatAdvancePeriodLine(ap.period, ap.halfMonths)
+                : null,
+          );
+        }(),
+    ],
     amountLabel: labels.amountLabel,
-    amountValue: formatCurrency(record.principalAmount),
+    amountValue: formatCurrency(summary.totalPrincipal),
     interestLabel: labels.interestLabel,
     interestValue: formatCurrency(fin.totalInterest),
     receivedLabel: labels.receivedLabel,

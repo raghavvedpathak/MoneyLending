@@ -231,6 +231,26 @@ final recordCustodyProvider =
   return ref.watch(recordRepositoryProvider).watchRecordCustody(id);
 });
 
+/// Reactive list of Lender records linked to one Borrower record (D96).
+final linkedLendersProvider =
+    StreamProvider.family<List<LedgerRecord>, String>((ref, borrowerRecordId) {
+  return ref.watch(recordRepositoryProvider).watchLinkedLenders(borrowerRecordId);
+});
+
+/// Reactive open-linked-lender counts keyed by Borrower record ID (D96).
+final openLinkedLenderCountsByBorrowerProvider =
+    StreamProvider.family<Map<String, int>, String>((ref, borrowerId) {
+  return ref
+      .watch(recordRepositoryProvider)
+      .watchOpenLinkedLenderCountsForBorrower(borrowerId);
+});
+
+/// Reactive records belonging to a single Lender deal (`LenderDetailScreen` `ProfitState`, Rev 6.42 / D74).
+final dealRecordsProvider =
+    StreamProvider.family<List<LedgerRecord>, String>((ref, lenderRecordId) {
+  return ref.watch(recordRepositoryProvider).watchDealRecords(lenderRecordId);
+});
+
 final auditForRecordProvider =
     StreamProvider.family<List<AuditEntry>, String>((ref, recordId) {
   return ref.watch(auditRepositoryProvider).watchForRecord(recordId);
@@ -281,12 +301,13 @@ final appSettingsProvider = StreamProvider<AppSettings>((ref) {
   return ref.watch(settingsRepositoryProvider).watchSettings();
 });
 
-/// Evaluates D66 empty-DB-aware backup reminder banner visibility via `ledger_engine.dart` (D56).
+/// Evaluates D66 / D106 empty-DB-aware backup reminder banner visibility via `ledger_engine.dart` (D56).
 final backupReminderStatusProvider = Provider<
     ({
       bool shouldShow,
       bool hasFolder,
       bool hasError,
+      bool backupModeChosen,
       String? lastBackupError,
     })>((ref) {
   final settings = ref.watch(appSettingsProvider).asData?.value;
@@ -295,6 +316,7 @@ final backupReminderStatusProvider = Provider<
       shouldShow: false,
       hasFolder: false,
       hasError: false,
+      backupModeChosen: true,
       lastBackupError: null,
     );
   }
@@ -323,12 +345,14 @@ final backupReminderStatusProvider = Provider<
     hasAnyData: hasAnyData,
     lastBackupUtcEpoch: settings.lastBackupAt,
     currentUtcEpoch: Clock.nowUtcEpoch(),
+    backupModeChosen: settings.backupModeChosen,
   );
 
   return (
     shouldShow: shouldShow,
     hasFolder: hasFolder,
     hasError: hasError,
+    backupModeChosen: settings.backupModeChosen,
     lastBackupError: settings.lastBackupError,
   );
 });

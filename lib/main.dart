@@ -14,9 +14,12 @@ import 'app/app_launchers.dart';
 import 'app/bootstrap.dart';
 import 'app/platform_services.dart';
 import 'app/router.dart';
+import 'core/clock/clock.dart';
 import 'core/data/backup/backup_restore_service.dart';
 import 'core/data/database/database.dart';
 import 'core/data/providers/repository_providers.dart';
+import 'core/domain/data_check.dart';
+import 'core/domain/date_only.dart';
 import 'core/domain/exceptions.dart';
 import 'core/navigation/app_route.dart';
 import 'core/pdf/temp_share_cleanup.dart';
@@ -210,6 +213,7 @@ Future<void> _launchApp() async {
           await coordinator.ensureDefaultBackupFolderOnStartup();
           await coordinator.runAutoBackupOnLaunch();
 
+          await _runMonthlyMaintenance(container);
           await _maybeShowFirstRunPinPrompt(container);
         },
       ),
@@ -218,6 +222,46 @@ Future<void> _launchApp() async {
     await _showUnreadableDatabaseScreen(container, imagesRootPath);
   } on DatabaseCipherMissingException {
     await _showUnreadableDatabaseScreen(container, imagesRootPath);
+  }
+}
+
+/// D90 + D105 monthly idle maintenance: runs read-only DataCheck once per month
+/// and immediately triggers `auditRepository.purgeOldEntries(...)` when due.
+Future<void> _runMonthlyMaintenance(ProviderContainer container) async {
+  try {
+    final settings =
+        await container.read(settingsRepositoryProvider).getSettingsOnce();
+    final today = Clock.today();
+    final nowMs = Clock.nowUtcEpoch();
+    final currentYm =
+        '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}';
+
+    bool isCurrentMonth(int? epochMs) {
+      if (epochMs == null) return false;
+      final d = DateOnly.fromDateTime(
+        DateTime.fromMillisecondsSinceEpoch(epochMs, isUtc: true).toLocal(),
+      );
+      return d.year == today.year && d.month == today.month;
+    }
+
+    DataCheckResult? checkResult;
+    if (!isCurrentMonth(settings.lastDataCheckAt)) {
+      checkResult =
+          await container.read(dataCheckServiceProvider).runCheck(today: today);
+    }
+
+    if (settings.auditRetentionMonths > 0 &&
+        settings.lastAuditPurgeMonth != currentYm) {
+      final hasBrokenChain = checkResult?.hasBrokenAuditChain ?? false;
+      await container.read(auditRepositoryProvider).purgeOldEntries(
+            retentionMonths: settings.auditRetentionMonths,
+            today: today,
+            nowUtcEpoch: nowMs,
+            hasBrokenAuditChain: hasBrokenChain,
+          );
+    }
+  } on Object {
+    // Non-fatal in headless tests or early exit.
   }
 }
 

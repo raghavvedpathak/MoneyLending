@@ -48,5 +48,8 @@ enum AuditAction {
   party_edit,
   party_delete,
   rate_change,
-  restore;
+  restore,
+  advance_add,
+  advance_delete,
+  audit_purge;
 }

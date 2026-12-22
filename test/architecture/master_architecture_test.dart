@@ -85,7 +85,7 @@ List<String> _stripCommentsAndStringsPerLine(List<String> lines) {
 }
 
 void main() {
-  group('Master Architecture & Spec Boundary Suite (Rev 6.30)', () {
+  group('Master Architecture & Spec Boundary Suite (Rev 6.43)', () {
     test('1. Clock rule: Nothing outside core/clock calls DateTime.now()', () {
       final violations = <String>[];
       for (final file in _handwrittenDartFiles('lib')) {
@@ -156,8 +156,6 @@ void main() {
         'calculateRecordFinancials',
         'usableRate',
         'computeCollateralOverdue',
-        'lastActivityDate',
-        'getOverdue',
         'mergeOverdueRecords',
         'categoriesMissingRates',
         'getDashboard',
@@ -165,18 +163,37 @@ void main() {
         'getLenderReports',
         'getMonthlyInterest',
         'getProfitReport',
+        'getElapsedPeriod',
+        'getRecordPeriod',
+        'principalAsOf',
+        'calculateTotalInterest',
+        'checkAdvanceInsert',
+        'calculateLendableHeadroom',
+        'overLendableBy',
+        'overLendableForNewRecord',
+        'summarizeLinkedLenders',
+        'linkedBorrowerLine',
+        'interestAsOf',
+        'getPastEndDateOverdue',
+        'getMonthlyProfit',
+        'getMonthlyProfitReport',
         'borrowerIdPrefix',
         'lenderIdPrefix',
         'transactionIdPrefix',
         'paymentIdPrefix',
+        'advanceIdPrefix',
         'formatDisplayId',
         'nextSequence',
+        'checkLedger',
         'shouldNotify',
       ];
       final declRegex = RegExp(
         r'^\s*(?:static\s+)?(?:Future<[^>]+>|List<[^>]+>|Map<[^>]+>|Set<[^>]+>|\([^)]+\)|[A-Za-z_][A-Za-z0-9_]*(?:<[^>]+>)?\??)\s+(' +
             engineFunctionNames.join('|') +
             r')\s*\(',
+      );
+      final periodWordingDecl = RegExp(
+        r'^\s*(?:static\s+)?String\s+(?:periodText|chargedMonthsText)\s*\(',
       );
       final callKeywordPrefix = RegExp(
         r'^\s*(?:return|await|yield|throw|else|case|new|const|final|var|assert)\b',
@@ -207,6 +224,13 @@ void main() {
               declRegex.hasMatch(stripped[i])) {
             violations.add('$path:${i + 1} -> duplicate engine function: $trimmed');
           }
+          if (path != 'lib/core/ui/app_text.dart' &&
+              path != 'lib/core/ui/app_ui.dart' &&
+              periodWordingDecl.hasMatch(stripped[i])) {
+            violations.add(
+              '$path:${i + 1} -> duplicate D100 period wording function: $trimmed',
+            );
+          }
         }
       }
       expect(violations, isEmpty, reason: violations.join('\n'));
@@ -217,7 +241,10 @@ void main() {
       final regex = RegExp(r'\b20_?000\b');
       for (final file in _handwrittenDartFiles('lib')) {
         final path = file.path.replaceAll('\\', '/');
-        if (path == 'lib/core/engine/ledger_engine.dart') continue;
+        if (path == 'lib/core/engine/ledger_engine.dart' ||
+            path == 'lib/core/domain/caps.dart') {
+          continue;
+        }
 
         final lines = file.readAsLinesSync();
         final stripped = _stripCommentsAndStringsPerLine(lines);
@@ -531,7 +558,7 @@ void main() {
       final violations = <String>[];
       final legacyBrand = RegExp(r'byajbook|vjbilling|com\.example', caseSensitive: false);
       final sqlIdSort = RegExp(
-        r'(MAX\s*\(|ORDER\s+BY)[^;]*\b(display_id|transaction_id|payment_id)\b',
+        r'(MAX\s*\(|ORDER\s+BY)[^;]*\b(display_id|transaction_id|payment_id|advance_id)\b',
         caseSensitive: false,
       );
 

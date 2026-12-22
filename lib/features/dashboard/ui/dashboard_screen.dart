@@ -159,7 +159,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       data.defaultItemCategory,
                     ),
                 backupBannerSlot: widget.backupBannerSlot,
-                onTapStaleRatesBanner: _scrollToRateCard,
+                onTapStaleRatesBanner: data.defaultCategoryIsStale
+                    ? _scrollToRateCard
+                    : () => openPush(context, AppRoute.settingsItemRates),
                 onTapOverdueBanner: widget.onOpenOverdue ??
                     () => context.go(AppRoute.reportsOverdue.path),
                 onTapDataCheckBanner: widget.onOpenDataCheck ??

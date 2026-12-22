@@ -35,6 +35,15 @@ abstract final class LedgerCaps {
 
   /// Worst-case item value numerator: 10^7 * 10^7 * 10,000 = 10^18.
   static const int worstCaseItemValueNumerator = 1000000000000000000;
+
+  /// D105: Max audit rows purged per transaction (exempt from Test 5's `20000` ban).
+  static const int auditPurgeBatchSize = 20000;
+
+  /// D92: Single advance and cumulative principal cap (₹100 crore).
+  static const int maxAdvancePaise = maxPrincipalPaise;
+
+  /// D107: Max file size for legacy/non-streamed whole-file backup reads (32 MB).
+  static const int maxLegacyImportFileBytes = 32 * 1024 * 1024;
 }
 
 /// §1.1 Photo and media caps (D32, D40).

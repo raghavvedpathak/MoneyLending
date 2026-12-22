@@ -227,11 +227,11 @@ void main() {
     );
 
     test(
-      'Version 1.7 rejected with exact R67-9 message leaving existing DB untouched',
+      'Version 1.8 rejected with exact R67-9 message leaving existing DB untouched',
       () async {
         await _seedSimpleData(db);
         final futureJson = jsonEncode(<String, Object?>{
-          'backupVersion': '1.7',
+          'backupVersion': '1.8',
           'borrowers': <Object?>[],
           'lenders': <Object?>[],
           'records': <Object?>[],
@@ -246,7 +246,7 @@ void main() {
             isA<BackupVersionUnsupportedException>().having(
               (e) => e.version,
               'version',
-              '1.7',
+              '1.8',
             ),
           ),
         );
@@ -359,7 +359,7 @@ void main() {
           exportedAtUtc: DateTime.utc(2026, 9, 20, 4, 45, 30),
         );
         final decodedMap = jsonDecode(encoded) as Map<String, Object?>;
-        expect(decodedMap['backupVersion'], equals('1.6'));
+        expect(decodedMap['backupVersion'], equals('1.7'));
         expect(
           (decodedMap['records'] as List).first,
           containsPair('endDate', ''),

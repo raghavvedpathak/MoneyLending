@@ -19,46 +19,12 @@ import '../../platform/platform_interfaces.dart';
 import '../../ui/app_text.dart';
 import '../database/database.dart';
 import '../repositories/photo_backup_ledger.dart';
-import 'backup_dtos.dart';
 import 'backup_envelope.dart';
 import 'backup_keyinfo.dart';
+import 'backup_reader.dart';
 import 'backup_retention.dart';
 import 'backup_restore_service.dart';
 import 'backup_serializer.dart';
-
-/// Top-level `compute()` payload for off-thread compact JSON + manifest + optional
-/// gzip/Backup Envelope v1 encoding (D83, D84, D86).
-class _EncodeBackupBytesJob {
-  const _EncodeBackupBytesJob({
-    required this.snapshot,
-    required this.exportedAtUtc,
-    this.masterKeyBytes,
-    this.keyIdBytes,
-  });
-
-  final DatabaseBackupSnapshot snapshot;
-  final DateTime exportedAtUtc;
-  final Uint8List? masterKeyBytes;
-  final Uint8List? keyIdBytes;
-}
-
-Future<({Uint8List bytes, BackupManifest manifest})> _encodeBackupInIsolate(
-  _EncodeBackupBytesJob job,
-) async {
-  final encoded = await BackupSerializer.encodeSnapshotWithManifest(
-    job.snapshot,
-    exportedAtUtc: job.exportedAtUtc,
-  );
-  if (job.masterKeyBytes != null && job.keyIdBytes != null) {
-    final encrypted = await BackupEnvelopeCodec.encryptBackupJsonBytes(
-      utf8JsonBytes: encoded.utf8Bytes,
-      masterKeyBytes: job.masterKeyBytes!,
-      keyIdBytes: job.keyIdBytes!,
-    );
-    return (bytes: encrypted, manifest: encoded.manifest);
-  }
-  return (bytes: encoded.utf8Bytes, manifest: encoded.manifest);
-}
 
 class _EncryptPhotoJob {
   const _EncryptPhotoJob({
@@ -80,7 +46,7 @@ Future<Uint8List> _encryptPhotoInIsolate(_EncryptPhotoJob job) {
   );
 }
 
-/// Evaluates whether the in-app backup reminder banner must be shown (Step 10, D66).
+/// Evaluates whether the in-app backup reminder banner must be shown (Step 10, D66, D106).
 bool shouldShowBackupReminderBanner(
   AppSettings settings, {
   required int nowUtcEpochMs,
@@ -95,6 +61,7 @@ bool shouldShowBackupReminderBanner(
     hasAnyData: hasAnyRecordsOrParties,
     lastBackupUtcEpoch: settings.lastBackupAt,
     currentUtcEpoch: nowUtcEpochMs,
+    backupModeChosen: settings.backupModeChosen,
   );
 }
 
@@ -194,6 +161,21 @@ class BackupCoordinator {
 
   bool get isBusy => _isRunning;
 
+  Future<Directory> _resolveTempDir() async {
+    if (tempDirectoryProvider != null) {
+      return tempDirectoryProvider!();
+    }
+    try {
+      return await getTemporaryDirectory();
+    } on Object {
+      final fallback = Directory(p.join(restoreService.appDataRootPath, 'tmp'));
+      if (!await fallback.exists()) {
+        await fallback.create(recursive: true);
+      }
+      return fallback;
+    }
+  }
+
   // ==========================================================================
   // KEYINFO & ENCRYPTION LIFECYCLE (D83)
   // ==========================================================================
@@ -255,6 +237,7 @@ class BackupCoordinator {
     await _saveStoredMasterKey(unlockedKey);
     await settingsRepository.updateDeviceLocalSettings(
       backupEncryptionEnabled: true,
+      backupModeChosen: true,
     );
   }
 
@@ -478,10 +461,19 @@ class BackupCoordinator {
     return rotated.newRecoveryCodeGrouped;
   }
 
-  /// Toggles `settings.backupEncryptionEnabled` (device-local; UI enforces typed `OFF`, D83).
+  /// Persists Simple backup mode (raw uncompressed 1.7 JSON, plain photos, no keyinfo; D106).
+  Future<void> chooseSimpleBackupMode() async {
+    await settingsRepository.updateDeviceLocalSettings(
+      backupEncryptionEnabled: false,
+      backupModeChosen: true,
+    );
+  }
+
+  /// Toggles `settings.backupEncryptionEnabled` (device-local; marks mode chosen per D106).
   Future<void> setBackupEncryptionEnabled(bool enabled) async {
     await settingsRepository.updateDeviceLocalSettings(
       backupEncryptionEnabled: enabled,
+      backupModeChosen: true,
     );
   }
 
@@ -606,6 +598,7 @@ class BackupCoordinator {
         backedUpRevision: settings.backedUpRevision,
         lastBackupUtcEpoch: settings.lastBackupAt,
         currentUtcEpoch: Clock.nowUtcEpoch(),
+        backupModeChosen: settings.backupModeChosen,
       );
       if (!shouldRun) return null;
 
@@ -679,9 +672,7 @@ class BackupCoordinator {
       ),
     );
 
-    final tempRoot = tempDirectoryProvider != null
-        ? await tempDirectoryProvider!()
-        : await getTemporaryDirectory();
+    final tempRoot = await _resolveTempDir();
     final tempEncDir = Directory(p.join(tempRoot.path, 'enc_photos'));
     await tempEncDir.create(recursive: true);
     final tempFile = File(p.join(tempEncDir.path, '$baseName.enc'));
@@ -842,86 +833,120 @@ class BackupCoordinator {
           }
         }
 
-        // Single read transaction matching snapshot + dataRevision
-        final snapshot = await BackupRestoreService.readFullSnapshot(db);
+        final tempRoot = await _resolveTempDir();
+        final stageDir = Directory(p.join(tempRoot.path, 'backup_stage'));
+        await stageDir.create(recursive: true);
 
-        if (testAfterSnapshotHook != null) {
-          await testAfterSnapshotHook();
-        }
+        final nowUtc = Clock.nowUtc();
+        final stageToken =
+            '${nowUtc.millisecondsSinceEpoch}_${Clock.nowUtcEpoch()}';
+        final plainStageFile =
+            File(p.join(stageDir.path, 'plain_$stageToken.json'));
+        final encStageFile =
+            File(p.join(stageDir.path, 'enc_$stageToken.mlbak'));
+        final readBackFile =
+            File(p.join(stageDir.path, 'readback_$stageToken.bak'));
+        UnwrappedBackupFile? readBackUnwrapped;
 
-        // Determine uncopied photos using PhotoBackupLedger + current/previous month check (D87)
-        final ledger = photoBackupLedger;
-        final copiedInLedger =
-            ledger != null ? await ledger.getAllCopiedFiles() : <String>{};
-        final recentShards = _recentTwoShardMonths();
-        final listedBySub = <String, Set<String>>{};
-        final photosToCopy =
-            <({String relativePath, PhotoFolder folder, String sourcePath, int sizeBytes})>[];
-        var uncopiedPhotoBytes = 0;
-        var largestPhotoBytes = 0;
+        try {
+          // Single read transaction streaming 500-row batches directly to disk cache (D86, D95, D107)
+          final exported = await BackupStreamWriter.writeSnapshotToFile(
+            db: db,
+            destJsonFile: plainStageFile,
+            exportedAtUtc: nowUtc,
+          );
 
-        for (final photoRef in snapshot.referencedPhotos()) {
-          final srcPath = photoStore.resolveFullPath(photoRef.relativePath);
-          final srcFile = File(srcPath);
-          if (!srcFile.existsSync()) continue;
-
-          final shard = SavedPhoto.shardOf(photoRef.relativePath);
-          final sub =
-              _backupSubfolderForPhoto(photoRef.folder, photoRef.relativePath);
-          final expectedName = isEncrypted
-              ? '${SavedPhoto.fileNameOf(photoRef.relativePath)}.enc'
-              : SavedPhoto.fileNameOf(photoRef.relativePath);
-
-          final alreadyInLedger = copiedInLedger.contains(photoRef.relativePath);
-          final mustVerifyFolder =
-              ledger == null || !alreadyInLedger || shard == null || recentShards.contains(shard);
-
-          var presentInFolder = false;
-          if (mustVerifyFolder) {
-            final present = listedBySub[sub] ??= {
-              for (final f in await fileExchange.listFiles(folder, sub)) f.name,
-            };
-            presentInFolder = present.contains(expectedName);
-            if (presentInFolder && !alreadyInLedger) {
-              await ledger?.markCopied(photoRef.relativePath);
-            } else if (!presentInFolder && alreadyInLedger) {
-              await ledger?.removeMissing([photoRef.relativePath]);
-            }
-          } else {
-            presentInFolder = true;
+          if (testAfterSnapshotHook != null) {
+            await testAfterSnapshotHook();
           }
 
-          if (!presentInFolder) {
-            final size = await srcFile.length();
-            uncopiedPhotoBytes += size;
-            if (size > largestPhotoBytes) largestPhotoBytes = size;
-            photosToCopy.add((
-              relativePath: photoRef.relativePath,
-              folder: photoRef.folder,
-              sourcePath: srcPath,
-              sizeBytes: size,
-            ));
-          }
-        }
+          // Determine uncopied photos using PhotoBackupLedger + current/previous month check (D87)
+          final ledger = photoBackupLedger;
+          final copiedInLedger =
+              ledger != null ? await ledger.getAllCopiedFiles() : <String>{};
+          final recentShards = _recentTwoShardMonths();
+          final listedBySub = <String, Set<String>>{};
+          final photosToCopy = <({
+            String relativePath,
+            PhotoFolder folder,
+            String sourcePath,
+            int sizeBytes,
+          })>[];
+          var uncopiedPhotoBytes = 0;
+          var largestPhotoBytes = 0;
 
-        // D89 Free-space guard BEFORE writing any photo or backup file
-        if (diskSpaceService != null) {
-          final dbSize = await _currentDatabaseSizeBytes();
-          final backupRequired =
-              dbSize + uncopiedPhotoBytes + _backupFreeSpaceMarginBytes;
-          final backupAvail =
-              await diskSpaceService!.getBackupFolderFreeSpaceBytes(folder);
-          if (backupAvail != null && backupAvail < backupRequired) {
-            throw InsufficientDiskSpaceException(
-              requiredBytes: backupRequired,
-              availableBytes: backupAvail,
+          for (final photoRef in exported.referencedPhotos) {
+            final srcPath = photoStore.resolveFullPath(photoRef.relativePath);
+            final srcFile = File(srcPath);
+            if (!srcFile.existsSync()) continue;
+
+            final shard = SavedPhoto.shardOf(photoRef.relativePath);
+            final sub = _backupSubfolderForPhoto(
+              photoRef.folder,
+              photoRef.relativePath,
             );
+            final expectedName = isEncrypted
+                ? '${SavedPhoto.fileNameOf(photoRef.relativePath)}.enc'
+                : SavedPhoto.fileNameOf(photoRef.relativePath);
+
+            final alreadyInLedger =
+                copiedInLedger.contains(photoRef.relativePath);
+            final mustVerifyFolder = ledger == null ||
+                !alreadyInLedger ||
+                shard == null ||
+                recentShards.contains(shard);
+
+            var presentInFolder = false;
+            if (mustVerifyFolder) {
+              final present = listedBySub[sub] ??= {
+                for (final f in await fileExchange.listFiles(folder, sub)) f.name,
+              };
+              presentInFolder = present.contains(expectedName);
+              if (presentInFolder && !alreadyInLedger) {
+                await ledger?.markCopied(photoRef.relativePath);
+              } else if (!presentInFolder && alreadyInLedger) {
+                await ledger?.removeMissing([photoRef.relativePath]);
+              }
+            } else {
+              presentInFolder = true;
+            }
+
+            if (!presentInFolder) {
+              final size = await srcFile.length();
+              uncopiedPhotoBytes += size;
+              if (size > largestPhotoBytes) largestPhotoBytes = size;
+              photosToCopy.add((
+                relativePath: photoRef.relativePath,
+                folder: photoRef.folder,
+                sourcePath: srcPath,
+                sizeBytes: size,
+              ));
+            }
           }
 
-          if (isEncrypted && largestPhotoBytes > 0) {
+          // D89 / D106 / Rev 6.42 Free-space guard BEFORE writing any photo or backup file:
+          // Secure mode payload upper bound = 1x dbSize (compressed);
+          // Simple mode payload upper bound = 2x dbSize (raw uncompressed JSON).
+          if (diskSpaceService != null) {
+            final dbSize = await _currentDatabaseSizeBytes();
+            final payloadUpperBound = isEncrypted ? dbSize : (dbSize * 2);
+
+            final backupRequired = payloadUpperBound +
+                uncopiedPhotoBytes +
+                _backupFreeSpaceMarginBytes;
+            final backupAvail =
+                await diskSpaceService!.getBackupFolderFreeSpaceBytes(folder);
+            if (backupAvail != null && backupAvail < backupRequired) {
+              throw InsufficientDiskSpaceException(
+                requiredBytes: backupRequired,
+                availableBytes: backupAvail,
+              );
+            }
+
             final appRoot = Directory(photoStore.imagesRootPath).parent.path;
-            final appRequired =
-                largestPhotoBytes + _backupFreeSpaceMarginBytes;
+            final appRequired = payloadUpperBound +
+                (isEncrypted ? largestPhotoBytes : 0) +
+                _backupFreeSpaceMarginBytes;
             final appAvail = await diskSpaceService!.getFreeSpaceBytes(appRoot);
             if (appAvail != null && appAvail < appRequired) {
               throw InsufficientDiskSpaceException(
@@ -930,131 +955,148 @@ class BackupCoordinator {
               );
             }
           }
-        }
 
-        // 1. Copy missing photos one file at a time (D83, D87)
-        var copiedPhotos = 0;
-        for (final item in photosToCopy) {
-          await _copyOnePhotoToBackup(
-            folder: folder,
-            photoFolder: item.folder,
-            relativePath: item.relativePath,
-            sourcePath: item.sourcePath,
-            masterKey: masterKey,
-          );
-          await ledger?.markCopied(item.relativePath);
-          copiedPhotos++;
-        }
-
-        // 2. Encode compact JSON + trailing D84 manifest (+ gzip + MLB1 if encrypted) in compute()
-        final nowUtc = Clock.nowUtc();
-        final encoded = await compute(
-          _encodeBackupInIsolate,
-          _EncodeBackupBytesJob(
-            snapshot: snapshot,
-            exportedAtUtc: nowUtc,
-            masterKeyBytes: masterKey?.masterKeyBytes,
-            keyIdBytes: masterKey?.keyIdBytes,
-          ),
-        );
-
-        final stamp = backupStamp(nowUtc);
-        final tagSuffix = deviceTag.isNotEmpty ? '-$deviceTag' : '';
-        final ext = isEncrypted ? 'mlbak' : 'json';
-        final targetFinalBase = 'backup-$stamp$tagSuffix.$ext';
-
-        final existingBackupsAfter = {
-          for (final f in await fileExchange.listFiles(folder, 'Backups'))
-            f.name,
-        };
-        final nonCollidingFinal = _resolveNonCollidingName(
-          existingBackupsAfter,
-          targetFinalBase,
-        );
-        final partBase = '$nonCollidingFinal.part';
-
-        final writtenPartName = await fileExchange.writeBytes(
-          folder,
-          'Backups',
-          partBase,
-          encoded.bytes,
-        );
-
-        // 3. Normative D84 read-back verification BEFORE rename & metadata update:
-        //    decrypt -> gunzip -> SHA-256 payload check -> parse -> recount == manifest == live snapshot
-        try {
-          final readBackBytes =
-              await fileExchange.readBytes(folder, 'Backups', writtenPartName);
-          final readBackUtf8 = await restoreService.unwrapBackupBytesToUtf8Json(
-            readBackBytes,
-            decryptionKey: masterKey,
-            folder: folder,
-          );
-          final verified = await BackupSerializer.prepareImportFromUtf8Bytes(
-            readBackUtf8,
-            expectedLiveSnapshot: snapshot,
-          );
-          if (!verified.hasManifest) {
-            throw const BackupDamagedException('readback_missing_manifest');
+          // 1. Copy missing photos one file at a time (D83, D87)
+          var copiedPhotos = 0;
+          for (final item in photosToCopy) {
+            await _copyOnePhotoToBackup(
+              folder: folder,
+              photoFolder: item.folder,
+              relativePath: item.relativePath,
+              sourcePath: item.sourcePath,
+              masterKey: masterKey,
+            );
+            await ledger?.markCopied(item.relativePath);
+            copiedPhotos++;
           }
-        } catch (e) {
+
+          // 2. Stage compressed + encrypted `.mlbak` in Secure mode, or raw JSON in Simple mode (D106, D107)
+          final File uploadStageFile;
+          if (isEncrypted) {
+            await BackupEnvelopeCodec.encryptFileStreaming(
+              sourceFile: plainStageFile,
+              destFile: encStageFile,
+              masterKeyBytes: masterKey.masterKeyBytes,
+              keyIdBytes: masterKey.keyIdBytes,
+              gzipInput: true,
+            );
+            uploadStageFile = encStageFile;
+          } else {
+            uploadStageFile = plainStageFile;
+          }
+
+          final stamp = backupStamp(nowUtc);
+          final tagSuffix = deviceTag.isNotEmpty ? '-$deviceTag' : '';
+          final ext = isEncrypted ? 'mlbak' : 'json';
+          final targetFinalBase = 'backup-$stamp$tagSuffix.$ext';
+
+          final existingBackupsAfter = {
+            for (final f in await fileExchange.listFiles(folder, 'Backups'))
+              f.name,
+          };
+          final nonCollidingFinal = _resolveNonCollidingName(
+            existingBackupsAfter,
+            targetFinalBase,
+          );
+          final partBase = '$nonCollidingFinal.part';
+
+          await fileExchange.copyFromAppFile(
+            folder,
+            'Backups',
+            partBase,
+            uploadStageFile.path,
+          );
+
+          // 3. Normative D84 / D107 / Rev 6.42 read-back verification via copyToAppFile & BackupReader:
+          //    copy back -> unwrap -> streaming SHA-256 -> 500-row validate -> recount == manifest == live
           try {
-            await fileExchange.delete(folder, 'Backups', writtenPartName);
-          } on Object {}
-          rethrow;
+            await fileExchange.copyToAppFile(
+              folder,
+              'Backups',
+              partBase,
+              readBackFile.path,
+            );
+            readBackUnwrapped = await BackupReader.unwrapToPlainJsonFile(
+              sourceFile: readBackFile,
+              cacheDir: stageDir,
+              decryptionKey: masterKey,
+              readStoredMasterKey: readStoredMasterKey,
+              readFolderKeyInfo: () => readFolderKeyInfo(folder),
+            );
+            final verified = await BackupReader.validateStreamedV17File(
+              readBackUnwrapped.plainJsonFile,
+              expectedLiveTally: exported.tally,
+              expectedLiveRevision: exported.dataRevision,
+            );
+            if (!verified.hasManifest) {
+              throw const BackupDamagedException('readback_missing_manifest');
+            }
+          } catch (_) {
+            try {
+              await fileExchange.delete(folder, 'Backups', partBase);
+            } on Object {}
+            rethrow;
+          }
+
+          final renameRes = await fileExchange.rename(
+            folder,
+            'Backups',
+            partBase,
+            nonCollidingFinal,
+          );
+
+          final protectedDataFile = exported.hasAnyData
+              ? renameRes.finalName
+              : settings.lastDataBackupFile;
+
+          // 4. Tag-only D72 + D85 tiered retention (suspended while dbSuspect or data-check issues)
+          final pruningSuspended =
+              settings.dbSuspect || (settings.lastDataCheckIssues ?? 0) > 0;
+          final updatedBackupsList =
+              await fileExchange.listFiles(folder, 'Backups');
+          final toDelete = BackupRetention.selectFilesToDelete(
+            entries: updatedBackupsList,
+            deviceTag: deviceTag,
+            protectedDataBackupFile: protectedDataFile,
+            pruningSuspended: pruningSuspended,
+          );
+          for (final fileName in toDelete) {
+            await fileExchange.delete(folder, 'Backups', fileName);
+          }
+
+          // 5. Persist backedUpRevision + lastBackupAt (+ lastDataBackupFile) ONLY after verified backup
+          final finishEpoch = Clock.nowUtcEpoch();
+          await settingsRepository.updateBackupMetadata(
+            backedUpRevision: exported.dataRevision,
+            lastBackupAt: finishEpoch,
+            clearLastBackupError: true,
+            lastDataBackupFile: exported.hasAnyData ? renameRes.finalName : null,
+          );
+
+          // 6. Best-effort WAL truncate after successful backup (D89)
+          await db.runWalCheckpointTruncate();
+
+          if (postNotifications) {
+            await _postBackupSavedNotification(nowUtc);
+          }
+
+          return FolderBackupResult(
+            fileName: renameRes.finalName,
+            copiedPhotos: copiedPhotos,
+            backedUpRevision: exported.dataRevision,
+            usedRenameFallback: renameRes.usedFallback,
+            isEncrypted: isEncrypted,
+          );
+        } finally {
+          await readBackUnwrapped?.dispose();
+          for (final tf in [plainStageFile, encStageFile, readBackFile]) {
+            if (await tf.exists()) {
+              try {
+                await tf.delete();
+              } on Object {}
+            }
+          }
         }
-
-        final renameRes = await fileExchange.rename(
-          folder,
-          'Backups',
-          writtenPartName,
-          nonCollidingFinal,
-        );
-
-        final snapshotHasData = snapshot.borrowers.isNotEmpty ||
-            snapshot.lenders.isNotEmpty ||
-            snapshot.records.isNotEmpty;
-        final protectedDataFile =
-            snapshotHasData ? renameRes.finalName : settings.lastDataBackupFile;
-
-        // 4. Tag-only D72 + D85 tiered retention (suspended while dbSuspect or data-check issues)
-        final pruningSuspended =
-            settings.dbSuspect || (settings.lastDataCheckIssues ?? 0) > 0;
-        final updatedBackupsList =
-            await fileExchange.listFiles(folder, 'Backups');
-        final toDelete = BackupRetention.selectFilesToDelete(
-          entries: updatedBackupsList,
-          deviceTag: deviceTag,
-          protectedDataBackupFile: protectedDataFile,
-          pruningSuspended: pruningSuspended,
-        );
-        for (final fileName in toDelete) {
-          await fileExchange.delete(folder, 'Backups', fileName);
-        }
-
-        // 5. Persist backedUpRevision + lastBackupAt (+ lastDataBackupFile) ONLY after verified backup
-        final finishEpoch = Clock.nowUtcEpoch();
-        await settingsRepository.updateBackupMetadata(
-          backedUpRevision: snapshot.dataRevision,
-          lastBackupAt: finishEpoch,
-          clearLastBackupError: true,
-          lastDataBackupFile: snapshotHasData ? renameRes.finalName : null,
-        );
-
-        // 6. Best-effort WAL truncate after successful backup (D89)
-        await db.runWalCheckpointTruncate();
-
-        if (postNotifications) {
-          await _postBackupSavedNotification(nowUtc);
-        }
-
-        return FolderBackupResult(
-          fileName: renameRes.finalName,
-          copiedPhotos: copiedPhotos,
-          backedUpRevision: snapshot.dataRevision,
-          usedRenameFallback: renameRes.usedFallback,
-          isEncrypted: isEncrypted,
-        );
       } catch (e) {
         await settingsRepository.updateBackupMetadata(
           lastBackupError: e.toString(),
@@ -1078,24 +1120,7 @@ class BackupCoordinator {
     _isRunning = true;
     try {
       final nowUtc = Clock.nowUtc();
-      final snapshot = await BackupRestoreService.readFullSnapshot(db);
-      final encoded = await compute(
-        _encodeBackupInIsolate,
-        _EncodeBackupBytesJob(
-          snapshot: snapshot,
-          exportedAtUtc: nowUtc,
-        ),
-      );
       final suggestedName = 'moneylending-data-${backupStamp(nowUtc)}.json';
-
-      if (isWindowsPlatform) {
-        return await fileExchange.saveAs(
-          bytes: encoded.bytes,
-          suggestedFileName: suggestedName,
-          title: AppText.actionExportDataOnly,
-        );
-      }
-
       final tempRoot = tempDirectoryProvider != null
           ? await tempDirectoryProvider!()
           : await getTemporaryDirectory();
@@ -1105,12 +1130,24 @@ class BackupCoordinator {
         await exportsDir.create(recursive: true);
       }
       final tempFile = File(p.join(exportsDir.path, suggestedName));
-      await tempFile.writeAsBytes(encoded.bytes, flush: true);
       try {
+        await BackupStreamWriter.writeSnapshotToFile(
+          db: db,
+          destJsonFile: tempFile,
+          exportedAtUtc: nowUtc,
+        );
+        if (isWindowsPlatform) {
+          return await fileExchange.saveAs(
+            bytes: await tempFile.readAsBytes(),
+            suggestedFileName: suggestedName,
+            title: AppText.actionExportDataOnly,
+          );
+        }
         await fileExchange.shareFile(
           tempFile.path,
           AppText.actionExportDataOnly,
         );
+        return null;
       } finally {
         try {
           if (await tempFile.exists()) {
@@ -1118,7 +1155,6 @@ class BackupCoordinator {
           }
         } on Object {}
       }
-      return null;
     } finally {
       _isRunning = false;
     }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/advance.dart';
 import '../../../core/domain/app_settings.dart';
 import '../../../core/domain/audit_entry.dart';
 import '../../../core/domain/caps.dart';
@@ -17,6 +18,7 @@ import '../../../core/domain/financials.dart';
 import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/payment.dart';
+import '../../../core/domain/period.dart';
 import '../../../core/domain/photo_store.dart';
 import '../../../core/domain/risk.dart';
 import '../../../core/engine/ledger_engine.dart';
@@ -40,6 +42,36 @@ final recordEntryLiveRecordProvider =
   return ref.watch(recordByIdProvider(id)).asData?.value;
 });
 
+final recordDetailCurrentRatesProvider = Provider<List<ItemRate>>((ref) {
+  return ref.watch(currentRatesProvider).asData?.value ?? const <ItemRate>[];
+});
+
+final recordDetailCustodyProvider =
+    Provider.family<RecordCustodyInfo, String>((ref, id) {
+  return ref.watch(recordCustodyProvider(id)).asData?.value ??
+      RecordCustodyInfo.empty;
+});
+
+final recordDetailLinkedLenderStateProvider =
+    Provider.family<LinkedLenderState, String>((ref, borrowerRecordId) {
+  final rec = ref.watch(recordByIdProvider(borrowerRecordId)).asData?.value;
+  if (rec == null || !rec.type.isBorrower) return LinkedLenderState.empty;
+  final linked =
+      ref.watch(linkedLendersProvider(borrowerRecordId)).asData?.value ??
+          const <LedgerRecord>[];
+  final lenders = {
+    for (final l in (ref.watch(lendersProvider).asData?.value ?? const <Lender>[]))
+      l.id: l,
+  };
+  final today = ref.watch(todayProvider);
+  return summarizeLinkedLenders(
+    borrowerRecord: rec,
+    lenderRecords: linked,
+    lendersById: lenders,
+    today: today,
+  );
+});
+
 @immutable
 class AuditRowViewData {
   const AuditRowViewData({
@@ -59,7 +91,9 @@ class RecordDetailViewData {
     required this.today,
     required this.businessInfo,
     required this.summary,
-    required this.interestPeriodLabel,
+    required this.recordPeriod,
+    required this.sortedAdvancesDesc,
+    required this.advancePeriodById,
     required this.repaymentProgressPct,
     required this.partyLabel,
     required this.partyTargetRoute,
@@ -68,6 +102,10 @@ class RecordDetailViewData {
     required this.linkedBorrowerRecord,
     required this.linkedBorrower,
     required this.linkedLenderRecords,
+    required this.linkedLenderState,
+    required this.linkedBorrowerInfo,
+    required this.linkedBorrowerIsActive,
+    required this.otherOpenLendersInDeal,
     required this.lendersById,
     required this.custody,
     required this.liveItemValues,
@@ -79,7 +117,9 @@ class RecordDetailViewData {
   final DateOnly today;
   final AppSettings businessInfo;
   final FinancialsSummaryFigures summary;
-  final String interestPeriodLabel;
+  final RecordPeriod? recordPeriod;
+  final List<Advance> sortedAdvancesDesc;
+  final Map<String, AdvancePeriodRow> advancePeriodById;
   final int repaymentProgressPct;
   final String partyLabel;
   final AppRoute? partyTargetRoute;
@@ -88,6 +128,10 @@ class RecordDetailViewData {
   final LedgerRecord? linkedBorrowerRecord;
   final Borrower? linkedBorrower;
   final List<LedgerRecord> linkedLenderRecords;
+  final LinkedLenderState linkedLenderState;
+  final LinkedBorrowerInfo? linkedBorrowerInfo;
+  final bool linkedBorrowerIsActive;
+  final int otherOpenLendersInDeal;
   final Map<String, Lender> lendersById;
   final RecordCustodyInfo custody;
   final Map<String, Money?> liveItemValues;
@@ -99,16 +143,6 @@ class RecordDetailViewData {
   bool get showFullySettledBanner => summary.isFullySettledByExistingPayments;
   bool get showWrittenOffRow => summary.writtenOffAmount != null;
 }
-
-/// Loads Lender records linked to [borrowerRecordId] via `records_linked_record_id_idx`
-/// without scanning unrelated or settled records (D88).
-final linkedLenderRecordsProvider =
-    FutureProvider.family<List<LedgerRecord>, String>((ref, borrowerRecordId) {
-  ref.watch(appSettingsProvider.select((s) => s.asData?.value.dataRevision));
-  return ref
-      .watch(recordRepositoryProvider)
-      .getLinkedLenderRecords(borrowerRecordId);
-});
 
 final recordDetailViewProvider =
     Provider.family<UiState<RecordDetailViewData?>, String>((ref, recordId) {
@@ -134,39 +168,18 @@ final recordDetailViewProvider =
 
   final summary = computeFinancialsSummary(record, today);
   final fin = summary.financials;
-
-  final String interestPeriodLabel;
-  if (record.status == RecordStatus.settled) {
-    if (record.calculatedInterest != null) {
-      interestPeriodLabel = record.settledDate != null
-          ? 'Settled ${formatDate(record.settledDate!)}'
-          : 'Fixed at settlement';
-    } else if (record.settledDate != null) {
-      final effEnd = accrualEndDate(record, record.settledDate!);
-      final halfMonths = getHalfMonthsBetween(record.startDate, effEnd);
-      final cal = getCalendarMonthsAndDays(record.startDate, effEnd);
-      interestPeriodLabel = AppText.formatAccruedInterestPeriodLabel(
-        months: cal.months,
-        days: cal.days,
-        halfMonths: halfMonths,
-        startDate: record.startDate,
-        endDate: effEnd,
-      );
-    } else {
-      interestPeriodLabel = 'No interest at settlement';
-    }
-  } else {
-    final effEnd = accrualEndDate(record, today);
-    final halfMonths = getHalfMonthsBetween(record.startDate, effEnd);
-    final cal = getCalendarMonthsAndDays(record.startDate, effEnd);
-    interestPeriodLabel = AppText.formatAccruedInterestPeriodLabel(
-      months: cal.months,
-      days: cal.days,
-      halfMonths: halfMonths,
-      startDate: record.startDate,
-      endDate: effEnd,
-    );
-  }
+  final recordPeriod = getRecordPeriod(record, today);
+  final sortedAdvancesDesc = List<Advance>.from(record.advances)
+    ..sort((a, b) {
+      final dateCmp = b.date.compareTo(a.date);
+      if (dateCmp != 0) return dateCmp;
+      return parseNumericSequenceFromId(b.advanceId)
+          .compareTo(parseNumericSequenceFromId(a.advanceId));
+    });
+  final advancePeriodById = {
+    for (final ap in recordPeriod?.advances ?? const <AdvancePeriodRow>[])
+      ap.advanceId: ap,
+  };
 
   final lifetimePaise = summary.totalObligation.paise;
   final safeTotal = lifetimePaise > 0 ? lifetimePaise : 1;
@@ -185,19 +198,48 @@ final recordDetailViewProvider =
 
   LedgerRecord? linkedBorrowerRec;
   Borrower? linkedBorrower;
+  var linkedBorrowerIsActive = false;
+  var otherOpenLendersInDeal = 0;
   if (record.type.isLender &&
       record.linkedRecordId != null &&
       record.linkedRecordId!.isNotEmpty) {
-    linkedBorrowerRec =
+    final dealRecs =
+        ref.watch(dealRecordsProvider(record.id)).asData?.value ??
+            const <LedgerRecord>[];
+    for (final r in dealRecs) {
+      if (r.type.isBorrower && r.id == record.linkedRecordId) {
+        linkedBorrowerRec = r;
+      } else if (r.type.isLender && r.id != record.id && r.status.isActive) {
+        otherOpenLendersInDeal++;
+      }
+    }
+    linkedBorrowerRec ??=
         ref.watch(recordByIdProvider(record.linkedRecordId!)).asData?.value;
-    if (linkedBorrowerRec?.borrowerId != null) {
-      linkedBorrower = borrowers[linkedBorrowerRec!.borrowerId!];
+    if (linkedBorrowerRec != null) {
+      linkedBorrowerIsActive = linkedBorrowerRec.status.isActive;
+      if (linkedBorrowerRec.borrowerId != null) {
+        linkedBorrower = borrowers[linkedBorrowerRec.borrowerId!];
+      }
     }
   }
   final linkedLenderRecords = record.type.isBorrower
-      ? (ref.watch(linkedLenderRecordsProvider(record.id)).asData?.value ??
+      ? (ref.watch(linkedLendersProvider(record.id)).asData?.value ??
           const <LedgerRecord>[])
       : const <LedgerRecord>[];
+  final linkedLenderState = record.type.isBorrower
+      ? summarizeLinkedLenders(
+          borrowerRecord: record,
+          lenderRecords: linkedLenderRecords,
+          lendersById: lenders,
+          today: today,
+        )
+      : LinkedLenderState.empty;
+  final linkedBorrowerInfo = record.type.isLender
+      ? linkedBorrowerLine(
+          lenderRecord: record,
+          borrowerRecord: linkedBorrowerRec,
+        )
+      : null;
 
   Borrower? borrower;
   Lender? lender;
@@ -246,7 +288,9 @@ final recordDetailViewProvider =
       businessInfo:
           settingsAsync.asData?.value ?? const AppSettings.defaults(),
       summary: summary,
-      interestPeriodLabel: interestPeriodLabel,
+      recordPeriod: recordPeriod,
+      sortedAdvancesDesc: sortedAdvancesDesc,
+      advancePeriodById: advancePeriodById,
       repaymentProgressPct: repaymentProgressPct,
       partyLabel: partyLabel,
       partyTargetRoute: partyTargetRoute,
@@ -255,6 +299,10 @@ final recordDetailViewProvider =
       linkedBorrowerRecord: linkedBorrowerRec,
       linkedBorrower: linkedBorrower,
       linkedLenderRecords: linkedLenderRecords,
+      linkedLenderState: linkedLenderState,
+      linkedBorrowerInfo: linkedBorrowerInfo,
+      linkedBorrowerIsActive: linkedBorrowerIsActive,
+      otherOpenLendersInDeal: otherOpenLendersInDeal,
       lendersById: lenders,
       custody: custodyAsync.asData?.value ?? RecordCustodyInfo.empty,
       liveItemValues: liveItemValues,
@@ -279,6 +327,9 @@ AuditRowViewData _buildAuditRow(AuditEntry entry) {
     AuditAction.party_delete => 'Party Deleted',
     AuditAction.rate_change => AppText.auditActionRateChange,
     AuditAction.restore => 'Restored',
+    AuditAction.advance_add => 'Advance Added',
+    AuditAction.advance_delete => 'Advance Removed',
+    AuditAction.audit_purge => 'Audit Purged',
   };
   final dateStr = formatDate(
     DateOnly.fromDateTime(
@@ -373,18 +424,47 @@ class PaymentDraftEvaluation {
 }
 
 @immutable
+class AdvanceDraftEvaluation {
+  const AdvanceDraftEvaluation({
+    required this.canSubmit,
+    this.headroom,
+    this.parsedAmount,
+    this.amountError,
+    this.dateError,
+    this.noteError,
+    this.currentTotalDue,
+    this.previewNewTotalDue,
+    this.overLendableBy = Money.zero,
+    this.recalculatesPaymentsCount = 0,
+  });
+
+  final bool canSubmit;
+  final LendableHeadroom? headroom;
+  final Money? parsedAmount;
+  final String? amountError;
+  final String? dateError;
+  final String? noteError;
+  final Money? currentTotalDue;
+  final Money? previewNewTotalDue;
+  final Money overLendableBy;
+  final int recalculatesPaymentsCount;
+}
+
+@immutable
 class SettlePreviewData {
   const SettlePreviewData({
     required this.minSettleDate,
     required this.financials,
     required this.hasRefundDue,
     required this.hasUnpaidBalance,
+    this.recordPeriod,
   });
 
   final DateOnly minSettleDate;
   final Financials financials;
   final bool hasRefundDue;
   final bool hasUnpaidBalance;
+  final RecordPeriod? recordPeriod;
 }
 
 /// Pure engine evaluator & repository gateway for PaymentModal, PaymentDelete, and SettleDialog.
@@ -575,11 +655,193 @@ class RecordActionController {
   ) {
     final fin = calculateRecordFinancials(record, settledOn);
     return SettlePreviewData(
-      minSettleDate: lastActivityDate(record),
+      minSettleDate: earliestSettleDate(record),
       financials: fin,
       hasRefundDue: fin.overpaymentAmount > Money.zero,
       hasUnpaidBalance: fin.totalDue > Money.zero,
+      recordPeriod: getRecordPeriod(record, settledOn),
     );
+  }
+
+  AdvanceDraftEvaluation evaluateAdvanceDraft({
+    required LedgerRecord record,
+    required List<ItemRate> rates,
+    required DateOnly today,
+    required String rawAmountText,
+    required bool amountTouched,
+    required DateOnly? advanceDate,
+    required String notesText,
+  }) {
+    final headroom = calculateLendableHeadroom(record, rates, today);
+    final currentFin = calculateRecordFinancials(record, today);
+    String? amountError;
+    String? dateError;
+    String? noteError;
+
+    if (notesText.trim().length > 200) {
+      noteError = AppText.advanceNoteTooLongError;
+    }
+
+    final parsedStatus = parseMoneyInputWithStatus(
+      rawAmountText,
+      maxPaise: LedgerCaps.maxAdvancePaise,
+    );
+    final hasExtraDecimals =
+        parsedStatus.status == DecimalParseStatus.tooManyDecimals;
+    final exceedsMax = parsedStatus.status == DecimalParseStatus.exceedsMax;
+    final candidateAmount = exceedsMax
+        ? const Money(LedgerCaps.maxAdvancePaise + 1)
+        : parsedStatus.money;
+
+    if (advanceDate != null) {
+      final dateOnlyCheck = checkAdvanceInsert(
+        record: record,
+        enteredAmount: const Money(1),
+        date: advanceDate,
+        today: today,
+      );
+      if (dateOnlyCheck.check == AdvanceCheck.beforeStart ||
+          dateOnlyCheck.check == AdvanceCheck.inFuture ||
+          dateOnlyCheck.check == AdvanceCheck.afterEnd) {
+        dateError = AppText.advanceCheckMessage(
+          dateOnlyCheck,
+          startDate: record.startDate,
+          endDate: record.endDate,
+        );
+      }
+
+      if (amountTouched || candidateAmount != null || hasExtraDecimals) {
+        final result = checkAdvanceInsert(
+          record: record,
+          enteredAmount: candidateAmount,
+          hasExtraDecimals: hasExtraDecimals,
+          date: advanceDate,
+          today: today,
+        );
+        if (!result.check.isOk) {
+          final msg = AppText.advanceCheckMessage(
+            result,
+            startDate: record.startDate,
+            endDate: record.endDate,
+          );
+          final isDateErr = result.check == AdvanceCheck.beforeStart ||
+              result.check == AdvanceCheck.inFuture ||
+              result.check == AdvanceCheck.afterEnd;
+          if (isDateErr) {
+            dateError = msg;
+          } else {
+            amountError = msg;
+          }
+        }
+      }
+    }
+
+    Money? previewNewTotalDue;
+    var overBy = Money.zero;
+    var recalculatesPaymentsCount = 0;
+
+    final canSubmit = advanceDate != null &&
+        parsedStatus.money != null &&
+        parsedStatus.money! > Money.zero &&
+        amountError == null &&
+        dateError == null &&
+        noteError == null;
+
+    if (canSubmit) {
+      final draftAdv = Advance.draft(
+        recordId: record.id,
+        amount: parsedStatus.money!,
+        date: advanceDate,
+      );
+      final withAdv = record.copyWith(
+        advances: [...record.advances, draftAdv],
+      );
+      final reallocated = reallocatePayments(withAdv);
+      final nextFin = calculateRecordFinancials(
+        withAdv.copyWith(payments: reallocated),
+        today,
+      );
+      previewNewTotalDue = nextFin.totalDue;
+      overBy = overLendableBy(headroom, parsedStatus.money!);
+      if (record.payments.any((p) => p.date >= advanceDate)) {
+        recalculatesPaymentsCount = record.payments.length;
+      }
+    }
+
+    return AdvanceDraftEvaluation(
+      canSubmit: canSubmit,
+      headroom: headroom,
+      parsedAmount: parsedStatus.money,
+      amountError: amountError,
+      dateError: dateError,
+      noteError: noteError,
+      currentTotalDue: currentFin.totalDue,
+      previewNewTotalDue: previewNewTotalDue,
+      overLendableBy: overBy,
+      recalculatesPaymentsCount: recalculatesPaymentsCount,
+    );
+  }
+
+  Future<Advance> addAdvance({
+    required String recordId,
+    required AdvanceDraft draft,
+    required int loadedUpdatedAt,
+    DateOnly? today,
+  }) async {
+    try {
+      return await _ref.read(recordRepositoryProvider).addAdvance(
+            recordId: recordId,
+            draft: draft,
+            loadedUpdatedAt: loadedUpdatedAt,
+            today: today,
+          );
+    } on StaleRecordException {
+      _ref.invalidate(recordByIdProvider(recordId));
+      rethrow;
+    } on RecordStatusException {
+      _ref.invalidate(recordByIdProvider(recordId));
+      rethrow;
+    }
+  }
+
+  ({Money oldTotalDue, Money newTotalDue}) previewDeleteAdvance(
+    LedgerRecord record,
+    String advanceId,
+    DateOnly today,
+  ) {
+    final oldTotalDue = calculateRecordFinancials(record, today).totalDue;
+    final remaining = [
+      for (final adv in record.advances)
+        if (adv.id != advanceId) adv,
+    ];
+    final simulated = record.copyWith(advances: remaining);
+    final reallocated = reallocatePayments(simulated);
+    final newTotalDue = calculateRecordFinancials(
+      simulated.copyWith(payments: reallocated),
+      today,
+    ).totalDue;
+    return (oldTotalDue: oldTotalDue, newTotalDue: newTotalDue);
+  }
+
+  Future<void> deleteAdvance({
+    required String recordId,
+    required String advanceId,
+    required int loadedUpdatedAt,
+  }) async {
+    final container = _ref.container;
+    try {
+      await _ref.read(recordRepositoryProvider).deleteAdvance(
+            advanceId,
+            loadedUpdatedAt: loadedUpdatedAt,
+          );
+      container.invalidate(recordByIdProvider(recordId));
+    } on StaleRecordException {
+      container.invalidate(recordByIdProvider(recordId));
+      rethrow;
+    } on RecordStatusException {
+      container.invalidate(recordByIdProvider(recordId));
+      rethrow;
+    }
   }
 
   Future<LedgerRecord> settleRecord({
@@ -710,6 +972,7 @@ class RecordDetailNotifier extends Notifier<RecordDetailActionState> {
         recordId: record.id,
         linkedCount: e.linkedCount,
         paymentCount: e.paymentCount,
+        advanceCount: e.advanceCount,
         displayId: record.transactionId,
       );
       if (ref.mounted) {

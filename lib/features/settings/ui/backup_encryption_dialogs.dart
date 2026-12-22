@@ -6,6 +6,193 @@ import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/settings_provider.dart';
 
+enum _BackupModeDialogResult {
+  simpleDone,
+  proceedSecure,
+}
+
+/// D106 first-time Backup Mode chooser (Simple preselected vs Secure).
+Future<bool> showBackupModeSetupDialog(
+  BuildContext context, {
+  required SettingsActions actions,
+  required BackupFolderRef folder,
+}) async {
+  final result = await showAppDialog<_BackupModeDialogResult>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _BackupModeSetupDialog(actions: actions),
+  );
+  if (result == null) return false;
+  if (result == _BackupModeDialogResult.simpleDone) return true;
+  if (!context.mounted) return false;
+  final ok = await showBackupEncryptionSetupDialog(
+    context,
+    actions: actions,
+    folder: folder,
+  );
+  if (ok && context.mounted) {
+    showAppToast(context, message: AppText.backupKeyCreated);
+  }
+  return ok;
+}
+
+class _BackupModeSetupDialog extends StatefulWidget {
+  const _BackupModeSetupDialog({
+    required this.actions,
+  });
+
+  final SettingsActions actions;
+
+  @override
+  State<_BackupModeSetupDialog> createState() => _BackupModeSetupDialogState();
+}
+
+class _BackupModeSetupDialogState extends State<_BackupModeSetupDialog> {
+  bool _chooseSecure = false; // Simple is preselected by default (D106)
+  bool _busy = false;
+
+  Future<void> _confirmSimple() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.actions.chooseSimpleBackupMode();
+      if (mounted) {
+        Navigator.of(context).pop<_BackupModeDialogResult>(
+          _BackupModeDialogResult.simpleDone,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.appColors;
+
+    return PopScope(
+      canPop: false,
+      child: AppDialog(
+        key: const Key('backup_mode_setup_dialog'),
+        title: const Text(AppText.backupModeSetupTitle),
+        actions: [
+          if (_chooseSecure)
+            AppButton(
+              key: const Key('backup_mode_continue_secure_btn'),
+              enabled: !_busy,
+              onPressed: () =>
+                  Navigator.of(context).pop<_BackupModeDialogResult>(
+                _BackupModeDialogResult.proceedSecure,
+              ),
+              child: const Text(AppText.actionContinue),
+            )
+          else
+            AppButton(
+              key: const Key('backup_mode_use_simple_btn'),
+              enabled: !_busy,
+              onPressed: _confirmSimple,
+              child: const Text(AppText.actionUseSimpleMode),
+            ),
+        ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppGlassCard(
+                key: const Key('backup_mode_choice_simple'),
+                padding: const EdgeInsets.all(AppTokens.space12),
+                borderColor: !_chooseSecure
+                    ? theme.colorScheme.primary
+                    : colors.borderSubtle,
+                tintColor: !_chooseSecure
+                    ? theme.colorScheme.primaryContainer.withValues(alpha: 0.35)
+                    : null,
+                onTap: _busy ? null : () => setState(() => _chooseSecure = false),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppText.backupModeSimpleChoice,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const Gap(AppTokens.space4),
+                    Text(
+                      AppText.backupModeSimpleChoiceDesc,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const Gap(AppTokens.space8),
+              AppGlassCard(
+                key: const Key('backup_mode_choice_secure'),
+                padding: const EdgeInsets.all(AppTokens.space12),
+                borderColor: _chooseSecure
+                    ? theme.colorScheme.primary
+                    : colors.borderSubtle,
+                tintColor: _chooseSecure
+                    ? theme.colorScheme.primaryContainer.withValues(alpha: 0.35)
+                    : null,
+                onTap: _busy ? null : () => setState(() => _chooseSecure = true),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppText.backupModeSecureChoice,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const Gap(AppTokens.space4),
+                    Text(
+                      AppText.backupModeSecureChoiceDesc,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              if (!_chooseSecure) ...[
+                const Gap(AppTokens.space12),
+                AppGlassCard(
+                  tintColor: colors.amberContainer,
+                  borderColor: colors.amber,
+                  padding: const EdgeInsets.all(AppTokens.space12),
+                  child: Text(
+                    AppText.backupModeSimpleWarning,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// D106(4) one-step confirmation dialog to switch from Secure to Simple mode.
+Future<bool> showSwitchToSimpleConfirmationDialog(BuildContext context) {
+  return showAppDialog<bool>(
+    context: context,
+    builder: (ctx) => AppDialog.alert(
+      title: const Text(AppText.actionSwitchToSimple),
+      description: const Text(AppText.backupModeSimpleWarning),
+      actions: [
+        AppButton.ghost(
+          onPressed: () => closeAppModal<bool>(ctx, false),
+          child: const Text(AppText.actionCancel),
+        ),
+        AppButton.destructive(
+          key: const Key('switch_to_simple_confirm_btn'),
+          onPressed: () => closeAppModal<bool>(ctx, true),
+          child: const Text(AppText.actionUseSimpleMode),
+        ),
+      ],
+    ),
+  ).then((v) => v == true);
+}
+
 /// D83 first-time setup / reset-backup-key dialog:
 /// Step 1: optional backup password (`Add a password` or `Skip`)
 /// Step 2: show 25-symbol recovery code once with `Copy` and warning

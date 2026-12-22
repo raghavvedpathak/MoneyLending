@@ -3,7 +3,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'backup_dtos.freezed.dart';
 part 'backup_dtos.g.dart';
 
-/// Wire format 1.6 Backup DTOs (D5, D17, D18, D31, D52, D67, D75, D81, D84, D91).
+/// Wire format 1.7 Backup DTOs (D5, D17, D18, D31, D52, D67, D75, D81, D84, D91, D95).
 ///
 /// Strictly separated from domain models in `core/domain/` and contains
 /// zero occurrences of the banned float keyword (`num` is used and decoded
@@ -125,6 +125,23 @@ abstract class BackupPayment with _$BackupPayment {
       _$BackupPaymentFromJson(json);
 }
 
+/// Wire format 1.7 top-level additional advance DTO (D92, D95).
+@freezed
+abstract class BackupAdvance with _$BackupAdvance {
+  const factory BackupAdvance({
+    String? id,
+    required String recordId,
+    @Default('') String advanceId,
+    required num amount,
+    required String date,
+    String? notes,
+    Object? createdAt,
+  }) = _BackupAdvance;
+
+  factory BackupAdvance.fromJson(Map<String, Object?> json) =>
+      _$BackupAdvanceFromJson(json);
+}
+
 @freezed
 abstract class BackupRecord with _$BackupRecord {
   const factory BackupRecord({
@@ -185,7 +202,8 @@ abstract class BackupAuditEntry with _$BackupAuditEntry {
       _$BackupAuditEntryFromJson(json);
 }
 
-/// Trailing integrity manifest written LAST in every 1.6 backup JSON (D84).
+/// Trailing integrity manifest written LAST in every 1.6 / 1.7 backup JSON (D84, D95).
+/// `advanceCount` and `advanceAmountSumPaise` are nullable so 1.6 manifests still verify cleanly.
 @freezed
 abstract class BackupManifest with _$BackupManifest {
   const factory BackupManifest({
@@ -195,9 +213,11 @@ abstract class BackupManifest with _$BackupManifest {
     required int itemCount,
     required int itemImageCount,
     required int paymentCount,
+    int? advanceCount, // D95: present from 1.7
     required int auditCount,
     required int retiredIdCount,
     required int principalSumPaise,
+    int? advanceAmountSumPaise, // D95: present from 1.7
     required int paymentAmountSumPaise,
     required int interestPaidSumPaise,
     required int dataRevision,
@@ -218,6 +238,7 @@ abstract class BackupWrapper with _$BackupWrapper {
     @Default(<BackupBorrower>[]) List<BackupBorrower> borrowers,
     List<BackupLender>? lenders,
     @Default(<BackupRecord>[]) List<BackupRecord> records,
+    @Default(<BackupAdvance>[]) List<BackupAdvance> advances, // D95: top-level key in 1.7
     @Default(<BackupRetiredId>[]) List<BackupRetiredId> retiredIds,
     List<BackupAuditEntry>? auditLog,
     BackupManifest? manifest, // D84: nullable, always written last

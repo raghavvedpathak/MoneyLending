@@ -14,12 +14,15 @@ import 'package:money_lending/core/clock/today_provider.dart';
 import 'package:money_lending/core/data/database/database.dart'
     show AppDatabase, ItemRatesCompanion;
 import 'package:money_lending/core/data/providers/repository_providers.dart';
+import 'package:money_lending/core/domain/advance.dart';
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/domain/enums.dart';
+import 'package:money_lending/core/domain/money.dart';
 import 'package:money_lending/core/domain/record_draft.dart';
 import 'package:money_lending/core/domain/record_type.dart';
 import 'package:money_lending/core/domain/risk.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
+import 'package:money_lending/core/navigation/app_route.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
 import 'package:money_lending/core/ui/app_text.dart';
@@ -288,7 +291,7 @@ void main() {
     );
 
     testWidgets(
-      'Dashboard Stale-rate banner, 300ms rate update debounce, R67-5 alert styling, Add Category validations & Overdue banner',
+      'Dashboard Stale-rate banner (D99 scroll vs ItemRates), immediate overdue refresh (Rev 6.41), R67-5 styling & Overdue banner (D101)',
       (tester) async {
         final (container, router) = await pumpApp(tester);
         try {
@@ -372,6 +375,29 @@ void main() {
           findsOneWidget,
         );
 
+        // D99: When only a non-default category (Gold) is stale while Silver is default,
+        // tapping the stale-rate banner opens ItemRatesScreen.
+        await tester.ensureVisible(
+          find.text(
+            AppText.formatStaleRatesBanner(const DateOnly(2026, 9, 10)),
+          ),
+        );
+        await _pumpUntilSettled(tester);
+        await tester.tap(
+          find.text(
+            AppText.formatStaleRatesBanner(const DateOnly(2026, 9, 10)),
+          ),
+        );
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.itemRatesScreenTitle), findsOneWidget);
+        await tester.tap(find.byType(AppBackButton));
+        await _pumpUntilSettled(tester);
+        expect(find.text(AppText.itemRatesScreenTitle), findsNothing);
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          equals('/dashboard'),
+        );
+
         await container
             .read(settingsRepositoryProvider)
             .setDefaultItemCategory('Gold');
@@ -394,16 +420,12 @@ void main() {
         expect(find.text(AppText.errorItemRateExceedsCap), findsOneWidget);
 
         // Update Gold rate to ₹4,000/g (< ₹5,100 totalDue -> triggers collateral breach overdue!)
-        // Must debounce overdue banner refresh by 300ms: NOT updated at 100ms, updated after 350ms!
+        // Rev 6.41: No 300 ms delay — overdue banner refreshes immediately.
         await tester.enterText(
             find.byKey(const Key('dash_rate_input_Gold')), '4000');
         await tester.ensureVisible(find.byKey(const Key('dash_rate_update_Gold')));
         await tester.tap(find.byKey(const Key('dash_rate_update_Gold')));
-        await tester.pump(const Duration(milliseconds: 100));
-        expect(find.byKey(const Key('dash_overdue_banner')), findsNothing);
-
-        await tester.pump(const Duration(milliseconds: 300));
-        await tester.pumpAndSettle();
+        await _pumpUntilSettled(tester);
         expect(find.byKey(const Key('dash_overdue_banner')), findsOneWidget);
 
         // Overdue banner shows "1 overdue record · View Overdue report" and opens Overdue sub-tab + Back returns to Dashboard
@@ -425,19 +447,20 @@ void main() {
           equals('/dashboard'),
         );
 
-        // Add 2 more records that are activity-overdue (plus rec with BOTH activity & collateral later) -> total 3 overdue!
+        // Add 2 more records overdue under D101 (past end date / collateral breach) -> total 3 overdue!
         await container.read(recordRepositoryProvider).insertRecordWithSequence(
               RecordDraft(
                 type: RecordType.borrower,
                 borrowerId: b.id,
-                startDate: const DateOnly(2026, 1, 1), // old -> overdue
+                startDate: const DateOnly(2026, 1, 1),
+                endDate: const DateOnly(2026, 9, 10), // D101: past end date with unpaid due -> overdue
                 principalAmount: const Money(100000),
                 interestRate: 200,
               ),
               const [
                 ItemDraft(
                   name: 'Silver Bar',
-                  itemCategory: 'Platinum', // ₹3,500 * 100g -> safe collateral, only activity overdue
+                  itemCategory: 'Platinum', // ₹3,500 * 100g -> safe collateral, overdue via past end date
                   weightMg: 100000,
                   purityBp: 10000,
                   rate: Money(350000),
@@ -447,12 +470,13 @@ void main() {
                 ),
               ],
             );
-        // Add missing-rate overshooting record on 2026-02-01 (Diamond unrated + snapshot < projected -> Rate missing yellow chip + 3 total overdue)
+        // Add record with collateral breach on unrated category / past end date -> 3 total overdue
         await container.read(recordRepositoryProvider).insertRecordWithSequence(
               RecordDraft(
                 type: RecordType.borrower,
                 borrowerId: b.id,
-                startDate: const DateOnly(2026, 2, 1), // old -> both activity + overshoot w/ missing rate
+                startDate: const DateOnly(2026, 2, 1),
+                endDate: const DateOnly(2026, 9, 10),
                 principalAmount: const Money(100000),
                 interestRate: 200,
               ),
@@ -902,6 +926,105 @@ void main() {
           await tester.pump();
           emptyContainer.dispose();
           await tester.pump(const Duration(milliseconds: 50));
+        }
+      },
+    );
+
+    testWidgets(
+      'D92 totalPrincipal (principal + advances) and D96 Lender open badge on Ledger, BorrowerDetail & LenderDetail',
+      (tester) async {
+        final (container, router) =
+            await pumpApp(tester, initialLocation: '/ledger');
+        try {
+          final bRepo = container.read(borrowerRepositoryProvider);
+          final lRepo = container.read(lenderRepositoryProvider);
+          final rRepo = container.read(recordRepositoryProvider);
+
+          final b = await bRepo.insertBorrowerWithSequence(name: 'Rani Devi');
+          final l = await lRepo.insertLenderWithSequence(
+            name: 'Apex Finance',
+            lenderType: LenderType.institution,
+            institutionDetails: 'NBFC',
+          );
+
+          // Borrower record (₹1,000 + ₹500 advance = ₹1,500) + linked active lender (₹2,000 + ₹1,000 advance = ₹3,000)
+          final bSettled = await rRepo.insertRecordWithSequence(
+            RecordDraft(
+              type: RecordType.borrower,
+              borrowerId: b.id,
+              startDate: const DateOnly(2026, 7, 20),
+              principalAmount: const Money(100000),
+              interestRate: 200,
+            ),
+            const [],
+          );
+          await rRepo.addAdvance(
+            recordId: bSettled.id,
+            draft: const AdvanceDraft(
+              amount: Money(50000),
+              date: DateOnly(2026, 8, 1),
+            ),
+            loadedUpdatedAt: bSettled.updatedAt,
+          );
+
+          final lOpen = await rRepo.insertRecordWithSequence(
+            RecordDraft(
+              type: RecordType.lender,
+              lenderId: l.id,
+              linkedRecordId: bSettled.id,
+              startDate: const DateOnly(2026, 7, 25),
+              principalAmount: const Money(200000),
+              interestRate: 150,
+            ),
+            const [],
+          );
+          await rRepo.addAdvance(
+            recordId: lOpen.id,
+            draft: const AdvanceDraft(
+              amount: Money(100000),
+              date: DateOnly(2026, 8, 5),
+            ),
+            loadedUpdatedAt: lOpen.updatedAt,
+          );
+
+          // Settle borrower record while linked lender stays active (D96)
+          final bSettledReloaded = (await rRepo.getRecordById(bSettled.id))!;
+          await rRepo.settleRecord(
+            bSettledReloaded.id,
+            settledDate: const DateOnly(2026, 9, 20),
+            loadedUpdatedAt: bSettledReloaded.updatedAt,
+          );
+
+          await _pumpUntilSettled(tester);
+
+          // 1. LedgerScreen shows totalPrincipal (₹1,500.00 / ₹3,000.00) & D96 badge ONLY on settled borrower row
+          expect(find.textContaining('₹1,500.00'), findsWidgets);
+          expect(find.textContaining('₹3,000.00'), findsWidgets);
+          expect(
+            find.byKey(ValueKey('ledger_row_lender_open_${bSettled.id}')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(ValueKey('ledger_row_lender_open_${lOpen.id}')),
+            findsNothing,
+          );
+          expect(find.text(AppText.badgeLenderOpen), findsOneWidget);
+
+          // 2. BorrowerDetailScreen shows D96 badge + ₹1,500.00 totalPrincipal
+          router.go(AppRoute.borrowerSelection(b.id).path);
+          await _pumpUntilSettled(tester);
+          expect(
+            find.byKey(ValueKey('borrower_record_lender_open_${bSettled.id}')),
+            findsOneWidget,
+          );
+          expect(find.textContaining('₹1,500.00'), findsWidgets);
+
+          // 3. LenderDetailScreen sums totalPrincipal (₹3,000.00 active principal)
+          router.go(AppRoute.lenderSelection(l.id).path);
+          await _pumpUntilSettled(tester);
+          expect(find.textContaining('₹3,000.00'), findsWidgets);
+        } finally {
+          await cleanupApp(tester, container, router);
         }
       },
     );

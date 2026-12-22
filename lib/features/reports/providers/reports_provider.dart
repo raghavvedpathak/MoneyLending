@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +10,7 @@ import '../../../core/domain/dashboard_stats.dart';
 import '../../../core/domain/date_only.dart';
 import '../../../core/domain/enums.dart';
 import '../../../core/domain/ledger_record.dart';
+import '../../../core/domain/ledger_row.dart';
 import '../../../core/domain/overdue.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/record_type.dart';
@@ -18,33 +21,35 @@ import '../../../core/pdf/pdf_export_service.dart';
 import '../../../core/ui/app_text.dart';
 import '../../../core/ui/ui_state.dart';
 
-/// Enriched row rendered on the Overdue sub-tab (Step 8, D51, D80).
+/// Enriched row rendered on the Overdue sub-tab (Step 8, D80, D101, D102).
 @immutable
 class OverdueReportRow {
   const OverdueReportRow({
     required this.record,
     required this.reasons,
-    required this.daysWithoutActivity,
     required this.partyId,
     required this.partyName,
     required this.partyDisplayId,
     required this.totalDue,
+    required this.interestOwedToday,
     required this.dateIn2Months,
-    this.lastActivityDate,
+    this.endDate,
     this.collateralValueToday,
+    this.shortfallToday,
     this.totalDueIn2Months,
   });
 
   final LedgerRecord record;
   final List<OverdueReason> reasons;
-  final int daysWithoutActivity;
   final String partyId;
   final String partyName;
   final String partyDisplayId;
   final Money totalDue;
+  final Money interestOwedToday;
   final DateOnly dateIn2Months;
-  final DateOnly? lastActivityDate;
+  final DateOnly? endDate;
   final Money? collateralValueToday;
+  final Money? shortfallToday;
   final Money? totalDueIn2Months;
 
   OverdueReason get primaryReason => reasons.first;
@@ -53,7 +58,23 @@ class OverdueReportRow {
       reasons.contains(OverdueReason.collateralBreachedNow) ||
       reasons.contains(OverdueReason.collateralProjected2Months);
 
-  bool get hasNoActivityReason => reasons.contains(OverdueReason.noActivity);
+  bool get hasPastEndDateReason => reasons.contains(OverdueReason.pastEndDate);
+}
+
+/// Borrower-only totals line beneath the Overdue list (D102).
+@immutable
+class OverdueBorrowerTotals {
+  const OverdueBorrowerTotals({
+    this.recordCount = 0,
+    this.totalOwed = Money.zero,
+    this.interestOwed = Money.zero,
+    this.totalShortfall = Money.zero,
+  });
+
+  final int recordCount;
+  final Money totalOwed;
+  final Money interestOwed;
+  final Money totalShortfall;
 }
 
 /// Enriched row rendered on the Lenders sub-tab (Step 8).
@@ -118,8 +139,8 @@ class ProfitReportViewData {
   final List<ProfitDealViewRow> unlinkedRows;
 }
 
-/// Immutable snapshot driving Overview, Monthly, Overdue, Borrowers, and Lenders
-/// sub-tabs (Step 8, Step 9, D51, D80, D88).
+/// Immutable snapshot driving Overview, Overdue, Borrowers, and Lenders sub-tabs
+/// (Step 8, Step 9, D80, D88, D101, D102).
 @immutable
 class ReportsViewData {
   const ReportsViewData({
@@ -127,6 +148,7 @@ class ReportsViewData {
     required this.overview,
     required this.monthlyEarnings,
     required this.overdueRows,
+    required this.overdueBorrowerTotals,
     required this.missingRateCategories,
     required this.borrowerReports,
     required this.lenderRows,
@@ -159,26 +181,34 @@ class ReportsViewData {
     // 1. Overview — exact same getDashboard(activeRecords, today) as Dashboard
     final overview = getDashboard(activeRecords, today);
 
-    // 2. Monthly — cash-basis from SQL aggregate (D88), fallback for unit tests
-    final resolvedMonthly = monthlyEarnings ??
-        getMonthlyInterest(allRecords ?? activeRecords);
+    // 2. Cash monthly memo — SQL aggregate (D88)
+    final resolvedMonthly =
+        monthlyEarnings ?? getMonthlyInterest(allRecords ?? activeRecords);
 
-    // 3. Overdue — merged reasons + D80 figures (Owed today, Collateral today, Owed in 2 mo)
+    // 3. Overdue — D101/D102: pastEndDate + collateral only (no noActivity)
     final dateIn2Months = addMonths(today, 2);
-    final activityOverdue = getOverdue(activeRecords, today);
+    final pastEndOverdue = getPastEndDateOverdue(activeRecords, today);
     final collateralOverdue =
         computeCollateralOverdue(activeRecords, rates, today);
-    final mergedOverdue =
-        mergeOverdueRecords(activityOverdue, collateralOverdue);
+    final mergedOverdue = mergeOverdueRecords(
+      pastEndOverdue,
+      collateralOverdue,
+      rates: rates,
+    );
 
     int reasonRank(OverdueReason reason) => switch (reason) {
           OverdueReason.collateralBreachedNow => 0,
           OverdueReason.collateralProjected2Months => 1,
-          OverdueReason.noActivity => 2,
+          OverdueReason.pastEndDate => 2,
         };
 
     final overdueIds = <String>{};
     final overdueRows = <OverdueReportRow>[];
+    var overdueBorrowerCount = 0;
+    var overdueBorrowerOwedPaise = 0;
+    var overdueBorrowerIntPaise = 0;
+    var overdueBorrowerShortfallPaise = 0;
+
     for (final m in mergedOverdue) {
       final rec = m.record;
       overdueIds.add(rec.id);
@@ -192,6 +222,16 @@ class ReportsViewData {
         partyId = rec.borrowerId ?? '';
         partyName = b?.name ?? '';
         partyDisplayId = b?.displayId ?? '';
+
+        overdueBorrowerCount++;
+        overdueBorrowerOwedPaise =
+            safeAdd(overdueBorrowerOwedPaise, m.totalDueToday.paise);
+        overdueBorrowerIntPaise =
+            safeAdd(overdueBorrowerIntPaise, m.interestOwedToday.paise);
+        if (m.shortfallToday != null) {
+          overdueBorrowerShortfallPaise =
+              safeAdd(overdueBorrowerShortfallPaise, m.shortfallToday!.paise);
+        }
       } else {
         final l = rec.lenderId != null ? lendersById[rec.lenderId!] : null;
         partyId = rec.lenderId ?? '';
@@ -203,14 +243,15 @@ class ReportsViewData {
         OverdueReportRow(
           record: rec,
           reasons: m.reasons,
-          daysWithoutActivity: m.daysWithoutActivity,
           partyId: partyId,
           partyName: partyName,
           partyDisplayId: partyDisplayId,
           totalDue: m.totalDueToday,
+          interestOwedToday: m.interestOwedToday,
           dateIn2Months: dateIn2Months,
-          lastActivityDate: m.lastActivityDate,
+          endDate: m.endDate,
           collateralValueToday: m.collateralValueToday,
+          shortfallToday: m.shortfallToday,
           totalDueIn2Months: m.totalDueIn2Months,
         ),
       );
@@ -229,7 +270,7 @@ class ReportsViewData {
         categoriesMissingRates(activeRecords, rates).toList()
           ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
-    // 4. Borrowers — enrich 5 §3.5 fields & pre-compute summary totals
+    // 4. Borrowers
     final rawBorrowerReports = getBorrowerReports(
       activeRecords,
       today,
@@ -271,7 +312,7 @@ class ReportsViewData {
       return a.displayId.compareTo(b.displayId);
     });
 
-    // 5. Lenders — enrich 5 §3.5 fields + LenderType & pre-compute summary totals
+    // 5. Lenders
     final rawLenderReports = getLenderReports(
       activeRecords,
       today,
@@ -326,6 +367,12 @@ class ReportsViewData {
       overview: overview,
       monthlyEarnings: resolvedMonthly,
       overdueRows: overdueRows,
+      overdueBorrowerTotals: OverdueBorrowerTotals(
+        recordCount: overdueBorrowerCount,
+        totalOwed: Money(overdueBorrowerOwedPaise),
+        interestOwed: Money(overdueBorrowerIntPaise),
+        totalShortfall: Money(overdueBorrowerShortfallPaise),
+      ),
       missingRateCategories: missingRateCategories,
       borrowerReports: borrowerReports,
       lenderRows: lenderRows,
@@ -355,6 +402,7 @@ class ReportsViewData {
   final DashboardStats overview;
   final List<MonthlyEarning> monthlyEarnings;
   final List<OverdueReportRow> overdueRows;
+  final OverdueBorrowerTotals overdueBorrowerTotals;
   final List<String> missingRateCategories;
   final List<BorrowerReport> borrowerReports;
   final List<LenderReportRow> lenderRows;
@@ -367,7 +415,7 @@ class ReportsViewData {
   final List<Lender> lenders;
 }
 
-/// Manages active sub-tab index ONLY (`0..5`; no selectedBorrower/selectedLender) (Step 8, D74).
+/// Manages active sub-tab index ONLY (`0..5`; no selectedBorrower/selectedLender) (Step 8, D74, D103).
 class ReportsNotifier extends Notifier<int> {
   static const int tabOverview = 0;
   static const int tabProfit = 1;
@@ -393,15 +441,151 @@ final reportsNotifierProvider = NotifierProvider<ReportsNotifier, int>(
   ReportsNotifier.new,
 );
 
-/// D88 Monthly earnings via one SQL GROUP BY query (`getMonthlyInterestRows()`)
-/// turned into `MonthlyEarning` figures by the engine (`getMonthlyInterestFromRows`).
-final monthlyEarningsProvider = FutureProvider<List<MonthlyEarning>>((ref) async {
+// ============================================================================
+// D103 LIVE ACCRUAL MONTHLY PROFIT & LOSS (MonthlyProfitNotifier)
+// ============================================================================
+
+/// Selected `(year, month)` for the Reports Monthly Profit & Loss tab (D103).
+class MonthlyProfitNotifier extends Notifier<({int year, int month})> {
+  @override
+  ({int year, int month}) build() {
+    final today = ref.watch(todayProvider);
+    return (year: today.year, month: today.month);
+  }
+
+  void selectMonth(int year, int month) {
+    final today = ref.read(todayProvider);
+    final selectedIdx = year * 12 + (month - 1);
+    final maxIdx = today.year * 12 + (today.month - 1);
+    if (selectedIdx > maxIdx) return;
+    if (state.year != year || state.month != month) {
+      state = (year: year, month: month);
+    }
+  }
+
+  void previousMonth() {
+    final d = addMonths(DateOnly(state.year, state.month, 1), -1);
+    selectMonth(d.year, d.month);
+  }
+
+  void nextMonth() {
+    final d = addMonths(DateOnly(state.year, state.month, 1), 1);
+    selectMonth(d.year, d.month);
+  }
+}
+
+final monthlyProfitSelectionProvider =
+    NotifierProvider<MonthlyProfitNotifier, ({int year, int month})>(
+  MonthlyProfitNotifier.new,
+);
+
+class _MonthlyProfitCache {
+  int? dataRevision;
+  DateOnly? today;
+  int? year;
+  int? month;
+  MonthlyProfitReport? report;
+}
+
+final _monthlyProfitCacheProvider = Provider<_MonthlyProfitCache>(
+  (ref) => _MonthlyProfitCache(),
+);
+
+MonthlyProfitReport _computeMonthlyProfitInIsolate(
+  ({
+    List<LedgerRecord> records,
+    List<MonthlyInterestRow> cashRows,
+    List<ItemRate> rates,
+    int year,
+    int month,
+    DateOnly today,
+    int unplacedSettledCount,
+  }) job,
+) {
+  return getMonthlyProfitReport(
+    records: job.records,
+    cashRows: job.cashRows,
+    rates: job.rates,
+    year: job.year,
+    month: job.month,
+    today: job.today,
+    unplacedSettledCount: job.unplacedSettledCount,
+  );
+}
+
+/// D88 SQL cash aggregate (used as cash memo lines on Monthly P&L).
+final monthlyInterestRowsProvider =
+    FutureProvider<List<MonthlyInterestRow>>((ref) async {
   ref.watch(appSettingsProvider.select((s) => s.asData?.value.dataRevision));
-  final rows = await ref.watch(recordRepositoryProvider).getMonthlyInterestRows();
+  return ref.watch(recordRepositoryProvider).getMonthlyInterestRows();
+});
+
+final monthlyEarningsProvider = FutureProvider<List<MonthlyEarning>>((ref) async {
+  final rows = await ref.watch(monthlyInterestRowsProvider.future);
   return getMonthlyInterestFromRows(rows);
 });
 
-/// In-memory ProfitReport cache keyed strictly by `(dataRevision, today)` (D88).
+/// D103 Accrual Monthly Profit & Loss computed in `compute()`, cached by
+/// `(dataRevision, today, year, month)`, reading ACTIVE records from the live
+/// snapshot and ONLY window SETTLED records via `getSettledRecordsForProfitMonths`.
+final monthlyProfitReportProvider =
+    FutureProvider.autoDispose<MonthlyProfitReport>((ref) async {
+  final dataRevision =
+      ref.watch(appSettingsProvider.select((s) => s.asData?.value.dataRevision));
+  final today = ref.watch(todayProvider);
+  final selected = ref.watch(monthlyProfitSelectionProvider);
+  final activeRecords = await ref.watch(allActiveRecordsProvider.future);
+  final rates = await ref.watch(currentRatesProvider.future);
+  final cashRows = await ref.watch(monthlyInterestRowsProvider.future);
+
+  final cache = ref.watch(_monthlyProfitCacheProvider);
+  if (dataRevision != null &&
+      cache.dataRevision == dataRevision &&
+      cache.today == today &&
+      cache.year == selected.year &&
+      cache.month == selected.month &&
+      cache.report != null) {
+    return cache.report!;
+  }
+
+  final repo = ref.watch(recordRepositoryProvider);
+  final windowStart =
+      addMonths(DateOnly(selected.year, selected.month, 1), -11);
+  final settledInWindow = <LedgerRecord>[];
+  await for (final batch
+      in repo.getSettledRecordsForProfitMonths(windowStart, batchSize: 500)) {
+    settledInWindow.addAll(batch);
+  }
+  final unplacedCount = await repo.countSettledWithoutDate();
+
+  final report = await compute(
+    _computeMonthlyProfitInIsolate,
+    (
+      records: <LedgerRecord>[...activeRecords, ...settledInWindow],
+      cashRows: cashRows,
+      rates: rates,
+      year: selected.year,
+      month: selected.month,
+      today: today,
+      unplacedSettledCount: unplacedCount,
+    ),
+  );
+
+  if (dataRevision != null) {
+    cache
+      ..dataRevision = dataRevision
+      ..today = today
+      ..year = selected.year
+      ..month = selected.month
+      ..report = report;
+  }
+  return report;
+});
+
+// ============================================================================
+// D74 / D88 / REV 6.43 LAZY PROFIT REPORT (ONLY RECOMPUTES WHEN TAB IS VISIBLE)
+// ============================================================================
+
 class _ProfitReportCache {
   int? dataRevision;
   DateOnly? today;
@@ -418,44 +602,89 @@ ProfitReport _computeProfitReportInIsolate(
   return getProfitReport(job.records, job.today);
 }
 
-/// D74 / D88 Profit report: reads records of every status in 500-row batches,
-/// computes `getProfitReport()` inside `compute()`, and caches in memory by
-/// `(dataRevision, today)`.
-final profitReportProvider = FutureProvider<ProfitReport>((ref) async {
-  final dataRevision =
-      ref.watch(appSettingsProvider.select((s) => s.asData?.value.dataRevision));
-  final today = ref.watch(todayProvider);
-  final cache = ref.watch(_profitReportCacheProvider);
+/// AutoDispose Profit report notifier:
+/// - Never computes while the Profit tab is off-screen (edits elsewhere only leave cache stale).
+/// - On tab open, returns cache immediately if `(dataRevision, today)` matches, else computes now.
+/// - While the tab stays open and `dataRevision` changes, debounces recompute by 2 s (Rev 6.43).
+class ProfitReportNotifier extends Notifier<AsyncValue<ProfitReport>> {
+  Timer? _debounceTimer;
+  int _generation = 0;
+  bool _hasInitializedOnce = false;
 
-  if (dataRevision != null &&
-      cache.dataRevision == dataRevision &&
-      cache.today == today &&
-      cache.report != null) {
-    return cache.report!;
+  @override
+  AsyncValue<ProfitReport> build() {
+    ref.onDispose(() {
+      _debounceTimer?.cancel();
+      _debounceTimer = null;
+    });
+
+    final dataRevision = ref.watch(
+      appSettingsProvider.select((s) => s.asData?.value.dataRevision),
+    );
+    final today = ref.watch(todayProvider);
+    final cache = ref.watch(_profitReportCacheProvider);
+
+    if (dataRevision != null &&
+        cache.dataRevision == dataRevision &&
+        cache.today == today &&
+        cache.report != null) {
+      _hasInitializedOnce = true;
+      return AsyncData(cache.report!);
+    }
+
+    final gen = ++_generation;
+    _debounceTimer?.cancel();
+
+    final isLiveEditWhileOpen = _hasInitializedOnce && cache.report != null;
+    _hasInitializedOnce = true;
+
+    if (isLiveEditWhileOpen) {
+      _debounceTimer = Timer(const Duration(seconds: 2), () {
+        unawaited(_runCompute(dataRevision, today, gen));
+      });
+      return AsyncData(cache.report!);
+    }
+
+    Future<void>.microtask(() => _runCompute(dataRevision, today, gen));
+    return const AsyncLoading();
   }
 
-  final repo = ref.watch(recordRepositoryProvider);
-  final collected = <LedgerRecord>[];
-  await for (final batch in repo.streamAllRecordsInBatches(batchSize: 500)) {
-    collected.addAll(batch);
-  }
+  Future<void> _runCompute(int? dataRevision, DateOnly today, int gen) async {
+    try {
+      final repo = ref.read(recordRepositoryProvider);
+      final collected = <LedgerRecord>[];
+      await for (final batch in repo.streamAllRecordsInBatches(batchSize: 500)) {
+        collected.addAll(batch);
+      }
+      final report = await compute(
+        _computeProfitReportInIsolate,
+        (records: collected, today: today),
+      );
+      if (!ref.mounted || gen != _generation) return;
 
-  final report = await compute(
-    _computeProfitReportInIsolate,
-    (records: collected, today: today),
-  );
-
-  if (dataRevision != null) {
-    cache
-      ..dataRevision = dataRevision
-      ..today = today
-      ..report = report;
+      final cache = ref.read(_profitReportCacheProvider);
+      if (dataRevision != null) {
+        cache
+          ..dataRevision = dataRevision
+          ..today = today
+          ..report = report;
+      }
+      state = AsyncData(report);
+    } on Object catch (e, st) {
+      if (!ref.mounted || gen != _generation) return;
+      state = AsyncError(e, st);
+    }
   }
-  return report;
-});
+}
+
+final profitReportProvider =
+    NotifierProvider.autoDispose<ProfitReportNotifier, AsyncValue<ProfitReport>>(
+  ProfitReportNotifier.new,
+);
 
 /// Enriches [profitReportProvider] with party & linked lender names for `ReportsProfitTab`.
-final profitReportViewProvider = Provider<UiState<ProfitReportViewData>>((ref) {
+final profitReportViewProvider =
+    Provider.autoDispose<UiState<ProfitReportViewData>>((ref) {
   final profitAsync = ref.watch(profitReportProvider);
   final borrowersAsync = ref.watch(borrowersProvider);
   final lendersAsync = ref.watch(lendersProvider);
@@ -517,8 +746,8 @@ final profitReportViewProvider = Provider<UiState<ProfitReportViewData>>((ref) {
   );
 });
 
-/// Reactive provider aggregating live active streams + SQL Monthly aggregate for [ReportsScreen].
-/// Never loads settled full records (D88).
+/// Reactive provider aggregating live active streams for Overview, Overdue,
+/// Borrowers, and Lenders sub-tabs (never loads settled full records, D88).
 final reportsDataProvider = Provider<UiState<ReportsViewData>>((ref) {
   final today = ref.watch(todayProvider);
   final activeAsync = ref.watch(allActiveRecordsProvider);

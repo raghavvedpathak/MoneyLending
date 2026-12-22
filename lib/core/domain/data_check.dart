@@ -11,6 +11,7 @@ enum DataCheckIssueKind {
   invalidOrDuplicateId,
   partyInvariantBroken,
   custodyLinkBroken,
+  advanceInvalid,
   missingImageFile,
   foreignKeyViolation,
   brokenAuditChain,
@@ -45,4 +46,6 @@ class DataCheckResult {
 
   int get issueCount => issues.length;
   bool get isClean => issues.isEmpty;
+  bool get hasBrokenAuditChain =>
+      issues.any((i) => i.kind == DataCheckIssueKind.brokenAuditChain);
 }

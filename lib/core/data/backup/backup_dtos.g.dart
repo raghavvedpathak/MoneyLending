@@ -171,6 +171,28 @@ Map<String, dynamic> _$BackupPaymentToJson(_BackupPayment instance) =>
       'paymentId': instance.paymentId,
     };
 
+_BackupAdvance _$BackupAdvanceFromJson(Map<String, dynamic> json) =>
+    _BackupAdvance(
+      id: json['id'] as String?,
+      recordId: json['recordId'] as String,
+      advanceId: json['advanceId'] as String? ?? '',
+      amount: json['amount'] as num,
+      date: json['date'] as String,
+      notes: json['notes'] as String?,
+      createdAt: json['createdAt'],
+    );
+
+Map<String, dynamic> _$BackupAdvanceToJson(_BackupAdvance instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'recordId': instance.recordId,
+      'advanceId': instance.advanceId,
+      'amount': instance.amount,
+      'date': instance.date,
+      'notes': instance.notes,
+      'createdAt': instance.createdAt,
+    };
+
 _BackupRecord _$BackupRecordFromJson(Map<String, dynamic> json) =>
     _BackupRecord(
       id: json['id'] as String?,
@@ -277,9 +299,11 @@ _BackupManifest _$BackupManifestFromJson(Map<String, dynamic> json) =>
       itemCount: (json['itemCount'] as num).toInt(),
       itemImageCount: (json['itemImageCount'] as num).toInt(),
       paymentCount: (json['paymentCount'] as num).toInt(),
+      advanceCount: (json['advanceCount'] as num?)?.toInt(),
       auditCount: (json['auditCount'] as num).toInt(),
       retiredIdCount: (json['retiredIdCount'] as num).toInt(),
       principalSumPaise: (json['principalSumPaise'] as num).toInt(),
+      advanceAmountSumPaise: (json['advanceAmountSumPaise'] as num?)?.toInt(),
       paymentAmountSumPaise: (json['paymentAmountSumPaise'] as num).toInt(),
       interestPaidSumPaise: (json['interestPaidSumPaise'] as num).toInt(),
       dataRevision: (json['dataRevision'] as num).toInt(),
@@ -294,9 +318,11 @@ Map<String, dynamic> _$BackupManifestToJson(_BackupManifest instance) =>
       'itemCount': instance.itemCount,
       'itemImageCount': instance.itemImageCount,
       'paymentCount': instance.paymentCount,
+      'advanceCount': instance.advanceCount,
       'auditCount': instance.auditCount,
       'retiredIdCount': instance.retiredIdCount,
       'principalSumPaise': instance.principalSumPaise,
+      'advanceAmountSumPaise': instance.advanceAmountSumPaise,
       'paymentAmountSumPaise': instance.paymentAmountSumPaise,
       'interestPaidSumPaise': instance.interestPaidSumPaise,
       'dataRevision': instance.dataRevision,
@@ -326,6 +352,11 @@ _BackupWrapper _$BackupWrapperFromJson(Map<String, dynamic> json) =>
               ?.map((e) => BackupRecord.fromJson(e as Map<String, dynamic>))
               .toList() ??
           const <BackupRecord>[],
+      advances:
+          (json['advances'] as List<dynamic>?)
+              ?.map((e) => BackupAdvance.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const <BackupAdvance>[],
       retiredIds:
           (json['retiredIds'] as List<dynamic>?)
               ?.map((e) => BackupRetiredId.fromJson(e as Map<String, dynamic>))
@@ -348,6 +379,7 @@ Map<String, dynamic> _$BackupWrapperToJson(_BackupWrapper instance) =>
       'borrowers': instance.borrowers,
       'lenders': instance.lenders,
       'records': instance.records,
+      'advances': instance.advances,
       'retiredIds': instance.retiredIds,
       'auditLog': instance.auditLog,
       'manifest': instance.manifest,

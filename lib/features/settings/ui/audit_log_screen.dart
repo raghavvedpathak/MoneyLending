@@ -37,7 +37,23 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
     final filterNotifier = ref.read(auditLogFilterProvider.notifier);
     final pageState = ref.watch(auditLogPageProvider);
     final pageNotifier = ref.read(auditLogPageProvider.notifier);
+    final purgeStatus = ref.watch(auditPurgeStatusProvider).asData?.value;
+    final colors = context.appColors;
     final selectedKey = filter.action?.name ?? _allActionsKey;
+    const retentionChoices = <int>[12, 24, 36, 60, 0];
+    final currentRetention =
+        retentionChoices.contains(purgeStatus?.retentionMonths)
+            ? purgeStatus!.retentionMonths
+            : 24;
+    final skipReasonText = switch (purgeStatus?.skipNotice) {
+      AuditPurgeSkipNotice.databaseCheckFailed =>
+        AppText.auditPurgeSkipDbFailed,
+      AuditPurgeSkipNotice.dataCheckFoundProblem =>
+        AppText.auditPurgeSkipDataCheck,
+      AuditPurgeSkipNotice.waitingForRecentBackup =>
+        AppText.auditPurgeSkipWaitingBackup,
+      null => null,
+    };
 
     return Scaffold(
       appBar: AppBar(
@@ -120,6 +136,37 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                             },
                           ),
                         ),
+                        const Gap(AppTokens.space8),
+                        AppFormField(
+                          label: AppText.auditRetentionLabel,
+                          child: AppSelect<int>(
+                            key: const Key('audit_log_retention_dropdown'),
+                            value: currentRetention,
+                            options: [
+                              for (final m in retentionChoices)
+                                AppSelectOption<int>(
+                                  value: m,
+                                  label: m == 0
+                                      ? AppText.auditKeepForever
+                                      : AppText.formatAuditKeepMonths(m),
+                                ),
+                            ],
+                            onChanged: (val) {
+                              if (val == null) return;
+                              ref.read(auditRetentionUpdaterProvider)(val);
+                            },
+                          ),
+                        ),
+                        if (skipReasonText != null) ...[
+                          const Gap(AppTokens.space6),
+                          Text(
+                            skipReasonText,
+                            key: const Key('audit_log_purge_skip_note'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.amber,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -222,6 +269,27 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                       ),
                   },
                 ),
+                if (purgeStatus?.purgedBeforeDate != null &&
+                    purgeStatus?.purgedOnDate != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      AppTokens.space16,
+                      AppTokens.space8,
+                      AppTokens.space16,
+                      MediaQuery.paddingOf(context).bottom + AppTokens.space12,
+                    ),
+                    child: Text(
+                      AppText.formatAuditPurgeFooter(
+                        purgeStatus!.purgedBeforeDate!,
+                        purgeStatus.purgedOnDate!,
+                      ),
+                      key: const Key('audit_log_purge_footer'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

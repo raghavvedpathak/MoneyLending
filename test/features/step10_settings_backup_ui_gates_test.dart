@@ -255,6 +255,38 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // D106 Backup mode setup dialog appears right after first folder selection;
+        // choose Secure mode and finish D83 recovery-code setup.
+        expect(
+          find.byKey(const Key('backup_mode_setup_dialog')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('backup_mode_choice_secure')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('backup_mode_continue_secure_btn')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('backup_encryption_setup_dialog')),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.byKey(const Key('backup_setup_skip_password_btn')),
+        );
+        await waitForAsyncUi(tester);
+        final codeDisplay = tester.widget<SelectableText>(
+          find.byKey(const Key('backup_recovery_code_display')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('backup_setup_confirm_code_field')),
+          codeDisplay.data!,
+        );
+        await tester.tap(
+          find.byKey(const Key('backup_setup_confirm_code_btn')),
+        );
+        await tester.pumpAndSettle();
+
         // D78: Healthy folder hides "Choose folder again" (no "Change folder" button).
         expect(
           find.byKey(const Key('settings_choose_folder_button')),
@@ -284,25 +316,6 @@ void main() {
         await scrollAndTap(
           tester,
           find.byKey(const Key('settings_backup_now_button')),
-        );
-        // D83 first-time backup encryption setup runs automatically on first backup.
-        expect(
-          find.byKey(const Key('backup_encryption_setup_dialog')),
-          findsOneWidget,
-        );
-        await tester.tap(
-          find.byKey(const Key('backup_setup_skip_password_btn')),
-        );
-        await waitForAsyncUi(tester);
-        final codeDisplay = tester.widget<SelectableText>(
-          find.byKey(const Key('backup_recovery_code_display')),
-        );
-        await tester.enterText(
-          find.byKey(const Key('backup_setup_confirm_code_field')),
-          codeDisplay.data!,
-        );
-        await tester.tap(
-          find.byKey(const Key('backup_setup_confirm_code_btn')),
         );
         await waitForCoordinatorIdle(tester, container);
         expect(find.byKey(const Key('backup_reminder_banner')), findsNothing);
@@ -529,6 +542,15 @@ void main() {
           tester,
           find.byKey(const Key('settings_import_json_button')),
         );
+        for (int i = 0; i < 60; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pumpAndSettle();
+          if (find.byKey(const Key('restore_preview_dialog')).evaluate().isNotEmpty) {
+            break;
+          }
+        }
         expect(find.byKey(const Key('restore_preview_dialog')), findsOneWidget);
         expect(
           find.byKey(const Key('restore_preview_lost_warning')),
@@ -539,6 +561,10 @@ void main() {
 
         await tester.tap(find.byKey(const Key('restore_preview_confirm')));
         await waitForCoordinatorIdle(tester, container);
+        await waitForAsyncUi(tester);
+        // Clear any floating restore outcome toast so undo button is unobstructed.
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
         expect(
           (await db.select(db.borrowers).get()).single.name,
           equals('Ravi'),
@@ -549,9 +575,19 @@ void main() {
           tester,
           find.byKey(const Key('settings_undo_restore_button')),
         );
-        await waitForCoordinatorIdle(tester, container);
+        for (int i = 0; i < 60; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+          if (find.byKey(const Key('undo_restore_confirm_button')).evaluate().isNotEmpty) {
+            break;
+          }
+        }
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('undo_restore_confirm_button')));
         await waitForCoordinatorIdle(tester, container);
+        await waitForAsyncUi(tester);
         expect(
           (await db.select(db.borrowers).get()).single.name,
           equals('Local Only'),

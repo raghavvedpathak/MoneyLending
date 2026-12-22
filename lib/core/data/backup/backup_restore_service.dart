@@ -7,6 +7,7 @@ import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 
 import '../../clock/clock.dart';
+import '../../domain/advance.dart';
 import '../../domain/audit_entry.dart';
 import '../../domain/backup_models.dart';
 import '../../domain/caps.dart';
@@ -19,16 +20,20 @@ import '../../domain/party.dart';
 import '../../domain/payment.dart';
 import '../../domain/photo_store.dart';
 import '../../domain/retired_id.dart';
+import '../../domain/risk.dart';
 import '../../engine/ledger_engine.dart';
 import '../../media/image_header_parser.dart';
 import '../../platform/platform_interfaces.dart';
 import '../audit_chain.dart';
 import '../data_check_service.dart';
+import '../database/database.dart' as drift_db;
 import '../database/database.dart'
-    hide Borrower, ItemImage, LedgerItem, Payment, RetiredId;
+    hide Advance, Borrower, ItemImage, ItemRate, LedgerItem, Payment, RetiredId;
 import '../repositories/drift_mappers.dart';
+import 'backup_dtos.dart';
 import 'backup_envelope.dart';
 import 'backup_keyinfo.dart';
+import 'backup_reader.dart';
 import 'backup_retention.dart';
 import 'backup_serializer.dart';
 
@@ -105,6 +110,9 @@ class BackupRestoreService {
             ]))
           .get();
       final paymentRows = await db.select(db.payments).get();
+      final advanceRows = await (db.select(db.advances)
+            ..orderBy([(a) => OrderingTerm.asc(a.date)]))
+          .get();
       final retiredRows = await db.select(db.retiredIds).get();
       final auditRows = await db.select(db.recordAudit).get();
 
@@ -132,6 +140,23 @@ class BackupRestoreService {
             .add(paymentFromRow(pay));
       }
 
+      final advancesByRecord = <String, List<Advance>>{};
+      for (final adv in advanceRows) {
+        advancesByRecord
+            .putIfAbsent(adv.recordId, () => [])
+            .add(advanceFromRow(adv));
+      }
+      for (final list in advancesByRecord.values) {
+        if (list.length > 1) {
+          list.sort((a, b) {
+            final c = a.date.compareTo(b.date);
+            if (c != 0) return c;
+            return parseNumericSequenceFromId(a.advanceId)
+                .compareTo(parseNumericSequenceFromId(b.advanceId));
+          });
+        }
+      }
+
       return DatabaseBackupSnapshot(
         dataRevision: settingsRow?.dataRevision ?? 0,
         settings: settingsRow != null ? settingsFromRow(settingsRow) : null,
@@ -144,6 +169,7 @@ class BackupRestoreService {
               row: rec,
               items: itemsByRecord[rec.id] ?? const [],
               payments: paymentsByRecord[rec.id] ?? const [],
+              advances: advancesByRecord[rec.id] ?? const [],
             ),
         ],
         retiredIds: [
@@ -191,6 +217,151 @@ class BackupRestoreService {
     } on Object {
       return fileExchange.readBytes(folder, '', fileName);
     }
+  }
+
+  /// Copies one named backup file from `Backups/` to [destPath] via `copyToAppFile`
+  /// (never reads whole backup file through `readBytes`, Rev 6.42 / D107).
+  Future<void> copyBackupFileToCache(
+    BackupFolderRef folder,
+    String fileName,
+    String destPath,
+  ) async {
+    try {
+      await fileExchange.copyToAppFile(folder, 'Backups', fileName, destPath);
+    } on Object {
+      await fileExchange.copyToAppFile(folder, '', fileName, destPath);
+    }
+  }
+
+  /// Prepares restore preview from a local cached/picked [File] using `BackupReader` (D107):
+  /// - Streamable `1.7` files run Pass 1 in 500-row batches (zero full-tree JSON decode);
+  /// - Legacy (`<= 1.6`) files enforce the 32 MB cap before whole-file legacy decode.
+  Future<({
+    RestorePreview preview,
+    ValidatedBackupImport? validated,
+    StreamedV17Pass1Summary? streamedPass1,
+    UnwrappedBackupFile? unwrappedV17,
+  })> preparePreviewFromFile(
+    File sourceFile, {
+    required String sourceLabel,
+    required Directory cacheDir,
+    DateOnly? today,
+    UnlockedBackupMasterKey? decryptionKey,
+    BackupFolderRef? folder,
+  }) async {
+    final unwrapped = await BackupReader.unwrapToPlainJsonFile(
+      sourceFile: sourceFile,
+      cacheDir: cacheDir,
+      decryptionKey: decryptionKey,
+      readStoredMasterKey: readStoredMasterKey,
+      readFolderKeyInfo: folder != null
+          ? () => BackupKeyInfoCodec.readKeyInfoWithRecovery(fileExchange, folder)
+          : null,
+    );
+
+    if (await BackupReader.isStreamableV17File(unwrapped.plainJsonFile)) {
+      try {
+        final pass1 = await BackupReader.validateStreamedV17File(
+          unwrapped.plainJsonFile,
+          today: today,
+        );
+        final preview = await _buildPreviewFromStreamedPass1(
+          pass1,
+          sourceLabel: sourceLabel,
+        );
+        return (
+          preview: preview,
+          validated: null,
+          streamedPass1: pass1,
+          unwrappedV17: unwrapped,
+        );
+      } on Object {
+        await unwrapped.dispose();
+        rethrow;
+      }
+    }
+
+    // Legacy <= 1.6 or non-canonical file: enforce 32 MB guard (D107)
+    try {
+      final legacyBytes = await BackupReader.readLegacyWholeFileGuarded(
+        unwrapped.plainJsonFile,
+      );
+      final prepared = await preparePreviewFromBytes(
+        legacyBytes,
+        sourceLabel: sourceLabel,
+        today: today,
+        decryptionKey: decryptionKey,
+        folder: folder,
+      );
+      return (
+        preview: prepared.preview,
+        validated: prepared.validated,
+        streamedPass1: null,
+        unwrappedV17: null,
+      );
+    } finally {
+      await unwrapped.dispose();
+    }
+  }
+
+  Future<RestorePreview> _buildPreviewFromStreamedPass1(
+    StreamedV17Pass1Summary pass1, {
+    required String sourceLabel,
+  }) async {
+    final existingBorrowers = await (db.selectOnly(db.borrowers)
+          ..addColumns([db.borrowers.id.count()]))
+        .map((r) => r.read(db.borrowers.id.count()) ?? 0)
+        .getSingle();
+    final existingLenders = await (db.selectOnly(db.lenders)
+          ..addColumns([db.lenders.id.count()]))
+        .map((r) => r.read(db.lenders.id.count()) ?? 0)
+        .getSingle();
+    final existingRecIds = await (db.selectOnly(db.records)
+          ..addColumns([db.records.id]))
+        .map((r) => r.read(db.records.id)!)
+        .get();
+    final existingPayIds = await (db.selectOnly(db.payments)
+          ..addColumns([db.payments.id]))
+        .map((r) => r.read(db.payments.id)!)
+        .get();
+
+    var lostRecords = 0;
+    for (final id in existingRecIds) {
+      if (!pass1.incomingRecordIds.contains(id)) lostRecords++;
+    }
+    var lostPayments = 0;
+    for (final id in existingPayIds) {
+      if (!pass1.incomingPaymentIds.contains(id)) lostPayments++;
+    }
+
+    return RestorePreview(
+      sourceLabel: sourceLabel,
+      sourceVersion: pass1.sourceVersion,
+      exportedAt: pass1.exportedAt,
+      incomingBorrowerCount: pass1.tally.borrowerCount,
+      incomingLenderCount: pass1.tally.lenderCount,
+      incomingRecordCount: pass1.tally.recordCount,
+      incomingPaymentCount: pass1.tally.paymentCount,
+      incomingPhotoCount: pass1.expectedPhotoPaths.length,
+      existingBorrowerCount: existingBorrowers,
+      existingLenderCount: existingLenders,
+      existingRecordCount: existingRecIds.length,
+      existingPaymentCount: existingPayIds.length,
+      lostRecordCount: lostRecords,
+      lostPaymentCount: lostPayments,
+      isLostCountApproximate: false,
+      roundedValueCount: 0,
+      resplitActiveRecordCount: pass1.resplitActiveRecordCount,
+      beforeTotalDue: pass1.beforeTotalDue,
+      afterTotalDue: pass1.afterTotalDue,
+      deltaTotalDue: pass1.deltaTotalDue,
+      settledSplitMismatchCount: pass1.settledSplitMismatchCount,
+      safetyDirectoryPath: safetyDirPath,
+      hasManifest: pass1.hasManifest,
+      auditChainModifiedCount: pass1.auditChainResult.modifiedIds.length,
+      auditChainBrokenLinkCount: pass1.auditChainResult.brokenLinkIds.length,
+      auditChainUnhashedLegacy: pass1.auditChainResult.isUnhashedLegacy,
+    );
   }
 
   /// Lists local safety copies (`.mlbak` and `.json`) under `<appData>/safety/` newest first.
@@ -432,13 +603,18 @@ class BackupRestoreService {
       validated.auditEntries ?? const [],
     );
 
-    // Resolve master key for safety copy encryption and photo decryption (D83)
+    // Resolve master key for safety copy encryption (Secure mode only, D106) and photo decryption (D83)
     final storedKey = await readStoredMasterKey();
     final effectivePhotoKey = photoDecryptionKey ?? storedKey;
+    final curSettings = await (db.select(db.settings)
+          ..where((s) => s.id.equals(1)))
+        .getSingleOrNull();
+    final safetyMasterKey =
+        (curSettings?.backupEncryptionEnabled ?? false) ? storedKey : null;
 
     // 4. Free-space guard (D89): estimate photo bytes before writing anything
     final estimatedPhotoBytes = await _estimatePhotoBytes(
-      validated: validated,
+      validated.expectedPhotoRelativePaths,
       folder: folder,
       undoImagesSourceDir: undoImagesSourceDir,
     );
@@ -456,8 +632,8 @@ class BackupRestoreService {
       }
     }
 
-    // 6. Write pre-restore safety copy into <appData>/safety/ (last 3 kept, D39, D83)
-    final safetyPath = await _writeSafetyCopy(nowDt, masterKey: storedKey);
+    // 6. Write pre-restore safety copy into <appData>/safety/ (last 3 kept, D39, D83, D106)
+    final safetyPath = await _writeSafetyCopy(nowDt, masterKey: safetyMasterKey);
 
     // 7a. Stage validated (and decrypted if .enc) photos into images.new/
     final staged = await _stagePhotosIntoImagesNew(
@@ -564,6 +740,204 @@ class BackupRestoreService {
     }
   }
 
+  /// Executes Normative Step 10 Restore Order steps (4)–(9) over a streamed
+  /// `1.7` file validated by `BackupReader.validateStreamedV17File` (D107).
+  Future<RestoreOutcome> executeStreamedV17Restore({
+    required UnwrappedBackupFile unwrappedV17,
+    required StreamedV17Pass1Summary pass1,
+    BackupFolderRef? folder,
+    Directory? undoImagesSourceDir,
+    UnlockedBackupMasterKey? photoDecryptionKey,
+    bool cancelBeforeCommit = false,
+  }) async {
+    try {
+      final nowDt = Clock.nowUtc();
+      final nowEpoch = Clock.nowUtcEpoch();
+
+      final storedKey = await readStoredMasterKey();
+      final effectivePhotoKey = photoDecryptionKey ?? storedKey;
+      final curSettings = await (db.select(db.settings)
+            ..where((s) => s.id.equals(1)))
+          .getSingleOrNull();
+      final safetyMasterKey =
+          (curSettings?.backupEncryptionEnabled ?? false) ? storedKey : null;
+
+      // 4. Free-space guard (D89)
+      final estimatedPhotoBytes = await _estimatePhotoBytes(
+        pass1.expectedPhotoPaths,
+        folder: folder,
+        undoImagesSourceDir: undoImagesSourceDir,
+      );
+      await _checkRestoreFreeSpace(totalListedPhotoBytes: estimatedPhotoBytes);
+
+      // 5. Pre-restore integrity_check & read-only data check
+      final preIntegrityOk = await db.runIntegrityCheck();
+      int? preDataCheckIssues;
+      if (dataCheckService != null) {
+        try {
+          final preCheck = await dataCheckService!.runCheck(persistResult: false);
+          preDataCheckIssues = preCheck.issueCount;
+        } on Object {
+          preDataCheckIssues = null;
+        }
+      }
+
+      // 6. Pre-restore safety copy (Simple = plain .json, Secure = .mlbak; D106)
+      final safetyPath =
+          await _writeSafetyCopy(nowDt, masterKey: safetyMasterKey);
+
+      // 7a. Stage validated/decrypted photos into images.new/
+      final staged = await _stagePhotoPathsIntoImagesNew(
+        pathsWithFolders: [
+          for (final raw in pass1.expectedPhotoPaths)
+            (
+              rawPath: raw,
+              defaultFolder: raw.startsWith('${PhotoFolder.borrowers.dirName}/')
+                  ? PhotoFolder.borrowers
+                  : PhotoFolder.ornaments,
+            ),
+        ],
+        folder: folder,
+        undoImagesSourceDir: undoImagesSourceDir,
+        decryptionKey: effectivePhotoKey,
+      );
+
+      // 7b. Write restore.pending with random token
+      final token = _generateToken();
+      final pendingFile = File(pendingMarkerPath);
+      await pendingFile.parent.create(recursive: true);
+      await pendingFile.writeAsString(token, flush: true);
+
+      try {
+        if (cancelBeforeCommit) {
+          throw StateError('Restore cancelled before database commit');
+        }
+
+        // 7c. Single replace-all transaction streaming 500-row batches from disk (D107)
+        final txCounts = await db.transaction(() async {
+          final snap = await _snapshotAndDeleteAllInTx();
+
+          await _applyRestoredSettingsAndRatesInTx(
+            settingsDto: pass1.settingsDto,
+            settingsDefaultRateBp: pass1.settingsDefaultRateBp,
+            resolvedDefaultItemCategory: pass1.resolvedDefaultItemCategory,
+            restoreToken: token,
+            existingSettings: snap.existingSettings,
+            itemRates: null,
+          );
+
+          final pass2 = await BackupReader.insertStreamedV17Pass2(
+            db: db,
+            plainJsonFile: unwrappedV17.plainJsonFile,
+            pass1: pass1,
+            acceptedPhotoByRawPath: staged.acceptedByRawPath,
+            nowEpoch: nowEpoch,
+          );
+
+          final lost = await _preserveAndRetireMissingIdsInTx(
+            snapBorrowers: snap.borrowers,
+            snapLenders: snap.lenders,
+            snapRecords: snap.records,
+            snapPayments: snap.payments,
+            snapAdvances: snap.advances,
+            snapRetiredIds: snap.retiredIds,
+            hasInternalIds: true,
+            incomingBorrowerIds: pass1.incomingBorrowerIds,
+            incomingLenderIds: pass1.incomingLenderIds,
+            incomingRecordIds: pass1.incomingRecordIds,
+            incomingPaymentIds: pass1.incomingPaymentIds,
+            incomingAdvanceIds: pass1.incomingAdvanceIds,
+            incomingTxIds: const {},
+            incomingPayDisplayIds: const {},
+            incomingAdvDisplayIds: const {},
+            nowEpoch: nowEpoch,
+          );
+
+          await _appendRestoreHistoryAuditInTx(
+            restoreToken: token,
+            sourceVersionLabel: pass1.sourceVersion.toString(),
+            restoredRecords: pass1.tally.recordCount,
+            restoredBorrowers: pass1.tally.borrowerCount,
+            restoredLenders: pass1.tally.lenderCount,
+            restoredPayments: pass1.tally.paymentCount,
+            restoredAdvances: pass1.tally.advanceCount,
+            lostRecords: lost.lostRecords,
+            lostPayments: lost.lostPayments,
+            linksSetToNull: pass2.linksSetToNull,
+            resplitActiveRecords: pass1.resplitActiveRecordCount,
+            beforeTotalDue: pass1.beforeTotalDue,
+            afterTotalDue: pass1.afterTotalDue,
+            deltaTotalDue: pass1.deltaTotalDue,
+            settledSplitMismatches: pass1.settledSplitMismatchCount,
+            skippedInvalidPhotos: staged.skippedInvalidCount,
+            missingPhotos: staged.missingCount,
+            exportedAt: pass1.exportedAt,
+            hasManifest: pass1.hasManifest,
+            preIntegrityOk: preIntegrityOk,
+            preDataCheckIssues: preDataCheckIssues,
+            incomingAuditChainResult: pass1.auditChainResult,
+            nowEpoch: nowEpoch,
+          );
+
+          return (
+            lostRecords: lost.lostRecords,
+            lostPayments: lost.lostPayments,
+            linksSetToNull: pass2.linksSetToNull,
+          );
+        });
+
+        // 7d. Swap folders
+        await _swapStagedImages();
+
+        // 7e. Delete restore.pending
+        if (await pendingFile.exists()) {
+          await pendingFile.delete();
+        }
+
+        // 8. Refresh SQLite planner stats
+        await db.runAnalyze();
+
+        // 9. Post-restore read-only data check
+        int? postCheckIssues;
+        if (dataCheckService != null) {
+          final postRes = await dataCheckService!.runCheck(persistResult: true);
+          postCheckIssues = postRes.issueCount;
+        }
+
+        return RestoreOutcome(
+          restoredBorrowers: pass1.tally.borrowerCount,
+          restoredLenders: pass1.tally.lenderCount,
+          restoredRecords: pass1.tally.recordCount,
+          restoredPayments: pass1.tally.paymentCount,
+          lostRecords: txCounts.lostRecords,
+          lostPayments: txCounts.lostPayments,
+          linksSetToNull: txCounts.linksSetToNull,
+          resplitActiveRecords: pass1.resplitActiveRecordCount,
+          beforeTotalDue: pass1.beforeTotalDue,
+          afterTotalDue: pass1.afterTotalDue,
+          deltaTotalDue: pass1.deltaTotalDue,
+          settledSplitMismatches: pass1.settledSplitMismatchCount,
+          restoredPhotos: staged.acceptedCount,
+          skippedInvalidPhotos: staged.skippedInvalidCount,
+          missingPhotos: staged.missingCount,
+          safetyFilePath: safetyPath,
+          auditChainIssueCount: pass1.auditChainResult.issueCount,
+          dataCheckIssuesAfterRestore: postCheckIssues,
+        );
+      } catch (_) {
+        await _deleteDirIfExists(imagesNewPath);
+        if (await pendingFile.exists()) {
+          try {
+            await pendingFile.delete();
+          } catch (_) {}
+        }
+        rethrow;
+      }
+    } finally {
+      await unwrappedV17.dispose();
+    }
+  }
+
   /// Restores from a local safety copy (`.mlbak` or `.json`; newest also restores `images.prev/`).
   Future<RestoreOutcome> undoRestoreFromSafety(
     String safetyFileName, {
@@ -573,24 +947,37 @@ class BackupRestoreService {
     final isNewestSafety =
         copies.isNotEmpty && copies.first.fileName == safetyFileName;
 
-    final rawBytes =
-        await File(p.join(safetyDirPath, safetyFileName)).readAsBytes();
-    final storedKey = await readStoredMasterKey();
-    final prepared = await preparePreviewFromBytes(
-      rawBytes,
-      sourceLabel: safetyFileName,
-      today: today,
-      decryptionKey: storedKey,
-    );
-
     final prevDir = Directory(imagesPrevPath);
     final usePrevImages = isNewestSafety && await prevDir.exists();
+    final storedKey = await readStoredMasterKey();
+    final cacheDir = Directory(p.join(appDataRootPath, 'restore_safety_cache'));
 
-    return executeRestore(
-      validated: prepared.validated,
-      undoImagesSourceDir: usePrevImages ? prevDir : null,
-      photoDecryptionKey: storedKey,
-    );
+    try {
+      final prepared = await preparePreviewFromFile(
+        File(p.join(safetyDirPath, safetyFileName)),
+        sourceLabel: safetyFileName,
+        cacheDir: cacheDir,
+        today: today,
+        decryptionKey: storedKey,
+      );
+
+      if (prepared.streamedPass1 != null && prepared.unwrappedV17 != null) {
+        return await executeStreamedV17Restore(
+          unwrappedV17: prepared.unwrappedV17!,
+          pass1: prepared.streamedPass1!,
+          undoImagesSourceDir: usePrevImages ? prevDir : null,
+          photoDecryptionKey: storedKey,
+        );
+      }
+
+      return await executeRestore(
+        validated: prepared.validated!,
+        undoImagesSourceDir: usePrevImages ? prevDir : null,
+        photoDecryptionKey: storedKey,
+      );
+    } finally {
+      await _deleteDirIfExists(cacheDir.path);
+    }
   }
 
   /// Runs at startup BEFORE `sweepOrphans()` and before any screen reads photos (D43).
@@ -637,9 +1024,9 @@ class BackupRestoreService {
     }
   }
 
-  /// Writes a pre-restore safety copy into `<appData>/safety/` (D39, D83, D84):
-  /// - `.mlbak` (Backup Envelope v1 with master key) once a master key exists;
-  /// - plain `.json` (compact with D84 manifest) before any master key exists.
+  /// Writes a pre-restore safety copy into `<appData>/safety/` (D39, D83, D84, D106, D107):
+  /// - `.mlbak` (stream-compressed + encrypted via `BackupEnvelopeCodec`) when Secure mode is active;
+  /// - plain `.json` (streamed compact 1.7 JSON with D84 manifest) in Simple mode.
   Future<String> _writeSafetyCopy(
     DateTime nowDt, {
     UnlockedBackupMasterKey? masterKey,
@@ -648,21 +1035,9 @@ class BackupRestoreService {
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
-    final snapshot = await readFullSnapshot(db);
-    final encoded = await BackupSerializer.encodeSnapshotWithManifest(
-      snapshot,
-      exportedAtUtc: nowDt.toUtc(),
-    );
 
     final useEnvelope = masterKey != null;
     final ext = useEnvelope ? 'mlbak' : 'json';
-    final outBytes = useEnvelope
-        ? await BackupEnvelopeCodec.encryptBackupJsonBytes(
-            utf8JsonBytes: encoded.utf8Bytes,
-            masterKeyBytes: masterKey.masterKeyBytes,
-            keyIdBytes: masterKey.keyIdBytes,
-          )
-        : encoded.utf8Bytes;
 
     final stamp = backupStamp(nowDt);
     var targetName = 'safety-$stamp.$ext';
@@ -676,7 +1051,32 @@ class BackupRestoreService {
       targetName = 'safety-$stamp-$suffix.$ext';
     }
     final outFile = File(p.join(safetyDirPath, targetName));
-    await outFile.writeAsBytes(outBytes, flush: true);
+    final tmpPlainFile = File(p.join(safetyDirPath, '.tmp_$targetName.json'));
+
+    try {
+      await BackupStreamWriter.writeSnapshotToFile(
+        db: db,
+        destJsonFile: tmpPlainFile,
+        exportedAtUtc: nowDt.toUtc(),
+      );
+      if (useEnvelope) {
+        await BackupEnvelopeCodec.encryptFileStreaming(
+          sourceFile: tmpPlainFile,
+          destFile: outFile,
+          masterKeyBytes: masterKey.masterKeyBytes,
+          keyIdBytes: masterKey.keyIdBytes,
+          gzipInput: true,
+        );
+      } else {
+        await tmpPlainFile.rename(outFile.path);
+      }
+    } finally {
+      if (await tmpPlainFile.exists()) {
+        try {
+          await tmpPlainFile.delete();
+        } on Object {}
+      }
+    }
 
     // Prune older safety copies, keeping newest 3
     final existing = await listSafetyCopies();
@@ -691,15 +1091,15 @@ class BackupRestoreService {
     return outFile.path;
   }
 
-  Future<int> _estimatePhotoBytes({
-    required ValidatedBackupImport validated,
+  Future<int> _estimatePhotoBytes(
+    Set<String> expectedPhotoRelativePaths, {
     BackupFolderRef? folder,
     Directory? undoImagesSourceDir,
   }) async {
-    if (validated.expectedPhotoRelativePaths.isEmpty) return 0;
+    if (expectedPhotoRelativePaths.isEmpty) return 0;
     var total = 0;
     if (undoImagesSourceDir != null && await undoImagesSourceDir.exists()) {
-      for (final rel in validated.expectedPhotoRelativePaths) {
+      for (final rel in expectedPhotoRelativePaths) {
         final f = File(p.joinAll([undoImagesSourceDir.path, ...rel.split('/')]));
         if (await f.exists()) {
           total += await f.length();
@@ -709,7 +1109,7 @@ class BackupRestoreService {
     }
     if (folder != null) {
       final listedBySubdir = <String, Map<String, int>>{};
-      for (final rel in validated.expectedPhotoRelativePaths) {
+      for (final rel in expectedPhotoRelativePaths) {
         final norm = SavedPhoto.parseD37BackupPath(rel);
         if (norm == null) continue;
         final parts = norm.split('/');
@@ -728,12 +1128,12 @@ class BackupRestoreService {
   }
 
   Future<({
-    ValidatedBackupImport sanitizedImport,
+    Map<String, String> acceptedByRawPath,
     int acceptedCount,
     int skippedInvalidCount,
     int missingCount,
-  })> _stagePhotosIntoImagesNew({
-    required ValidatedBackupImport validated,
+  })> _stagePhotoPathsIntoImagesNew({
+    required List<({String rawPath, PhotoFolder defaultFolder})> pathsWithFolders,
     BackupFolderRef? folder,
     Directory? undoImagesSourceDir,
     UnlockedBackupMasterKey? decryptionKey,
@@ -747,9 +1147,11 @@ class BackupRestoreService {
         .create(recursive: true);
     await Directory(p.join(imagesNewPath, 'thumbs')).create(recursive: true);
 
-    int accepted = 0;
-    int skippedInvalid = 0;
-    int missing = 0;
+    var accepted = 0;
+    var skippedInvalid = 0;
+    var missing = 0;
+    final acceptedByRawPath = <String, String>{};
+    final photoCacheDir = Directory(p.join(appDataRootPath, 'restore_photo_cache'));
 
     // Cache listed folder entries per subfolder (`Photos/borrowers/2026-12`, flat, legacy `images/`)
     final folderEntriesCache = <String, Map<String, BackupFolderFileEntry>>{};
@@ -838,37 +1240,62 @@ class BackupRestoreService {
           return null;
         }
 
-        final fetchedBytes = await fileExchange.readBytes(
-          folder,
-          matchedSub,
-          matchedEntry.name,
-        );
-
-        if (isEncryptedFile ||
-            BackupEnvelopeCodec.detectFormat(fetchedBytes) ==
-                BackupWireFormat.envelopeV1) {
-          final key = decryptionKey;
-          if (key == null) {
-            skippedInvalid++;
+        await photoCacheDir.create(recursive: true);
+        final stagedFile = File(p.join(photoCacheDir.path, matchedEntry.name));
+        final decFile = File(p.join(photoCacheDir.path, '$fileName.dec'));
+        try {
+          await fileExchange.copyToAppFile(
+            folder,
+            matchedSub,
+            matchedEntry.name,
+            stagedFile.path,
+          );
+          if (!await stagedFile.exists()) {
+            missing++;
             return null;
           }
+          final raf = await stagedFile.open();
+          final Uint8List head;
           try {
-            rawBytes = await BackupEnvelopeCodec.decryptRawBytes(
-              envelopeBytes: fetchedBytes,
-              masterKeyBytes: key.masterKeyBytes,
-            );
-          } on Object {
-            skippedInvalid++;
-            return null;
+            head = await raf.read(BackupEnvelopeCodec.headerLength);
+          } finally {
+            await raf.close();
           }
-        } else {
-          rawBytes = fetchedBytes;
+
+          if (isEncryptedFile ||
+              BackupEnvelopeCodec.detectFormat(head) ==
+                  BackupWireFormat.envelopeV1) {
+            final key = decryptionKey;
+            if (key == null) {
+              skippedInvalid++;
+              return null;
+            }
+            try {
+              await BackupEnvelopeCodec.decryptFileStreaming(
+                sourceFile: stagedFile,
+                destFile: decFile,
+                masterKeyBytes: key.masterKeyBytes,
+              );
+              rawBytes = await decFile.readAsBytes();
+            } on Object {
+              skippedInvalid++;
+              return null;
+            }
+          } else {
+            rawBytes = await stagedFile.readAsBytes();
+          }
+        } finally {
+          for (final tf in [stagedFile, decFile]) {
+            if (await tf.exists()) {
+              try {
+                await tf.delete();
+              } on Object {}
+            }
+          }
         }
       } else {
         // Data-only JSON import (no photos available)
-        if (validated.expectedPhotoRelativePaths.isNotEmpty) {
-          missing++;
-        }
+        missing++;
         return null;
       }
 
@@ -890,49 +1317,87 @@ class BackupRestoreService {
       return normalized;
     }
 
-    final updatedBorrowers = <Borrower>[];
-    for (final b in validated.borrowers) {
-      if (b.photoFile == null || b.photoFile!.trim().isEmpty) {
-        updatedBorrowers.add(b);
-        continue;
+    try {
+      for (final entry in pathsWithFolders) {
+        final okPath = await stageOne(
+          entry.rawPath,
+          defaultFolder: entry.defaultFolder,
+        );
+        if (okPath != null) {
+          acceptedByRawPath[entry.rawPath] = okPath;
+        }
       }
-      final okPath = await stageOne(
-        b.photoFile!,
-        defaultFolder: PhotoFolder.borrowers,
-      );
-      updatedBorrowers.add(
-        okPath != null
-            ? b.copyWith(photoFile: okPath)
-            : b.copyWith(clearPhotoFile: true),
-      );
+    } finally {
+      await _deleteDirIfExists(photoCacheDir.path);
     }
 
-    final updatedRecords = <LedgerRecord>[];
-    for (final rec in validated.records) {
-      final updatedItems = <LedgerItem>[];
-      for (final item in rec.items) {
-        final okImages = <ItemImage>[];
-        for (final img in item.images) {
-          final okPath = await stageOne(
-            img.file,
-            defaultFolder: PhotoFolder.ornaments,
-          );
-          if (okPath != null) {
-            okImages.add(
-              ItemImage(
-                id: img.id,
-                itemId: img.itemId,
-                file: okPath,
-                createdAt: img.createdAt,
-                sortOrder: img.sortOrder,
+    return (
+      acceptedByRawPath: acceptedByRawPath,
+      acceptedCount: accepted,
+      skippedInvalidCount: skippedInvalid,
+      missingCount: missing,
+    );
+  }
+
+  Future<({
+    ValidatedBackupImport sanitizedImport,
+    int acceptedCount,
+    int skippedInvalidCount,
+    int missingCount,
+  })> _stagePhotosIntoImagesNew({
+    required ValidatedBackupImport validated,
+    BackupFolderRef? folder,
+    Directory? undoImagesSourceDir,
+    UnlockedBackupMasterKey? decryptionKey,
+  }) async {
+    final paths = <({String rawPath, PhotoFolder defaultFolder})>[
+      for (final b in validated.borrowers)
+        if (b.photoFile != null && b.photoFile!.trim().isNotEmpty)
+          (rawPath: b.photoFile!, defaultFolder: PhotoFolder.borrowers),
+      for (final rec in validated.records)
+        for (final item in rec.items)
+          for (final img in item.images)
+            (rawPath: img.file, defaultFolder: PhotoFolder.ornaments),
+    ];
+
+    final staged = await _stagePhotoPathsIntoImagesNew(
+      pathsWithFolders: paths,
+      folder: folder,
+      undoImagesSourceDir: undoImagesSourceDir,
+      decryptionKey: decryptionKey,
+    );
+
+    final updatedBorrowers = <Borrower>[
+      for (final b in validated.borrowers)
+        if (b.photoFile == null || b.photoFile!.trim().isEmpty)
+          b
+        else if (staged.acceptedByRawPath[b.photoFile!] case final okPath?)
+          b.copyWith(photoFile: okPath)
+        else
+          b.copyWith(clearPhotoFile: true),
+    ];
+
+    final updatedRecords = <LedgerRecord>[
+      for (final rec in validated.records)
+        rec.copyWith(
+          items: [
+            for (final item in rec.items)
+              item.copyWith(
+                images: [
+                  for (final img in item.images)
+                    if (staged.acceptedByRawPath[img.file] case final okPath?)
+                      ItemImage(
+                        id: img.id,
+                        itemId: img.itemId,
+                        file: okPath,
+                        createdAt: img.createdAt,
+                        sortOrder: img.sortOrder,
+                      ),
+                ],
               ),
-            );
-          }
-        }
-        updatedItems.add(item.copyWith(images: okImages));
-      }
-      updatedRecords.add(rec.copyWith(items: updatedItems));
-    }
+          ],
+        ),
+    ];
 
     final sanitized = ValidatedBackupImport(
       sourceVersion: validated.sourceVersion,
@@ -959,9 +1424,312 @@ class BackupRestoreService {
 
     return (
       sanitizedImport: sanitized,
-      acceptedCount: accepted,
-      skippedInvalidCount: skippedInvalid,
-      missingCount: missing,
+      acceptedCount: staged.acceptedCount,
+      skippedInvalidCount: staged.skippedInvalidCount,
+      missingCount: staged.missingCount,
+    );
+  }
+
+  Future<({
+    List<drift_db.Borrower> borrowers,
+    List<drift_db.Lender> lenders,
+    List<drift_db.Record> records,
+    List<drift_db.Payment> payments,
+    List<drift_db.Advance> advances,
+    List<drift_db.RetiredId> retiredIds,
+    drift_db.Setting? existingSettings,
+  })> _snapshotAndDeleteAllInTx() async {
+    // 1. Read snapshot BEFORE deleting — including device retired_ids (D76)
+    final snapBorrowers = await db.select(db.borrowers).get();
+    final snapLenders = await db.select(db.lenders).get();
+    final snapRecords = await db.select(db.records).get();
+    final snapPayments = await db.select(db.payments).get();
+    final snapAdvances = await db.select(db.advances).get();
+    final snapRetiredIds = await db.select(db.retiredIds).get();
+    final existingSettings = await (db.select(db.settings)
+          ..where((s) => s.id.equals(1)))
+        .getSingleOrNull();
+
+    // 2. Delete children first
+    await db.delete(db.itemImages).go();
+    await db.delete(db.payments).go();
+    await db.delete(db.advances).go();
+    await db.customUpdate(
+      'UPDATE ledger_items SET source_item_id = NULL;',
+      updates: {db.ledgerItems},
+    );
+    await db.delete(db.ledgerItems).go();
+    await db.customUpdate(
+      'UPDATE records SET linked_record_id = NULL;',
+      updates: {db.records},
+    );
+    await db.delete(db.records).go();
+    await db.delete(db.borrowers).go();
+    await db.delete(db.lenders).go();
+    await db.delete(db.retiredIds).go();
+    await db.delete(db.recordAudit).go();
+
+    return (
+      borrowers: snapBorrowers,
+      lenders: snapLenders,
+      records: snapRecords,
+      payments: snapPayments,
+      advances: snapAdvances,
+      retiredIds: snapRetiredIds,
+      existingSettings: existingSettings,
+    );
+  }
+
+  Future<void> _applyRestoredSettingsAndRatesInTx({
+    required BackupSettings? settingsDto,
+    required int? settingsDefaultRateBp,
+    required String? resolvedDefaultItemCategory,
+    required String restoreToken,
+    required Setting? existingSettings,
+    required List<ItemRate>? itemRates,
+  }) async {
+    // Replace exported settings ONLY when backup carries them; clear dbSuspect (D89)
+    if (settingsDto != null && settingsDefaultRateBp != null) {
+      final normalizedPhone = normalizeOptionalText(settingsDto.phone);
+      final defCategoryValue = resolvedDefaultItemCategory != null
+          ? Value(resolvedDefaultItemCategory)
+          : const Value<String>.absent();
+      if (existingSettings == null) {
+        await db.into(db.settings).insert(
+              SettingsCompanion.insert(
+                id: const Value(1),
+                name: Value(settingsDto.name),
+                phone: Value(normalizedPhone),
+                address: Value(settingsDto.address),
+                defaultInterestRate: Value(settingsDefaultRateBp),
+                defaultItemCategory: resolvedDefaultItemCategory != null
+                    ? Value(resolvedDefaultItemCategory)
+                    : const Value(defaultBuiltInItemCategory),
+                deviceTag: Value(generateDeviceTag()),
+                restoreToken: Value(restoreToken),
+                dataRevision: const Value(1),
+                dbSuspect: const Value(false),
+              ),
+            );
+      } else {
+        await (db.update(db.settings)..where((s) => s.id.equals(1))).write(
+          SettingsCompanion(
+            name: Value(settingsDto.name),
+            phone: Value(normalizedPhone),
+            address: Value(settingsDto.address),
+            defaultInterestRate: Value(settingsDefaultRateBp),
+            defaultItemCategory: defCategoryValue,
+            restoreToken: Value(restoreToken),
+            dataRevision: Value(existingSettings.dataRevision + 1),
+            dbSuspect: const Value(false),
+          ),
+        );
+      }
+    } else {
+      if (existingSettings == null) {
+        await db.into(db.settings).insert(
+              SettingsCompanion.insert(
+                id: const Value(1),
+                deviceTag: Value(generateDeviceTag()),
+                restoreToken: Value(restoreToken),
+                dataRevision: const Value(1),
+                dbSuspect: const Value(false),
+              ),
+            );
+      } else {
+        await (db.update(db.settings)..where((s) => s.id.equals(1))).write(
+          SettingsCompanion(
+            restoreToken: Value(restoreToken),
+            dataRevision: Value(existingSettings.dataRevision + 1),
+            dbSuspect: const Value(false),
+          ),
+        );
+      }
+    }
+
+    if (itemRates != null) {
+      await db.delete(db.itemRates).go();
+      for (final rate in itemRates) {
+        await db.into(db.itemRates).insert(
+              ItemRatesCompanion.insert(
+                id: rate.id,
+                itemCategory: rate.itemCategory,
+                ratePerUnit: rate.ratePerUnit,
+                effectiveDate: rate.effectiveDate,
+                updatedAt: rate.updatedAt,
+              ),
+            );
+      }
+    }
+  }
+
+  Future<({int lostRecords, int lostPayments})> _preserveAndRetireMissingIdsInTx({
+    required List<drift_db.Borrower> snapBorrowers,
+    required List<drift_db.Lender> snapLenders,
+    required List<drift_db.Record> snapRecords,
+    required List<drift_db.Payment> snapPayments,
+    required List<drift_db.Advance> snapAdvances,
+    required List<drift_db.RetiredId> snapRetiredIds,
+    required bool hasInternalIds,
+    required Set<String> incomingBorrowerIds,
+    required Set<String> incomingLenderIds,
+    required Set<String> incomingRecordIds,
+    required Set<String> incomingPaymentIds,
+    required Set<String> incomingAdvanceIds,
+    required Set<String> incomingTxIds,
+    required Set<String> incomingPayDisplayIds,
+    required Set<String> incomingAdvDisplayIds,
+    required int nowEpoch,
+  }) async {
+    // D76: Preserve device's existing retired_ids rows first (insertOrIgnore)
+    for (final existingRet in snapRetiredIds) {
+      await db.into(db.retiredIds).insert(
+            RetiredIdsCompanion.insert(
+              kind: existingRet.kind,
+              displayId: existingRet.displayId,
+              retiredAt: existingRet.retiredAt,
+            ),
+            mode: InsertMode.insertOrIgnore,
+          );
+    }
+
+    for (final b in snapBorrowers) {
+      if (!incomingBorrowerIds.contains(b.id)) {
+        await db.into(db.retiredIds).insert(
+              RetiredIdsCompanion.insert(
+                kind: IdKind.borrower,
+                displayId: b.displayId,
+                retiredAt: nowEpoch,
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+    }
+    for (final l in snapLenders) {
+      if (!incomingLenderIds.contains(l.id)) {
+        await db.into(db.retiredIds).insert(
+              RetiredIdsCompanion.insert(
+                kind: IdKind.lender,
+                displayId: l.displayId,
+                retiredAt: nowEpoch,
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+    }
+
+    var lostRecords = 0;
+    for (final r in snapRecords) {
+      final isLost = hasInternalIds
+          ? !incomingRecordIds.contains(r.id)
+          : !incomingTxIds.contains(r.transactionId);
+      if (isLost) {
+        lostRecords++;
+        await db.into(db.retiredIds).insert(
+              RetiredIdsCompanion.insert(
+                kind: IdKind.transaction,
+                displayId: r.transactionId,
+                retiredAt: nowEpoch,
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+    }
+
+    var lostPayments = 0;
+    for (final pay in snapPayments) {
+      final isLost = hasInternalIds
+          ? !incomingPaymentIds.contains(pay.id)
+          : !incomingPayDisplayIds.contains(pay.paymentId);
+      if (isLost) {
+        lostPayments++;
+        await db.into(db.retiredIds).insert(
+              RetiredIdsCompanion.insert(
+                kind: IdKind.payment,
+                displayId: pay.paymentId,
+                retiredAt: nowEpoch,
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+    }
+
+    for (final adv in snapAdvances) {
+      final isLost = hasInternalIds
+          ? !incomingAdvanceIds.contains(adv.id)
+          : !incomingAdvDisplayIds.contains(adv.advanceId);
+      if (isLost) {
+        await db.into(db.retiredIds).insert(
+              RetiredIdsCompanion.insert(
+                kind: IdKind.advance,
+                displayId: adv.advanceId,
+                retiredAt: nowEpoch,
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+    }
+
+    return (lostRecords: lostRecords, lostPayments: lostPayments);
+  }
+
+  Future<void> _appendRestoreHistoryAuditInTx({
+    required String restoreToken,
+    required String sourceVersionLabel,
+    required int restoredRecords,
+    required int restoredBorrowers,
+    required int restoredLenders,
+    required int restoredPayments,
+    required int restoredAdvances,
+    required int lostRecords,
+    required int lostPayments,
+    required int linksSetToNull,
+    required int resplitActiveRecords,
+    required Money beforeTotalDue,
+    required Money afterTotalDue,
+    required Money deltaTotalDue,
+    required int settledSplitMismatches,
+    required int skippedInvalidPhotos,
+    required int missingPhotos,
+    required String? exportedAt,
+    required bool hasManifest,
+    required bool preIntegrityOk,
+    required int? preDataCheckIssues,
+    required AuditChainVerificationResult incomingAuditChainResult,
+    required int nowEpoch,
+  }) async {
+    final historyPayload = jsonEncode(<String, Object?>{
+      'restored': restoredRecords,
+      'restoredBorrowers': restoredBorrowers,
+      'restoredLenders': restoredLenders,
+      'restoredPayments': restoredPayments,
+      'restoredAdvances': restoredAdvances,
+      'lostRecords': lostRecords,
+      'lostPayments': lostPayments,
+      'linksSetToNull': linksSetToNull,
+      'resplitActiveRecords': resplitActiveRecords,
+      'beforeTotalDue': beforeTotalDue.toExportNum(),
+      'afterTotalDue': afterTotalDue.toExportNum(),
+      'deltaTotalDue': deltaTotalDue.toExportNum(),
+      'settledSplitMismatches': settledSplitMismatches,
+      'skippedPhotos': skippedInvalidPhotos,
+      'missingPhotos': missingPhotos,
+      'exportedAt': exportedAt,
+      'hasManifest': hasManifest,
+      'preIntegrityOk': preIntegrityOk,
+      if (preDataCheckIssues != null) 'preDataCheckIssues': preDataCheckIssues,
+      'auditChainIssues': incomingAuditChainResult.issueCount,
+      'auditChainUnhashedLegacy': incomingAuditChainResult.isUnhashedLegacy,
+    });
+
+    await appendChainedAuditEntry(
+      db,
+      entityKind: AuditEntityKind.backup,
+      entityId: restoreToken,
+      recordDisplayId: sourceVersionLabel,
+      action: AuditAction.restore,
+      changedAt: nowEpoch,
+      newValue: historyPayload,
     );
   }
 
@@ -978,112 +1746,19 @@ class BackupRestoreService {
     Future<void> Function()? testFailureInsideTransaction,
   }) {
     return db.transaction(() async {
-      // 1. Read snapshot BEFORE deleting — including device retired_ids (D76)
-      final snapBorrowers = await db.select(db.borrowers).get();
-      final snapLenders = await db.select(db.lenders).get();
-      final snapRecords = await db.select(db.records).get();
-      final snapPayments = await db.select(db.payments).get();
-      final snapRetiredIds = await db.select(db.retiredIds).get();
-      final existingSettings = await (db.select(db.settings)
-            ..where((s) => s.id.equals(1)))
-          .getSingleOrNull();
+      final snap = await _snapshotAndDeleteAllInTx();
 
-      // 2. Delete children first
-      await db.delete(db.itemImages).go();
-      await db.delete(db.payments).go();
-      await db.customUpdate(
-        'UPDATE ledger_items SET source_item_id = NULL;',
-        updates: {db.ledgerItems},
+      await _applyRestoredSettingsAndRatesInTx(
+        settingsDto: validated.settingsDto,
+        settingsDefaultRateBp: validated.settingsDefaultRateBp,
+        resolvedDefaultItemCategory: validated.resolvedDefaultItemCategory,
+        restoreToken: restoreToken,
+        existingSettings: snap.existingSettings,
+        itemRates: validated.itemRates,
       );
-      await db.delete(db.ledgerItems).go();
-      await db.customUpdate(
-        'UPDATE records SET linked_record_id = NULL;',
-        updates: {db.records},
-      );
-      await db.delete(db.records).go();
-      await db.delete(db.borrowers).go();
-      await db.delete(db.lenders).go();
-      await db.delete(db.retiredIds).go();
-      await db.delete(db.recordAudit).go();
-
-      // 3. Replace exported settings ONLY when backup carries them; clear dbSuspect (D89)
-      if (validated.settingsDto != null &&
-          validated.settingsDefaultRateBp != null) {
-        final sDto = validated.settingsDto!;
-        final normalizedPhone = normalizeOptionalText(sDto.phone);
-        final defCategoryValue = validated.resolvedDefaultItemCategory != null
-            ? Value(validated.resolvedDefaultItemCategory!)
-            : const Value<String>.absent();
-        if (existingSettings == null) {
-          await db.into(db.settings).insert(
-                SettingsCompanion.insert(
-                  id: const Value(1),
-                  name: Value(sDto.name),
-                  phone: Value(normalizedPhone),
-                  address: Value(sDto.address),
-                  defaultInterestRate: Value(validated.settingsDefaultRateBp!),
-                  defaultItemCategory: validated.resolvedDefaultItemCategory != null
-                      ? Value(validated.resolvedDefaultItemCategory!)
-                      : const Value(defaultBuiltInItemCategory),
-                  deviceTag: Value(generateDeviceTag()),
-                  restoreToken: Value(restoreToken),
-                  dataRevision: const Value(1),
-                  dbSuspect: const Value(false),
-                ),
-              );
-        } else {
-          await (db.update(db.settings)..where((s) => s.id.equals(1))).write(
-            SettingsCompanion(
-              name: Value(sDto.name),
-              phone: Value(normalizedPhone),
-              address: Value(sDto.address),
-              defaultInterestRate: Value(validated.settingsDefaultRateBp!),
-              defaultItemCategory: defCategoryValue,
-              restoreToken: Value(restoreToken),
-              dataRevision: Value(existingSettings.dataRevision + 1),
-              dbSuspect: const Value(false),
-            ),
-          );
-        }
-      } else {
-        if (existingSettings == null) {
-          await db.into(db.settings).insert(
-                SettingsCompanion.insert(
-                  id: const Value(1),
-                  deviceTag: Value(generateDeviceTag()),
-                  restoreToken: Value(restoreToken),
-                  dataRevision: const Value(1),
-                  dbSuspect: const Value(false),
-                ),
-              );
-        } else {
-          await (db.update(db.settings)..where((s) => s.id.equals(1))).write(
-            SettingsCompanion(
-              restoreToken: Value(restoreToken),
-              dataRevision: Value(existingSettings.dataRevision + 1),
-              dbSuspect: const Value(false),
-            ),
-          );
-        }
-      }
-
-      if (validated.itemRates != null) {
-        await db.delete(db.itemRates).go();
-        for (final rate in validated.itemRates!) {
-          await db.into(db.itemRates).insert(
-                ItemRatesCompanion.insert(
-                  id: rate.id,
-                  itemCategory: rate.itemCategory,
-                  ratePerUnit: rate.ratePerUnit,
-                  effectiveDate: rate.effectiveDate,
-                  updatedAt: rate.updatedAt,
-                ),
-              );
-        }
-      }
 
       // 4. Insert borrowers, lenders, records (with txnSeq, linkedRecordId null),
-      // items (with sortOrder, sourceItemId null), images, payments
+      // items (with sortOrder, sourceItemId null), images, payments, advances
       for (final b in validated.borrowers) {
         await db.into(db.borrowers).insert(
               BorrowersCompanion.insert(
@@ -1190,6 +1865,20 @@ class BackupRestoreService {
                 ),
               );
         }
+
+        for (final adv in r.advances) {
+          await db.into(db.advances).insert(
+                AdvancesCompanion.insert(
+                  id: adv.id,
+                  recordId: adv.recordId,
+                  advanceId: adv.advanceId,
+                  amount: adv.amount,
+                  date: adv.date,
+                  notes: Value(normalizeOptionalText(adv.notes)),
+                  createdAt: adv.createdAt,
+                ),
+              );
+        }
       }
 
       if (testFailureInsideTransaction != null) {
@@ -1222,19 +1911,7 @@ class BackupRestoreService {
         }
       }
 
-      // 6a. D76: Preserve device's existing retired_ids rows first (insertOrIgnore)
-      for (final existingRet in snapRetiredIds) {
-        await db.into(db.retiredIds).insert(
-              RetiredIdsCompanion.insert(
-                kind: existingRet.kind,
-                displayId: existingRet.displayId,
-                retiredAt: existingRet.retiredAt,
-              ),
-              mode: InsertMode.insertOrIgnore,
-            );
-      }
-
-      // 6b. Insert backup's retiredIds (insertOrIgnore)
+      // 6b. Insert backup's retiredIds first, then merge/retire device retiredIds
       for (final ret in validated.retiredIds) {
         await db.into(db.retiredIds).insert(
               RetiredIdsCompanion.insert(
@@ -1246,81 +1923,36 @@ class BackupRestoreService {
             );
       }
 
-      // 7. Insert snapshot missing IDs into retiredIds & count lost rows
-      final incomingBorrowerIds = {for (final b in validated.borrowers) b.id};
-      final incomingLenderIds = {for (final l in validated.lenders) l.id};
-      final incomingPayIds = {
-        for (final r in validated.records)
-          for (final pay in r.payments) pay.id,
-      };
-      final incomingTxIds = {
-        for (final r in validated.records) r.transactionId,
-      };
-      final incomingPayDisplayIds = {
-        for (final r in validated.records)
-          for (final pay in r.payments) pay.paymentId,
-      };
-
-      for (final b in snapBorrowers) {
-        if (!incomingBorrowerIds.contains(b.id)) {
-          await db.into(db.retiredIds).insert(
-                RetiredIdsCompanion.insert(
-                  kind: IdKind.borrower,
-                  displayId: b.displayId,
-                  retiredAt: nowEpoch,
-                ),
-                mode: InsertMode.insertOrIgnore,
-              );
-        }
-      }
-      for (final l in snapLenders) {
-        if (!incomingLenderIds.contains(l.id)) {
-          await db.into(db.retiredIds).insert(
-                RetiredIdsCompanion.insert(
-                  kind: IdKind.lender,
-                  displayId: l.displayId,
-                  retiredAt: nowEpoch,
-                ),
-                mode: InsertMode.insertOrIgnore,
-              );
-        }
-      }
-
-      int lostRecords = 0;
-      for (final r in snapRecords) {
-        final isLost = validated.hasInternalIds
-            ? !importedRecordIds.contains(r.id)
-            : !incomingTxIds.contains(r.transactionId);
-        if (isLost) {
-          lostRecords++;
-          await db.into(db.retiredIds).insert(
-                RetiredIdsCompanion.insert(
-                  kind: IdKind.transaction,
-                  displayId: r.transactionId,
-                  retiredAt: nowEpoch,
-                ),
-                mode: InsertMode.insertOrIgnore,
-              );
-        }
-      }
-
-      int lostPayments = 0;
-      for (final pay in snapPayments) {
-        final isLost = validated.hasInternalIds
-            ? !incomingPayIds.contains(pay.id)
-            : !incomingPayDisplayIds.contains(pay.paymentId);
-        if (isLost) {
-          lostPayments++;
-          await db.into(db.retiredIds).insert(
-                RetiredIdsCompanion.insert(
-                  kind: IdKind.payment,
-                  displayId: pay.paymentId,
-                  retiredAt: nowEpoch,
-                ),
-                mode: InsertMode.insertOrIgnore,
-              );
-        }
-      }
+      final lost = await _preserveAndRetireMissingIdsInTx(
+        snapBorrowers: snap.borrowers,
+        snapLenders: snap.lenders,
+        snapRecords: snap.records,
+        snapPayments: snap.payments,
+        snapAdvances: snap.advances,
+        snapRetiredIds: snap.retiredIds,
+        hasInternalIds: validated.hasInternalIds,
+        incomingBorrowerIds: {for (final b in validated.borrowers) b.id},
+        incomingLenderIds: {for (final l in validated.lenders) l.id},
+        incomingRecordIds: importedRecordIds,
+        incomingPaymentIds: {
+          for (final r in validated.records)
+            for (final pay in r.payments) pay.id,
+        },
+        incomingAdvanceIds: {
+          for (final r in validated.records)
+            for (final adv in r.advances) adv.id,
+        },
+        incomingTxIds: {for (final r in validated.records) r.transactionId},
+        incomingPayDisplayIds: {
+          for (final r in validated.records)
+            for (final pay in r.payments) pay.paymentId,
+        },
+        incomingAdvDisplayIds: {
+          for (final r in validated.records)
+            for (final adv in r.advances) adv.advanceId,
+        },
+        nowEpoch: nowEpoch,
+      );
 
       // 8. Restore audit entries preserving chain order (genesis -> tip) so the appended
       // restore entry chains cleanly off the last valid entry (D91).
@@ -1346,43 +1978,35 @@ class BackupRestoreService {
       }
 
       // 9. Append ONE hash-chained restore History entry (entityKind: backup, Step 2, D91)
-      final historyPayload = jsonEncode(<String, Object?>{
-        'restored': validated.records.length,
-        'restoredBorrowers': validated.borrowers.length,
-        'restoredLenders': validated.lenders.length,
-        'restoredPayments': validated.totalPaymentCount,
-        'lostRecords': lostRecords,
-        'lostPayments': lostPayments,
-        'linksSetToNull': linksSetToNull,
-        'resplitActiveRecords': validated.resplitActiveRecordCount,
-        'beforeTotalDue': validated.beforeTotalDue.toExportNum(),
-        'afterTotalDue': validated.afterTotalDue.toExportNum(),
-        'deltaTotalDue': validated.deltaTotalDue.toExportNum(),
-        'settledSplitMismatches': validated.settledSplitMismatchCount,
-        'skippedPhotos': skippedInvalidPhotos,
-        'missingPhotos': missingPhotos,
-        'exportedAt': validated.exportedAt,
-        'hasManifest': validated.hasManifest,
-        'preIntegrityOk': preIntegrityOk,
-        if (preDataCheckIssues != null)
-          'preDataCheckIssues': preDataCheckIssues,
-        'auditChainIssues': incomingAuditChainResult.issueCount,
-        'auditChainUnhashedLegacy': incomingAuditChainResult.isUnhashedLegacy,
-      });
-
-      await appendChainedAuditEntry(
-        db,
-        entityKind: AuditEntityKind.backup,
-        entityId: restoreToken,
-        recordDisplayId: validated.sourceVersion?.toString() ?? 'legacy',
-        action: AuditAction.restore,
-        changedAt: nowEpoch,
-        newValue: historyPayload,
+      await _appendRestoreHistoryAuditInTx(
+        restoreToken: restoreToken,
+        sourceVersionLabel: validated.sourceVersion?.toString() ?? 'legacy',
+        restoredRecords: validated.records.length,
+        restoredBorrowers: validated.borrowers.length,
+        restoredLenders: validated.lenders.length,
+        restoredPayments: validated.totalPaymentCount,
+        restoredAdvances: validated.totalAdvanceCount,
+        lostRecords: lost.lostRecords,
+        lostPayments: lost.lostPayments,
+        linksSetToNull: linksSetToNull,
+        resplitActiveRecords: validated.resplitActiveRecordCount,
+        beforeTotalDue: validated.beforeTotalDue,
+        afterTotalDue: validated.afterTotalDue,
+        deltaTotalDue: validated.deltaTotalDue,
+        settledSplitMismatches: validated.settledSplitMismatchCount,
+        skippedInvalidPhotos: skippedInvalidPhotos,
+        missingPhotos: missingPhotos,
+        exportedAt: validated.exportedAt,
+        hasManifest: validated.hasManifest,
+        preIntegrityOk: preIntegrityOk,
+        preDataCheckIssues: preDataCheckIssues,
+        incomingAuditChainResult: incomingAuditChainResult,
+        nowEpoch: nowEpoch,
       );
 
       return (
-        lostRecords: lostRecords,
-        lostPayments: lostPayments,
+        lostRecords: lost.lostRecords,
+        lostPayments: lost.lostPayments,
         linksSetToNull: linksSetToNull,
       );
     });

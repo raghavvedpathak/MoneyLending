@@ -898,6 +898,125 @@
     },
     {
       "id": 6,
+      "references": [
+        2
+      ],
+      "type": "table",
+      "data": {
+        "name": "advances",
+        "was_declared_in_moor": false,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "record_id",
+            "getter_name": "recordId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "REFERENCES records (id) ON DELETE CASCADE",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "REFERENCES records (id) ON DELETE CASCADE"
+            },
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "records",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "cascade"
+                }
+              }
+            ]
+          },
+          {
+            "name": "advance_id",
+            "getter_name": "advanceId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "UNIQUE",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "UNIQUE"
+            },
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "unique"
+            ]
+          },
+          {
+            "name": "amount",
+            "getter_name": "amount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [],
+            "type_converter": {
+              "dart_expr": "const MoneyConverter()",
+              "dart_type_name": "Money"
+            }
+          },
+          {
+            "name": "date",
+            "getter_name": "date",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [],
+            "type_converter": {
+              "dart_expr": "const DriftDateOnlyConverter()",
+              "dart_type_name": "DateOnly"
+            }
+          },
+          {
+            "name": "notes",
+            "getter_name": "notes",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "explicit_pk": [
+          "id"
+        ]
+      }
+    },
+    {
+      "id": 7,
       "references": [],
       "type": "table",
       "data": {
@@ -1140,7 +1259,21 @@
             "dialectAwareDefaultConstraints": {
               "sqlite": "CHECK (\"backup_encryption_enabled\" IN (0, 1))"
             },
-            "default_dart": "const CustomExpression('1')",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "backup_mode_chosen",
+            "getter_name": "backupModeChosen",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"backup_mode_chosen\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"backup_mode_chosen\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
             "default_client_dart": null,
             "dsl_features": []
           },
@@ -1157,6 +1290,26 @@
             "default_dart": "const CustomExpression('0')",
             "default_client_dart": null,
             "dsl_features": []
+          },
+          {
+            "name": "audit_retention_months",
+            "getter_name": "auditRetentionMonths",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": "const CustomExpression('24')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_audit_purge_month",
+            "getter_name": "lastAuditPurgeMonth",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
           }
         ],
         "is_virtual": false,
@@ -1168,7 +1321,7 @@
       }
     },
     {
-      "id": 7,
+      "id": 8,
       "references": [],
       "type": "table",
       "data": {
@@ -1193,7 +1346,11 @@
             "customConstraints": "NOT NULL COLLATE NOCASE",
             "default_dart": null,
             "default_client_dart": null,
-            "dsl_features": []
+            "dsl_features": [
+              {
+                "collate": "NOCASE"
+              }
+            ]
           },
           {
             "name": "rate_per_unit",
@@ -1245,7 +1402,7 @@
       }
     },
     {
-      "id": 8,
+      "id": 9,
       "references": [],
       "type": "table",
       "data": {
@@ -1297,7 +1454,7 @@
       }
     },
     {
-      "id": 9,
+      "id": 10,
       "references": [],
       "type": "table",
       "data": {
@@ -1422,7 +1579,7 @@
       }
     },
     {
-      "id": 10,
+      "id": 11,
       "references": [],
       "type": "table",
       "data": {
@@ -1459,7 +1616,7 @@
       }
     },
     {
-      "id": 11,
+      "id": 12,
       "references": [
         0
       ],
@@ -1473,7 +1630,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 13,
       "references": [
         1
       ],
@@ -1487,20 +1644,6 @@
       }
     },
     {
-      "id": 13,
-      "references": [
-        2
-      ],
-      "type": "index",
-      "data": {
-        "on": 2,
-        "name": "records_start_date_txn_seq_idx",
-        "sql": "CREATE INDEX records_start_date_txn_seq_idx ON records (start_date DESC, txn_seq DESC)",
-        "unique": false,
-        "columns": []
-      }
-    },
-    {
       "id": 14,
       "references": [
         2
@@ -1508,14 +1651,28 @@
       "type": "index",
       "data": {
         "on": 2,
-        "name": "records_status_start_date_txn_seq_idx",
-        "sql": "CREATE INDEX records_status_start_date_txn_seq_idx ON records (status, start_date DESC, txn_seq DESC)",
+        "name": "records_start_date_txn_seq_id_idx",
+        "sql": "CREATE INDEX records_start_date_txn_seq_id_idx ON records (start_date DESC, txn_seq DESC, id DESC)",
         "unique": false,
         "columns": []
       }
     },
     {
       "id": 15,
+      "references": [
+        2
+      ],
+      "type": "index",
+      "data": {
+        "on": 2,
+        "name": "records_status_start_date_txn_seq_id_idx",
+        "sql": "CREATE INDEX records_status_start_date_txn_seq_id_idx ON records (status, start_date DESC, txn_seq DESC, id DESC)",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 16,
       "references": [
         2
       ],
@@ -1538,7 +1695,7 @@
       }
     },
     {
-      "id": 16,
+      "id": 17,
       "references": [
         2
       ],
@@ -1561,7 +1718,7 @@
       }
     },
     {
-      "id": 17,
+      "id": 18,
       "references": [
         2
       ],
@@ -1580,7 +1737,30 @@
       }
     },
     {
-      "id": 18,
+      "id": 19,
+      "references": [
+        2
+      ],
+      "type": "index",
+      "data": {
+        "on": 2,
+        "name": "records_status_settled_date_idx",
+        "sql": null,
+        "unique": false,
+        "columns": [
+          {
+            "column": "status",
+            "order_by": null
+          },
+          {
+            "column": "settled_date",
+            "order_by": null
+          }
+        ]
+      }
+    },
+    {
+      "id": 20,
       "references": [
         3
       ],
@@ -1603,7 +1783,7 @@
       }
     },
     {
-      "id": 19,
+      "id": 21,
       "references": [
         3
       ],
@@ -1622,7 +1802,7 @@
       }
     },
     {
-      "id": 20,
+      "id": 22,
       "references": [
         4
       ],
@@ -1641,7 +1821,7 @@
       }
     },
     {
-      "id": 21,
+      "id": 23,
       "references": [
         5
       ],
@@ -1664,7 +1844,7 @@
       }
     },
     {
-      "id": 22,
+      "id": 24,
       "references": [
         5
       ],
@@ -1691,13 +1871,36 @@
       }
     },
     {
-      "id": 23,
+      "id": 25,
       "references": [
-        9
+        6
       ],
       "type": "index",
       "data": {
-        "on": 9,
+        "on": 6,
+        "name": "advances_record_id_date_idx",
+        "sql": null,
+        "unique": false,
+        "columns": [
+          {
+            "column": "record_id",
+            "order_by": null
+          },
+          {
+            "column": "date",
+            "order_by": null
+          }
+        ]
+      }
+    },
+    {
+      "id": 26,
+      "references": [
+        10
+      ],
+      "type": "index",
+      "data": {
+        "on": 10,
         "name": "record_audit_entity_idx",
         "sql": null,
         "unique": false,
@@ -1714,13 +1917,13 @@
       }
     },
     {
-      "id": 24,
+      "id": 27,
       "references": [
-        9
+        10
       ],
       "type": "index",
       "data": {
-        "on": 9,
+        "on": 10,
         "name": "record_audit_changed_at_id_desc_idx",
         "sql": "CREATE INDEX record_audit_changed_at_id_desc_idx ON record_audit (changed_at DESC, id DESC)",
         "unique": false,
@@ -1784,11 +1987,20 @@
       ]
     },
     {
+      "name": "advances",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"advances\" (\"id\" TEXT NOT NULL, \"record_id\" TEXT NOT NULL REFERENCES records (id) ON DELETE CASCADE, \"advance_id\" TEXT NOT NULL UNIQUE, \"amount\" INTEGER NOT NULL, \"date\" TEXT NOT NULL, \"notes\" TEXT NULL, \"created_at\" INTEGER NOT NULL, PRIMARY KEY (\"id\"));"
+        }
+      ]
+    },
+    {
       "name": "settings",
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"settings\" (\"id\" INTEGER NOT NULL DEFAULT 1, \"name\" TEXT NOT NULL DEFAULT '', \"phone\" TEXT NULL, \"address\" TEXT NOT NULL DEFAULT '', \"default_interest_rate\" INTEGER NOT NULL DEFAULT 0, \"default_item_category\" TEXT NOT NULL DEFAULT 'Gold', \"last_backup_at\" INTEGER NULL, \"data_revision\" INTEGER NOT NULL DEFAULT 0, \"backed_up_revision\" INTEGER NOT NULL DEFAULT 0, \"last_backup_error\" TEXT NULL, \"auto_backup_enabled\" INTEGER NOT NULL DEFAULT 1 CHECK (\"auto_backup_enabled\" IN (0, 1)), \"restore_token\" TEXT NULL, \"last_data_backup_file\" TEXT NULL, \"device_tag\" TEXT NOT NULL DEFAULT '', \"backup_folder\" TEXT NULL, \"app_lock_enabled\" INTEGER NOT NULL DEFAULT 0 CHECK (\"app_lock_enabled\" IN (0, 1)), \"lock_timeout_minutes\" INTEGER NOT NULL DEFAULT 5, \"notification_detail\" INTEGER NOT NULL DEFAULT 0 CHECK (\"notification_detail\" IN (0, 1)), \"db_suspect\" INTEGER NOT NULL DEFAULT 0 CHECK (\"db_suspect\" IN (0, 1)), \"last_data_check_at\" INTEGER NULL, \"last_data_check_issues\" INTEGER NULL, \"backup_encryption_enabled\" INTEGER NOT NULL DEFAULT 1 CHECK (\"backup_encryption_enabled\" IN (0, 1)), \"lock_prompt_dismissed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"lock_prompt_dismissed\" IN (0, 1)), PRIMARY KEY (\"id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"settings\" (\"id\" INTEGER NOT NULL DEFAULT 1, \"name\" TEXT NOT NULL DEFAULT '', \"phone\" TEXT NULL, \"address\" TEXT NOT NULL DEFAULT '', \"default_interest_rate\" INTEGER NOT NULL DEFAULT 0, \"default_item_category\" TEXT NOT NULL DEFAULT 'Gold', \"last_backup_at\" INTEGER NULL, \"data_revision\" INTEGER NOT NULL DEFAULT 0, \"backed_up_revision\" INTEGER NOT NULL DEFAULT 0, \"last_backup_error\" TEXT NULL, \"auto_backup_enabled\" INTEGER NOT NULL DEFAULT 1 CHECK (\"auto_backup_enabled\" IN (0, 1)), \"restore_token\" TEXT NULL, \"last_data_backup_file\" TEXT NULL, \"device_tag\" TEXT NOT NULL DEFAULT '', \"backup_folder\" TEXT NULL, \"app_lock_enabled\" INTEGER NOT NULL DEFAULT 0 CHECK (\"app_lock_enabled\" IN (0, 1)), \"lock_timeout_minutes\" INTEGER NOT NULL DEFAULT 5, \"notification_detail\" INTEGER NOT NULL DEFAULT 0 CHECK (\"notification_detail\" IN (0, 1)), \"db_suspect\" INTEGER NOT NULL DEFAULT 0 CHECK (\"db_suspect\" IN (0, 1)), \"last_data_check_at\" INTEGER NULL, \"last_data_check_issues\" INTEGER NULL, \"backup_encryption_enabled\" INTEGER NOT NULL DEFAULT 0 CHECK (\"backup_encryption_enabled\" IN (0, 1)), \"backup_mode_chosen\" INTEGER NOT NULL DEFAULT 0 CHECK (\"backup_mode_chosen\" IN (0, 1)), \"lock_prompt_dismissed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"lock_prompt_dismissed\" IN (0, 1)), \"audit_retention_months\" INTEGER NOT NULL DEFAULT 24, \"last_audit_purge_month\" TEXT NULL, PRIMARY KEY (\"id\"));"
         }
       ]
     },
@@ -1847,20 +2059,20 @@
       ]
     },
     {
-      "name": "records_start_date_txn_seq_idx",
+      "name": "records_start_date_txn_seq_id_idx",
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE INDEX records_start_date_txn_seq_idx ON records (start_date DESC, txn_seq DESC)"
+          "sql": "CREATE INDEX records_start_date_txn_seq_id_idx ON records (start_date DESC, txn_seq DESC, id DESC)"
         }
       ]
     },
     {
-      "name": "records_status_start_date_txn_seq_idx",
+      "name": "records_status_start_date_txn_seq_id_idx",
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE INDEX records_status_start_date_txn_seq_idx ON records (status, start_date DESC, txn_seq DESC)"
+          "sql": "CREATE INDEX records_status_start_date_txn_seq_id_idx ON records (status, start_date DESC, txn_seq DESC, id DESC)"
         }
       ]
     },
@@ -1888,6 +2100,15 @@
         {
           "dialect": "sqlite",
           "sql": "CREATE INDEX records_linked_record_id_idx ON records (linked_record_id)"
+        }
+      ]
+    },
+    {
+      "name": "records_status_settled_date_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX records_status_settled_date_idx ON records (status, settled_date)"
         }
       ]
     },
@@ -1933,6 +2154,15 @@
         {
           "dialect": "sqlite",
           "sql": "CREATE INDEX payments_date_record_id_interest_paid_idx ON payments (date, record_id, interest_paid)"
+        }
+      ]
+    },
+    {
+      "name": "advances_record_id_date_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX advances_record_id_date_idx ON advances (record_id, date)"
         }
       ]
     },

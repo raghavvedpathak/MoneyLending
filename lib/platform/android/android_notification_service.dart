@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -13,6 +15,10 @@ class AndroidNotificationService implements NotificationService {
   final FlutterLocalNotificationsPlugin _plugin;
   bool _initialized = false;
   void Function(String payload)? _onRoutePayload;
+
+  static const String _smallIconName = 'ic_stat_moneylending';
+  static const String _largeIconName = 'ic_notif_logo';
+  static const Color _brandAccentColor = Color(0xFFFF671F);
 
   static const _alertsChannel = AndroidNotificationChannel(
     AppNotificationChannels.alerts,
@@ -43,7 +49,7 @@ class AndroidNotificationService implements NotificationService {
     try {
       await _plugin.initialize(
         settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          android: AndroidInitializationSettings(_smallIconName),
         ),
         onDidReceiveNotificationResponse: (response) {
           final payload = response.payload;
@@ -96,6 +102,55 @@ class AndroidNotificationService implements NotificationService {
     }
   }
 
+  AndroidNotificationDetails _buildAndroidDetails({
+    required String channelId,
+    required String title,
+    required String body,
+  }) {
+    final style = BigTextStyleInformation(body, contentTitle: title);
+    const largeIcon = DrawableResourceAndroidBitmap(_largeIconName);
+    return switch (channelId) {
+      AppNotificationChannels.backup => AndroidNotificationDetails(
+          AppNotificationChannels.backup,
+          AppText.notifChannelBackupName,
+          channelDescription: 'Silent automatic backup confirmations',
+          importance: Importance.low,
+          priority: Priority.low,
+          playSound: false,
+          enableVibration: false,
+          icon: _smallIconName,
+          color: _brandAccentColor,
+          largeIcon: largeIcon,
+          styleInformation: style,
+          category: AndroidNotificationCategory.status,
+        ),
+      AppNotificationChannels.backupFailed => AndroidNotificationDetails(
+          AppNotificationChannels.backupFailed,
+          AppText.notifChannelBackupFailedName,
+          channelDescription: 'Alerts when an automatic backup fails',
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: _smallIconName,
+          color: _brandAccentColor,
+          largeIcon: largeIcon,
+          styleInformation: style,
+          category: AndroidNotificationCategory.error,
+        ),
+      _ => AndroidNotificationDetails(
+          AppNotificationChannels.alerts,
+          AppText.notifChannelAlertsName,
+          channelDescription: 'Daily overdue and collateral risk notifications',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+          icon: _smallIconName,
+          color: _brandAccentColor,
+          largeIcon: largeIcon,
+          styleInformation: style,
+          category: AndroidNotificationCategory.reminder,
+        ),
+    };
+  }
+
   @override
   Future<void> post(
     String channelId,
@@ -105,28 +160,11 @@ class AndroidNotificationService implements NotificationService {
     String routePayload,
   ) async {
     await ensureChannels();
-    final androidDetails = switch (channelId) {
-      AppNotificationChannels.backup => const AndroidNotificationDetails(
-          AppNotificationChannels.backup,
-          AppText.notifChannelBackupName,
-          importance: Importance.low,
-          priority: Priority.low,
-          playSound: false,
-          enableVibration: false,
-        ),
-      AppNotificationChannels.backupFailed => const AndroidNotificationDetails(
-          AppNotificationChannels.backupFailed,
-          AppText.notifChannelBackupFailedName,
-          importance: Importance.high,
-          priority: Priority.high,
-        ),
-      _ => const AndroidNotificationDetails(
-          AppNotificationChannels.alerts,
-          AppText.notifChannelAlertsName,
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
-        ),
-    };
+    final androidDetails = _buildAndroidDetails(
+      channelId: channelId,
+      title: title,
+      body: body,
+    );
 
     try {
       await _plugin.show(

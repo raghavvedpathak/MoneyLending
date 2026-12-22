@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:synchronized/synchronized.dart';
 
 import '../../clock/clock.dart';
+import '../../domain/advance.dart' as domain;
 import '../../domain/caps.dart';
 import '../../domain/custody.dart';
 import '../../domain/date_only.dart';
@@ -103,6 +104,7 @@ class DriftRecordRepository implements RecordRepository {
     final List<LedgerItem> itemRows;
     final List<ItemImage> imageRows;
     final List<Payment> paymentRows;
+    final List<Advance> advanceRows;
 
     if (recordId != null) {
       itemRows = await (db.select(db.ledgerItems)
@@ -121,6 +123,9 @@ class DriftRecordRepository implements RecordRepository {
               .get();
       paymentRows = await (db.select(db.payments)
             ..where((p) => p.recordId.equals(recordId)))
+          .get();
+      advanceRows = await (db.select(db.advances)
+            ..where((a) => a.recordId.equals(recordId)))
           .get();
     } else if (recordRows.length <= 400 &&
         (borrowerId != null || lenderId != null || linkedRecordId != null)) {
@@ -143,6 +148,9 @@ class DriftRecordRepository implements RecordRepository {
               .get();
       paymentRows = await (db.select(db.payments)
             ..where((p) => p.recordId.isIn(recIds)))
+          .get();
+      advanceRows = await (db.select(db.advances)
+            ..where((a) => a.recordId.isIn(recIds)))
           .get();
     } else if (status != null || type != null) {
       // Filter child rows on the server by matching record IDs (avoids scanning settled child rows)
@@ -181,12 +189,16 @@ class DriftRecordRepository implements RecordRepository {
         (db.select(db.payments)
               ..where((p) => p.recordId.isInQuery(matchingRecIds)))
             .get(),
+        (db.select(db.advances)
+              ..where((a) => a.recordId.isInQuery(matchingRecIds)))
+            .get(),
       ]);
       itemRows = childResults[0].cast<LedgerItem>();
       imageRows = childResults[1].cast<ItemImage>();
       paymentRows = childResults[2].cast<Payment>();
+      advanceRows = childResults[3].cast<Advance>();
     } else {
-      // Load child tables in 3 flat queries (avoids SQLite 999 parameter limit on large DBs)
+      // Load child tables in 4 flat queries (avoids SQLite 999 parameter limit on large DBs)
       final childResults = await Future.wait<List<dynamic>>([
         (db.select(db.ledgerItems)
               ..orderBy([
@@ -201,10 +213,12 @@ class DriftRecordRepository implements RecordRepository {
               ]))
             .get(),
         db.select(db.payments).get(),
+        db.select(db.advances).get(),
       ]);
       itemRows = childResults[0].cast<LedgerItem>();
       imageRows = childResults[1].cast<ItemImage>();
       paymentRows = childResults[2].cast<Payment>();
+      advanceRows = childResults[3].cast<Advance>();
     }
 
     final imagesByItemId = <String, List<domain_party.ItemImage>>{};
@@ -229,6 +243,13 @@ class DriftRecordRepository implements RecordRepository {
           .add(paymentFromRow(pay));
     }
 
+    final advancesByRecordId = <String, List<domain.Advance>>{};
+    for (final adv in advanceRows) {
+      advancesByRecordId
+          .putIfAbsent(adv.recordId, () => [])
+          .add(advanceFromRow(adv));
+    }
+
     final result = <({int seq, LedgerRecord record})>[];
     for (final row in recordRows) {
       final items = itemsByRecordId[row.id] ?? const [];
@@ -241,10 +262,20 @@ class DriftRecordRepository implements RecordRepository {
               .compareTo(parseNumericSequenceFromId(b.paymentId));
         });
       }
+      final advances = advancesByRecordId[row.id] ?? <domain.Advance>[];
+      if (advances.length > 1) {
+        advances.sort((a, b) {
+          final dateCmp = a.date.compareTo(b.date);
+          if (dateCmp != 0) return dateCmp;
+          return parseNumericSequenceFromId(a.advanceId)
+              .compareTo(parseNumericSequenceFromId(b.advanceId));
+        });
+      }
       final rec = recordFromRows(
         row: row,
         items: items,
         payments: payments,
+        advances: advances,
       );
       result.add((seq: parseNumericSequenceFromId(rec.transactionId), record: rec));
     }
@@ -264,7 +295,13 @@ class DriftRecordRepository implements RecordRepository {
   ) {
     return db.customSelect(
       'SELECT 1',
-      readsFrom: {db.records, db.ledgerItems, db.itemImages, db.payments},
+      readsFrom: {
+        db.records,
+        db.ledgerItems,
+        db.itemImages,
+        db.payments,
+        db.advances,
+      },
     ).watch().asyncMap((_) => loader());
   }
 
@@ -517,9 +554,10 @@ class DriftRecordRepository implements RecordRepository {
     }
     if (cursor != null) {
       final op = newestFirst ? '<' : '>';
-      whereParts.add('(r.start_date, r.txn_seq) $op (?, ?)');
+      whereParts.add('(r.start_date, r.txn_seq, r.id) $op (?, ?, ?)');
       variables.add(Variable.withString(cursor.startDate.toIsoDateString()));
       variables.add(Variable.withInt(cursor.txnSeq));
+      variables.add(Variable.withString(cursor.id));
     }
 
     final trimmedQuery = searchQuery.trim();
@@ -558,7 +596,7 @@ class DriftRecordRepository implements RecordRepository {
         'LEFT JOIN records lr ON lr.id = r.linked_record_id '
         'LEFT JOIN borrowers lb ON lb.id = lr.borrower_id '
         '$whereClause '
-        'ORDER BY r.start_date $dir, r.txn_seq $dir '
+        'ORDER BY r.start_date $dir, r.txn_seq $dir, r.id $dir '
         'LIMIT ?;';
 
     final rows = await db
@@ -582,6 +620,43 @@ class DriftRecordRepository implements RecordRepository {
       paymentsByRec.putIfAbsent(p.recordId, () => []).add(paymentFromRow(p));
     }
 
+    final advanceRows = await (db.select(db.advances)
+          ..where((a) => a.recordId.isIn(pageIds))
+          ..orderBy([(a) => OrderingTerm.asc(a.date)]))
+        .get();
+
+    final advancesByRec = <String, List<domain.Advance>>{};
+    for (final a in advanceRows) {
+      advancesByRec.putIfAbsent(a.recordId, () => []).add(advanceFromRow(a));
+    }
+
+    final borrowerPageIds = [
+      for (final r in rows)
+        if (RecordType.values.byName(r.read<String>('type')).isBorrower)
+          r.read<String>('id'),
+    ];
+    final openLinkedCountByRec = <String, int>{};
+    if (borrowerPageIds.isNotEmpty) {
+      final placeholders = List.filled(borrowerPageIds.length, '?').join(', ');
+      final linkedCountRows = await db.customSelect(
+        'SELECT linked_record_id, COUNT(*) AS cnt '
+        'FROM records '
+        'WHERE linked_record_id IN ($placeholders) '
+        "AND status = 'active' "
+        'GROUP BY linked_record_id;',
+        variables: [
+          for (final bid in borrowerPageIds) Variable.withString(bid),
+        ],
+        readsFrom: {db.records},
+      ).get();
+      for (final lcRow in linkedCountRows) {
+        final linkedId = lcRow.readNullable<String>('linked_record_id');
+        if (linkedId != null) {
+          openLinkedCountByRec[linkedId] = lcRow.read<int>('cnt');
+        }
+      }
+    }
+
     return [
       for (final row in rows)
         () {
@@ -598,6 +673,18 @@ class DriftRecordRepository implements RecordRepository {
                   .compareTo(parseNumericSequenceFromId(b.paymentId));
             });
           }
+          final advances = advancesByRec[id] ?? const <domain.Advance>[];
+          if (advances.length > 1) {
+            advances.sort((a, b) {
+              final c = a.date.compareTo(b.date);
+              if (c != 0) return c;
+              return parseNumericSequenceFromId(a.advanceId)
+                  .compareTo(parseNumericSequenceFromId(b.advanceId));
+            });
+          }
+          final advancesTotal = Money(
+            advances.fold<int>(0, (sum, a) => sum + a.amount.paise),
+          );
           final endStr = row.readNullable<String>('end_date');
           final settledStr = row.readNullable<String>('settled_date');
           final calcIntPaise = row.readNullable<int>('calculated_interest');
@@ -625,7 +712,11 @@ class DriftRecordRepository implements RecordRepository {
                 row.readNullable<String>('linked_borrower_name'),
             linkedBorrowerTransactionId:
                 row.readNullable<String>('linked_tx_id'),
+            advancesTotal: advancesTotal,
+            openLinkedLenderCount:
+                isBorrower ? (openLinkedCountByRec[id] ?? 0) : 0,
             payments: payments,
+            advances: advances,
           );
         }(),
     ];
@@ -642,7 +733,13 @@ class DriftRecordRepository implements RecordRepository {
   }) {
     return db.customSelect(
       'SELECT 1',
-      readsFrom: {db.records, db.borrowers, db.lenders, db.payments},
+      readsFrom: {
+        db.records,
+        db.borrowers,
+        db.lenders,
+        db.payments,
+        db.advances,
+      },
     ).watch().asyncMap(
           (_) => getLedgerPage(
             typeFilter: typeFilter,
@@ -737,6 +834,11 @@ class DriftRecordRepository implements RecordRepository {
             ..orderBy([(p) => OrderingTerm.asc(p.date)]))
           .get();
 
+      final advanceRows = await (db.select(db.advances)
+            ..where((a) => a.recordId.isIn(batchIds))
+            ..orderBy([(a) => OrderingTerm.asc(a.date)]))
+          .get();
+
       final imagesByItemId = <String, List<domain_party.ItemImage>>{};
       for (final img in imageRows) {
         imagesByItemId
@@ -755,6 +857,12 @@ class DriftRecordRepository implements RecordRepository {
             .putIfAbsent(pay.recordId, () => [])
             .add(paymentFromRow(pay));
       }
+      final advancesByRecordId = <String, List<domain.Advance>>{};
+      for (final adv in advanceRows) {
+        advancesByRecordId
+            .putIfAbsent(adv.recordId, () => [])
+            .add(advanceFromRow(adv));
+      }
 
       final batch = <LedgerRecord>[];
       for (final row in recordRows) {
@@ -767,11 +875,21 @@ class DriftRecordRepository implements RecordRepository {
                 .compareTo(parseNumericSequenceFromId(b.paymentId));
           });
         }
+        final advances = advancesByRecordId[row.id] ?? const <domain.Advance>[];
+        if (advances.length > 1) {
+          advances.sort((a, b) {
+            final c = a.date.compareTo(b.date);
+            if (c != 0) return c;
+            return parseNumericSequenceFromId(a.advanceId)
+                .compareTo(parseNumericSequenceFromId(b.advanceId));
+          });
+        }
         batch.add(
           recordFromRows(
             row: row,
             items: itemsByRecordId[row.id] ?? const [],
             payments: payments,
+            advances: advances,
           ),
         );
       }
@@ -967,8 +1085,9 @@ class DriftRecordRepository implements RecordRepository {
   @override
   Future<LedgerRecord> insertRecordWithSequence(
     RecordDraft draft,
-    List<ItemDraft> items,
-  ) async {
+    List<ItemDraft> items, {
+    Money overLendableBy = Money.zero,
+  }) async {
     final ownerLabel = await _resolveOwnerLabel(
       type: draft.type,
       borrowerId: draft.borrowerId,
@@ -1182,6 +1301,7 @@ class DriftRecordRepository implements RecordRepository {
               'itemCount': createdItems.length,
               'photoCount': prepared.resolvedItems
                   .fold<int>(0, (s, i) => s + i.photos.length),
+              'overLendableBy': overLendableBy.paise,
             }),
           );
 
@@ -1266,11 +1386,37 @@ class DriftRecordRepository implements RecordRepository {
         }
 
         if (draft.startDate != oldRecord.startDate &&
-            oldRecord.payments.isNotEmpty) {
-          throw const DomainValidationException(
-            'start_date_locked_with_payments',
-            field: 'startDate',
+            (oldRecord.payments.isNotEmpty || oldRecord.advances.isNotEmpty)) {
+          throw RecordDateLockedException(
+            recordId: id,
+            paymentCount: oldRecord.payments.length,
+            advanceCount: oldRecord.advances.length,
           );
+        }
+
+        if (oldRecord.advances.isNotEmpty) {
+          var latestAdvanceDate = oldRecord.advances.first.date;
+          var advancesTotalPaise = 0;
+          for (final adv in oldRecord.advances) {
+            if (adv.date > latestAdvanceDate) {
+              latestAdvanceDate = adv.date;
+            }
+            advancesTotalPaise += adv.amount.paise;
+          }
+          if (draft.endDate != null && draft.endDate! < latestAdvanceDate) {
+            throw EndDateBeforeAdvanceException(
+              recordId: id,
+              latestAdvanceDate: latestAdvanceDate,
+            );
+          }
+          final remainingRoomPaise =
+              LedgerCaps.maxPrincipalPaise - advancesTotalPaise;
+          if (draft.principalAmount.paise > remainingRoomPaise) {
+            throw PrincipalCapException(
+              recordId: id,
+              room: Money(remainingRoomPaise > 0 ? remainingRoomPaise : 0),
+            );
+          }
         }
 
         if (draft.type.isBorrower &&
@@ -1740,13 +1886,15 @@ class DriftRecordRepository implements RecordRepository {
             ..where((r) => r.linkedRecordId.equals(id)))
           .get();
       final paymentCount = record.payments.length;
+      final advanceCount = record.advances.length;
       final linkedCount = linkedRows.length;
 
-      if (linkedCount > 0 || paymentCount > 0) {
+      if (linkedCount > 0 || paymentCount > 0 || advanceCount > 0) {
         throw RecordLinkedLenderRecordException(
           linkedCount,
           paymentCount,
           recordId: id,
+          advanceCount: advanceCount,
         );
       }
 
@@ -1828,6 +1976,17 @@ class DriftRecordRepository implements RecordRepository {
             );
       }
 
+      for (final a in record.advances) {
+        await db.into(db.retiredIds).insert(
+              RetiredIdsCompanion(
+                kind: const Value(IdKind.advance),
+                displayId: Value(a.advanceId),
+                retiredAt: Value(now),
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+
       // Clear links on linked Lender records explicitly
       await (db.update(db.records)..where((r) => r.linkedRecordId.equals(id)))
           .write(
@@ -1853,6 +2012,7 @@ class DriftRecordRepository implements RecordRepository {
         oldValue: jsonEncode({
           'transactionId': record.transactionId,
           'paymentCount': record.payments.length,
+          'advanceCount': record.advances.length,
         }),
       );
 
@@ -2184,9 +2344,7 @@ class DriftRecordRepository implements RecordRepository {
       final now = Clock.nowUtcEpoch();
       final today = Clock.today();
       final effectiveSettledDate = settledDate ?? today;
-      final minSettledDate = lastActivityDate(record) > record.startDate
-          ? lastActivityDate(record)
-          : record.startDate;
+      final minSettledDate = earliestSettleDate(record);
       if (effectiveSettledDate < minSettledDate ||
           effectiveSettledDate > today) {
         throw ArgumentError.value(
@@ -2320,6 +2478,7 @@ class DriftRecordRepository implements RecordRepository {
         updatedAt: now,
         items: record.items,
         payments: record.payments,
+        advances: record.advances,
       );
 
       final reallocated = reallocatePayments(reopenedDraft);
@@ -2427,6 +2586,426 @@ class DriftRecordRepository implements RecordRepository {
       'lendableAmount': item.lendableAmount.paise,
       if (item.sourceItemId != null) 'sourceItemId': item.sourceItemId,
     };
+  }
+
+  @override
+  Stream<List<LedgerRecord>> getSettledRecordsForProfitMonths(
+    DateOnly firstDayOfFirstMonth, {
+    int batchSize = 500,
+  }) async* {
+    final firstIso = firstDayOfFirstMonth.toIsoDateString();
+    String? lastSettledIso;
+    String? lastId;
+
+    while (true) {
+      final customRows = lastSettledIso == null
+          ? await db.customSelect(
+              'SELECT id, transaction_id, txn_seq, type, borrower_id, lender_id, '
+              'start_date, principal_amount, interest_rate, end_date, status, '
+              'settled_date, calculated_interest, linked_record_id, '
+              'created_at, updated_at '
+              'FROM records '
+              "WHERE status = 'settled' AND settled_date >= ? "
+              'ORDER BY settled_date ASC, id ASC '
+              'LIMIT ?;',
+              variables: [
+                Variable.withString(firstIso),
+                Variable.withInt(batchSize),
+              ],
+              readsFrom: {db.records},
+            ).get()
+          : await db.customSelect(
+              'SELECT id, transaction_id, txn_seq, type, borrower_id, lender_id, '
+              'start_date, principal_amount, interest_rate, end_date, status, '
+              'settled_date, calculated_interest, linked_record_id, '
+              'created_at, updated_at '
+              'FROM records '
+              "WHERE status = 'settled' "
+              'AND settled_date >= ? '
+              'AND (settled_date > ? OR (settled_date = ? AND id > ?)) '
+              'ORDER BY settled_date ASC, id ASC '
+              'LIMIT ?;',
+              variables: [
+                Variable.withString(firstIso),
+                Variable.withString(lastSettledIso),
+                Variable.withString(lastSettledIso),
+                Variable.withString(lastId!),
+                Variable.withInt(batchSize),
+              ],
+              readsFrom: {db.records},
+            ).get();
+      final recordRows = [for (final r in customRows) db.records.map(r.data)];
+
+      if (recordRows.isEmpty) break;
+      final lastRow = recordRows.last;
+      lastSettledIso = lastRow.settledDate?.toIsoDateString();
+      lastId = lastRow.id;
+
+      final batchIds = [for (final r in recordRows) r.id];
+      final paymentRows = await (db.select(db.payments)
+            ..where((p) => p.recordId.isIn(batchIds))
+            ..orderBy([(p) => OrderingTerm.asc(p.date)]))
+          .get();
+      final advanceRows = await (db.select(db.advances)
+            ..where((a) => a.recordId.isIn(batchIds))
+            ..orderBy([(a) => OrderingTerm.asc(a.date)]))
+          .get();
+
+      final paymentsByRecordId = <String, List<domain.Payment>>{};
+      for (final pay in paymentRows) {
+        paymentsByRecordId
+            .putIfAbsent(pay.recordId, () => [])
+            .add(paymentFromRow(pay));
+      }
+      final advancesByRecordId = <String, List<domain.Advance>>{};
+      for (final adv in advanceRows) {
+        advancesByRecordId
+            .putIfAbsent(adv.recordId, () => [])
+            .add(advanceFromRow(adv));
+      }
+
+      final batch = <LedgerRecord>[];
+      for (final row in recordRows) {
+        final payments = paymentsByRecordId[row.id] ?? const <domain.Payment>[];
+        if (payments.length > 1) {
+          payments.sort((a, b) {
+            final c = a.date.compareTo(b.date);
+            if (c != 0) return c;
+            return parseNumericSequenceFromId(a.paymentId)
+                .compareTo(parseNumericSequenceFromId(b.paymentId));
+          });
+        }
+        final advances = advancesByRecordId[row.id] ?? const <domain.Advance>[];
+        if (advances.length > 1) {
+          advances.sort((a, b) {
+            final c = a.date.compareTo(b.date);
+            if (c != 0) return c;
+            return parseNumericSequenceFromId(a.advanceId)
+                .compareTo(parseNumericSequenceFromId(b.advanceId));
+          });
+        }
+        batch.add(
+          recordFromRows(
+            row: row,
+            items: const <domain.LedgerItem>[],
+            payments: payments,
+            advances: advances,
+          ),
+        );
+      }
+      yield batch;
+
+      if (recordRows.length < batchSize) break;
+    }
+  }
+
+  @override
+  Future<int> countSettledWithoutDate() async {
+    final row = await db.customSelect(
+      'SELECT COUNT(*) AS cnt FROM records '
+      "WHERE status = 'settled' AND settled_date IS NULL;",
+      readsFrom: {db.records},
+    ).getSingle();
+    return row.read<int>('cnt');
+  }
+
+  @override
+  Stream<Map<String, int>> watchOpenLinkedLenderCountsForBorrower(
+    String borrowerId,
+  ) {
+    return db.customSelect(
+      'SELECT lr.linked_record_id AS rec_id, COUNT(*) AS cnt '
+      'FROM records lr '
+      'INNER JOIN records br ON br.id = lr.linked_record_id '
+      "WHERE br.borrower_id = ? AND br.type = 'borrower' "
+      "AND lr.type = 'lender' AND lr.status = 'active' "
+      'GROUP BY lr.linked_record_id;',
+      variables: [Variable.withString(borrowerId)],
+      readsFrom: {db.records},
+    ).watch().map((rows) {
+      final result = <String, int>{};
+      for (final row in rows) {
+        final recId = row.readNullable<String>('rec_id');
+        if (recId != null) {
+          result[recId] = row.read<int>('cnt');
+        }
+      }
+      return result;
+    });
+  }
+
+  @override
+  Stream<List<LedgerRecord>> watchLinkedLenders(String borrowerRecordId) {
+    return _watchMultiTable(
+      () => _loadFullRecords(linkedRecordId: borrowerRecordId),
+    );
+  }
+
+  @override
+  Stream<List<LedgerRecord>> watchDealRecords(String lenderRecordId) {
+    return _watchMultiTable(() async {
+      final selfList = await _loadFullRecords(recordId: lenderRecordId);
+      if (selfList.isEmpty) return const [];
+      final self = selfList.first;
+      final linkedId = self.linkedRecordId;
+      if (linkedId == null || linkedId.isEmpty) {
+        return [self];
+      }
+      final borrowerList = await _loadFullRecords(recordId: linkedId);
+      final siblingLenders = await _loadFullRecords(linkedRecordId: linkedId);
+      final combined = <String, LedgerRecord>{};
+      for (final b in borrowerList) {
+        combined[b.id] = b;
+      }
+      for (final l in siblingLenders) {
+        combined[l.id] = l;
+      }
+      combined.putIfAbsent(self.id, () => self);
+      return combined.values.toList();
+    });
+  }
+
+  @override
+  Future<domain.Advance> addAdvance({
+    required String recordId,
+    required domain.AdvanceDraft draft,
+    required int loadedUpdatedAt,
+    DateOnly? today,
+  }) async {
+    final normalizedNotes = normalizeOptionalText(draft.notes);
+    if (normalizedNotes != null && normalizedNotes.length > 200) {
+      throw const DomainValidationException(
+        'advance_note_too_long',
+        field: 'notes',
+      );
+    }
+
+    return _insertLock.synchronized(() {
+      return guardSqliteConstraints(() => db.transactionWithDataRevisionRetry(() async {
+        final record = await getRecordById(recordId);
+        if (record == null) {
+          throw RecordNotFoundException('record', recordId);
+        }
+
+        if (!record.status.isActive) {
+          throw RecordStatusException(
+            recordId: recordId,
+            expectedStatus: RecordStatus.active.name,
+            actualStatus: record.status.name,
+          );
+        }
+
+        if (record.updatedAt != loadedUpdatedAt) {
+          throw StaleRecordException(
+            recordId: recordId,
+            loadedUpdatedAt: loadedUpdatedAt,
+            currentUpdatedAt: record.updatedAt,
+          );
+        }
+
+        final effectiveToday = today ?? Clock.today();
+        final checkResult = checkAdvanceInsert(
+          record: record,
+          enteredAmount: draft.amount,
+          date: draft.date,
+          today: effectiveToday,
+        );
+        if (!checkResult.check.isOk) {
+          throw InvalidAdvanceException(checkResult);
+        }
+
+        final advDt = draft.date.toLocalMidnight();
+        final prefix = advanceIdPrefix(advDt);
+        final upperBound = '$prefix~';
+        final liveIds = await (db.selectOnly(db.advances)
+              ..addColumns([db.advances.advanceId])
+              ..where(
+                db.advances.advanceId.isBiggerOrEqualValue(prefix) &
+                    db.advances.advanceId.isSmallerThanValue(upperBound),
+              ))
+            .map((row) => row.read(db.advances.advanceId)!)
+            .get();
+        final retiredIds = await (db.selectOnly(db.retiredIds)
+              ..addColumns([db.retiredIds.displayId])
+              ..where(
+                db.retiredIds.kind.equalsValue(IdKind.advance) &
+                    db.retiredIds.displayId.isBiggerOrEqualValue(prefix) &
+                    db.retiredIds.displayId.isSmallerThanValue(upperBound),
+              ))
+            .map((row) => row.read(db.retiredIds.displayId)!)
+            .get();
+
+        final seq = nextSequence(prefix, liveIds, retiredIds);
+        final displayAdvanceId = formatDisplayId(prefix, seq);
+        final advanceUuid = AppDatabase.newId();
+        final now = Clock.nowUtcEpoch();
+
+        final newAdvance = domain.Advance(
+          id: advanceUuid,
+          recordId: recordId,
+          advanceId: displayAdvanceId,
+          amount: draft.amount,
+          date: draft.date,
+          notes: normalizedNotes,
+          createdAt: now,
+        );
+
+        await db.into(db.advances).insert(
+              AdvancesCompanion(
+                id: Value(advanceUuid),
+                recordId: Value(recordId),
+                advanceId: Value(displayAdvanceId),
+                amount: Value(draft.amount),
+                date: Value(draft.date),
+                notes: Value(normalizedNotes),
+                createdAt: Value(now),
+              ),
+            );
+
+        final updatedAdvances = [...record.advances, newAdvance]
+          ..sort((a, b) {
+            final c = a.date.compareTo(b.date);
+            if (c != 0) return c;
+            return parseNumericSequenceFromId(a.advanceId)
+                .compareTo(parseNumericSequenceFromId(b.advanceId));
+          });
+        final withNew = record.copyWith(advances: updatedAdvances);
+        final reallocated = reallocatePayments(withNew);
+
+        final existingById = {for (final p in record.payments) p.id: p};
+        for (final re in reallocated) {
+          final old = existingById[re.id];
+          if (old != null &&
+              (old.interestPaid != re.interestPaid ||
+                  old.principalPaid != re.principalPaid)) {
+            await (db.update(db.payments)..where((p) => p.id.equals(re.id)))
+                .write(
+              PaymentsCompanion(
+                interestPaid: Value(re.interestPaid),
+                principalPaid: Value(re.principalPaid),
+              ),
+            );
+          }
+        }
+
+        await (db.update(db.records)..where((r) => r.id.equals(recordId))).write(
+          RecordsCompanion(updatedAt: Value(now)),
+        );
+
+        final splitDiff = computeSplitDiff(record.payments, reallocated);
+
+        await appendChainedAuditEntry(
+          db,
+          entityKind: AuditEntityKind.record,
+          entityId: recordId,
+          recordDisplayId: record.transactionId,
+          action: AuditAction.advance_add,
+          changedAt: now,
+          oldValue: splitDiff != null
+              ? jsonEncode({'paymentSplits': splitDiff.oldSplits})
+              : null,
+          newValue: jsonEncode({
+            'advanceId': displayAdvanceId,
+            'advanceInternalId': advanceUuid,
+            'amount': draft.amount.paise,
+            'date': draft.date.toIsoDateString(),
+            'overLendableBy': draft.overLendableBy.paise,
+            if (normalizedNotes != null) 'notes': normalizedNotes,
+            if (splitDiff != null) 'paymentSplits': splitDiff.newSplits,
+          }),
+        );
+
+        return newAdvance;
+      }));
+    });
+  }
+
+  @override
+  Future<void> deleteAdvance(
+    String advanceId, {
+    required int loadedUpdatedAt,
+  }) async {
+    await guardSqliteConstraints(() => db.transactionWithDataRevision(() async {
+      final advRow = await (db.select(db.advances)
+            ..where(
+              (a) => a.id.equals(advanceId) | a.advanceId.equals(advanceId),
+            ))
+          .getSingleOrNull();
+      if (advRow == null) {
+        throw RecordNotFoundException('advance', advanceId);
+      }
+
+      final record = await getRecordById(advRow.recordId);
+      if (record == null) {
+        throw RecordNotFoundException('record', advRow.recordId);
+      }
+
+      if (!record.status.isActive) {
+        throw RecordStatusException(
+          recordId: record.id,
+          expectedStatus: RecordStatus.active.name,
+          actualStatus: record.status.name,
+        );
+      }
+
+      if (record.updatedAt != loadedUpdatedAt) {
+        throw StaleRecordException(
+          recordId: record.id,
+          loadedUpdatedAt: loadedUpdatedAt,
+          currentUpdatedAt: record.updatedAt,
+        );
+      }
+
+      // Delete row without writing retired_ids -> highest sequence freed (D92)
+      await (db.delete(db.advances)..where((a) => a.id.equals(advRow.id))).go();
+
+      final remainingAdvances =
+          record.advances.where((a) => a.id != advRow.id).toList();
+      final recordWithout = record.copyWith(advances: remainingAdvances);
+      final reallocated = reallocatePayments(recordWithout);
+
+      final existingById = {for (final p in record.payments) p.id: p};
+      for (final re in reallocated) {
+        final old = existingById[re.id];
+        if (old != null &&
+            (old.interestPaid != re.interestPaid ||
+                old.principalPaid != re.principalPaid)) {
+          await (db.update(db.payments)..where((row) => row.id.equals(re.id)))
+              .write(
+            PaymentsCompanion(
+              interestPaid: Value(re.interestPaid),
+              principalPaid: Value(re.principalPaid),
+            ),
+          );
+        }
+      }
+
+      final now = Clock.nowUtcEpoch();
+      await (db.update(db.records)..where((r) => r.id.equals(record.id))).write(
+        RecordsCompanion(updatedAt: Value(now)),
+      );
+
+      final splitDiff = computeSplitDiff(record.payments, reallocated);
+
+      await appendChainedAuditEntry(
+        db,
+        entityKind: AuditEntityKind.record,
+        entityId: record.id,
+        recordDisplayId: record.transactionId,
+        action: AuditAction.advance_delete,
+        changedAt: now,
+        oldValue: jsonEncode({
+          'advanceId': advRow.advanceId,
+          'advanceInternalId': advRow.id,
+          'amount': advRow.amount.paise,
+          'date': advRow.date.toIsoDateString(),
+          if (splitDiff != null) 'paymentSplits': splitDiff.oldSplits,
+        }),
+        newValue: splitDiff != null
+            ? jsonEncode({'paymentSplits': splitDiff.newSplits})
+            : null,
+      );
+    }));
   }
 
   bool _listEquals(List<String> a, List<String> b) {

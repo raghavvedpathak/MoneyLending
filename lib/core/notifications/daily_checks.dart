@@ -122,11 +122,15 @@ Future<DailyCheckSummary> runDailyChecks({
 
   var clearedKeys = 0;
 
-  // Channel: moneylending_alerts (merged overdue: Borrower + Lender records, D80)
-  final activityOverdue = getOverdue(activeRecords, today);
+  // Channel: moneylending_alerts (merged overdue: Borrower + Lender records, D80, D101, D102)
+  final pastEndOverdue = getPastEndDateOverdue(activeRecords, today);
   final collateralOverdue =
       computeCollateralOverdue(activeRecords, currentRates, today);
-  final mergedOverdue = mergeOverdueRecords(activityOverdue, collateralOverdue);
+  final mergedOverdue = mergeOverdueRecords(
+    pastEndOverdue,
+    collateralOverdue,
+    rates: currentRates,
+  );
   final flaggedOverdueIds = {for (final o in mergedOverdue) o.record.id};
 
   // Clear recovered keys on moneylending_alerts

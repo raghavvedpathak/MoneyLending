@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/clock/clock.dart';
+import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/audit_entry.dart';
 import '../../../core/domain/date_only.dart';
@@ -206,6 +208,89 @@ final auditLogPageProvider =
     subtitle: parts.join(' · '),
   );
 }
+
+/// Feature-level skip notice enum for `AuditLogScreen` (keeps `core/domain/repositories.dart`
+/// out of UI files per Step 1 UI boundary).
+enum AuditPurgeSkipNotice {
+  databaseCheckFailed,
+  dataCheckFoundProblem,
+  waitingForRecentBackup,
+}
+
+@immutable
+class AuditPurgeStatusViewData {
+  const AuditPurgeStatusViewData({
+    required this.retentionMonths,
+    this.purgedBeforeDate,
+    this.purgedOnDate,
+    this.skipNotice,
+  });
+
+  final int retentionMonths; // 0 = Forever, or 12 / 24 / 36 / 60
+  final DateOnly? purgedBeforeDate;
+  final DateOnly? purgedOnDate;
+  final AuditPurgeSkipNotice? skipNotice;
+}
+
+final auditPurgeStatusProvider =
+    FutureProvider.autoDispose<AuditPurgeStatusViewData>((ref) async {
+  final settings = ref.watch(appSettingsProvider).asData?.value;
+  final today = ref.watch(todayProvider);
+  final retention = settings?.auditRetentionMonths ?? 24;
+  final latestPurge =
+      await ref.watch(auditRepositoryProvider).getLatestPurgeEntry();
+
+  DateOnly? purgedBefore;
+  DateOnly? purgedOn;
+  if (latestPurge != null) {
+    purgedOn = DateOnly.fromDateTime(
+      DateTime.fromMillisecondsSinceEpoch(latestPurge.changedAt, isUtc: true)
+          .toLocal(),
+    );
+    try {
+      final decoded = jsonDecode(latestPurge.newValue ?? '');
+      if (decoded is Map<String, Object?>) {
+        final through = (decoded['throughChangedAt'] as num?)?.toInt();
+        if (through != null) {
+          purgedBefore = DateOnly.fromDateTime(
+            DateTime.fromMillisecondsSinceEpoch(through, isUtc: true).toLocal(),
+          );
+        }
+      }
+    } on Object {}
+  }
+
+  AuditPurgeSkipNotice? skipNotice;
+  if (settings != null && retention > 0) {
+    final currentYm =
+        '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}';
+    if (settings.lastAuditPurgeMonth != currentYm) {
+      const sevenDaysMs = 7 * 24 * 3600 * 1000;
+      if (settings.dbSuspect) {
+        skipNotice = AuditPurgeSkipNotice.databaseCheckFailed;
+      } else if ((settings.lastDataCheckIssues ?? 0) > 0) {
+        skipNotice = AuditPurgeSkipNotice.dataCheckFoundProblem;
+      } else if (settings.lastBackupAt == null ||
+          (Clock.nowUtcEpoch() - settings.lastBackupAt!) > sevenDaysMs) {
+        skipNotice = AuditPurgeSkipNotice.waitingForRecentBackup;
+      }
+    }
+  }
+
+  return AuditPurgeStatusViewData(
+    retentionMonths: retention,
+    purgedBeforeDate: purgedBefore,
+    purgedOnDate: purgedOn,
+    skipNotice: skipNotice,
+  );
+});
+
+final auditRetentionUpdaterProvider =
+    Provider<Future<void> Function(int)>((ref) {
+  return (int months) => ref
+      .read(settingsRepositoryProvider)
+      .updateDeviceLocalSettings(auditRetentionMonths: months);
+});
 
 String _compactJson(String raw) {
   try {

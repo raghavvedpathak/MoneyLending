@@ -1,3 +1,4 @@
+import '../../domain/advance.dart';
 import '../../domain/app_settings.dart';
 import '../../domain/audit_entry.dart';
 import '../../domain/caps.dart';
@@ -90,10 +91,23 @@ domain_payment.Payment paymentFromRow(drift_db.Payment row) {
   );
 }
 
+Advance advanceFromRow(drift_db.Advance row) {
+  return Advance(
+    id: row.id,
+    recordId: row.recordId,
+    advanceId: row.advanceId,
+    amount: row.amount,
+    date: row.date,
+    notes: row.notes,
+    createdAt: row.createdAt,
+  );
+}
+
 LedgerRecord recordFromRows({
   required drift_db.Record row,
   required List<domain_item.LedgerItem> items,
   required List<domain_payment.Payment> payments,
+  List<Advance> advances = const [],
 }) {
   return LedgerRecord(
     id: row.id,
@@ -114,6 +128,7 @@ LedgerRecord recordFromRows({
     updatedAt: row.updatedAt,
     items: items,
     payments: payments,
+    advances: advances,
   );
 }
 
@@ -153,7 +168,10 @@ AppSettings settingsFromRow(drift_db.Setting row) {
     lastDataCheckAt: row.lastDataCheckAt,
     lastDataCheckIssues: row.lastDataCheckIssues,
     backupEncryptionEnabled: row.backupEncryptionEnabled,
+    backupModeChosen: row.backupModeChosen,
     lockPromptDismissed: row.lockPromptDismissed,
+    auditRetentionMonths: row.auditRetentionMonths,
+    lastAuditPurgeMonth: row.lastAuditPurgeMonth,
   );
 }
 

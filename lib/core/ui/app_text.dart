@@ -1,7 +1,9 @@
+import '../domain/advance.dart';
 import '../domain/caps.dart';
 import '../domain/date_only.dart';
 import '../domain/money.dart';
 import '../domain/payment_check.dart';
+import '../domain/period.dart';
 import '../domain/record_type.dart';
 import '../format/format.dart';
 
@@ -136,7 +138,7 @@ abstract final class AppText {
   static const String addCategoryLabel = 'Add category';
 
   static String formatNoRateForCategoryHint(String category) =>
-      'No rate for $category: enter it on the Dashboard or in Settings, or type the rate here';
+      'No rate for $category: enter it in Settings, Item rates (or on the Dashboard card when it is the default category), or type the rate here';
 
   // D71 — Unreadable database startup screen (Step 2)
   static const String unreadableDatabaseTitle =
@@ -764,11 +766,18 @@ abstract final class AppText {
 
   static String formatDeleteRecordConfirmation(
     int paymentCount,
-    int linkedCount,
-  ) {
-    final pUnit = paymentCount == 1 ? 'payment' : 'payments';
-    final lUnit = linkedCount == 1 ? 'linked record' : 'linked records';
-    return 'This record has $paymentCount $pUnit and $linkedCount $lUnit. Deleting it permanently removes them, and their numbers will not be reused.';
+    int linkedCount, {
+    int advanceCount = 0,
+  }) {
+    final pWord = paymentCount == 1 ? 'payment' : 'payments';
+    final lWord = linkedCount == 1 ? 'linked record' : 'linked records';
+    if (advanceCount > 0) {
+      final aWord = advanceCount == 1 ? 'advance' : 'advances';
+      return 'This record has $paymentCount $pWord, $advanceCount $aWord and $linkedCount $lWord. '
+          'Deleting it permanently removes them, and their numbers will not be reused.';
+    }
+    return 'This record has $paymentCount $pWord and $linkedCount $lWord. '
+        'Deleting it permanently removes them, and their numbers will not be reused.';
   }
 
   static String formatConfirmDeleteParty(String name, String displayId) =>
@@ -819,8 +828,6 @@ abstract final class AppText {
   }) =>
       'Owed today ${formatCurrency(totalDueToday)} · Collateral today ${formatCurrency(collateralValueToday)} · Owed on ${formatDate(dateIn2Months)} ${formatCurrency(totalDueIn2Months)}';
 
-  static String formatOverdueLastActivity(DateOnly date) =>
-      'Last payment activity ${formatDate(date)}';
   static const String reportTabMonthly = 'Monthly';
   static const String reportTabOverdue = 'Overdue';
   static const String reportTabBorrowers = 'Borrowers';
@@ -828,7 +835,6 @@ abstract final class AppText {
   static const String reportMonthlyInterestReceived = 'Interest Received';
   static const String reportMonthlyInterestPaid = 'Interest Paid';
   static const String reportMonthlyNetInterestCash = 'Net interest (cash)';
-  static const String overdueBadgeNoActivity = 'No payment activity in 30+ days';
   static const String overdueBadgeCollateralBreached =
       'Collateral value below amount owed';
   static const String overdueBadgeCollateralProjected =
@@ -1389,6 +1395,328 @@ abstract final class AppText {
   static const String actionSkip = 'Skip';
   static const String actionCopy = 'Copy';
 
+  // ==========================================================================
+  // REV 6.43 — D92–D107 ADVANCES, LINKED LENDERS, PERIOD, OVERDUE, MONTHLY P&L,
+  //            AUDIT PURGE, SIMPLE/SECURE BACKUP MODE & STREAMED IMPORT
+  // ==========================================================================
+
+  // D100 — Period wording (ONLY declaration allowed across lib/; Test 4)
+  static const String periodLabel = 'Period';
+  static const String periodOpeningAmountLabel = 'Period of the opening amount';
+
+  static String periodText(ElapsedPeriod period) {
+    final m = period.months;
+    final d = period.days;
+    if (m <= 0 && d <= 0) return '0 days';
+    if (m <= 0) return d == 1 ? '1 day' : '$d days';
+    final mStr = m == 1 ? '1 month' : '$m months';
+    if (d <= 0) return mStr;
+    final dStr = d == 1 ? '1 day' : '$d days';
+    return '$mStr $dStr';
+  }
+
+  static String chargedMonthsText(int halfMonths) {
+    if (halfMonths <= 0) return '0 months';
+    if (halfMonths == 1) return '0.5 month';
+    if (halfMonths == 2) return '1 month';
+    if (halfMonths.isEven) return '${halfMonths ~/ 2} months';
+    return '${halfMonths ~/ 2}.5 months';
+  }
+
+  static String formatPeriodLine(
+    ElapsedPeriod period, {
+    bool hasAdvances = false,
+  }) =>
+      '${hasAdvances ? periodOpeningAmountLabel : periodLabel}: ${periodText(period)}';
+
+  static String formatInterestChargedFor(int halfMonths) =>
+      'Interest charged for ${chargedMonthsText(halfMonths)}';
+
+  static String formatAdvancePeriodLine(
+    ElapsedPeriod period,
+    int halfMonths,
+  ) =>
+      '${periodText(period)}, charged for ${chargedMonthsText(halfMonths)}';
+
+  // D92, D94, D98 — Additional Advances & Collateral Headroom
+  static const String advancesSectionTitle = 'Advances';
+  static const String fieldAdvanceDate = 'Advance date';
+  static const String fieldOpeningAmount = 'Opening amount';
+  static const String actionAddAnyway = 'Add anyway';
+  static const String actionSaveAnyway = 'Save anyway';
+  static const String actionDeleteAdvance = 'Delete advance';
+  static const String fieldAdvanceNoteOptional = 'Note (optional)';
+  static const String tooltipDeleteAdvance = 'Delete advance';
+  static const String pdfOpeningAmountLabel = 'Opening amount';
+  static const String pdfTotalPrincipalLabel = 'Total principal';
+  static const String pdfColAdvanceId = 'Advance ID';
+  static const String settleDealStillOpenTitle = 'Deal still open';
+  static const String dateLockedWithAdvancesHint =
+      'Date is locked once payments or advances are recorded';
+  static const String newRecordOverLendableTitle = 'Above lendable value';
+  static const String advanceNoteTooLongError =
+      'Note cannot exceed 200 characters.';
+
+  static String formatAdvancesHeading(int count) =>
+      '$advancesSectionTitle ($count)';
+
+  static String formatAdvancesSummaryLine(Money total, int count) =>
+      'Advances: ${formatCurrency(total)} ($count)';
+
+  static String formatTotalPrincipalLine(Money total) =>
+      'Total principal ${formatCurrency(total)}';
+
+  static String formatEditAdvancesSummary(
+    Money advancesTotal,
+    int count,
+    Money totalPrincipal,
+  ) =>
+      'Advances: ${formatCurrency(advancesTotal)} ($count). Total principal today ${formatCurrency(totalPrincipal)}.';
+
+  static String formatAdvanceHeadroomLine(LendableHeadroom h) {
+    final roomPart = h.headroom.isNegative
+        ? 'Over by ${formatCurrency(Money(h.headroom.paise.abs()))}'
+        : 'Room left ${formatCurrency(h.headroom)}';
+    return 'Lendable today ${formatCurrency(h.lendableToday)} · '
+        'Owed today ${formatCurrency(h.owedToday)} · $roomPart';
+  }
+
+  static String formatAdvanceInterestRunsFrom(DateOnly date, int rateBp) =>
+      'Interest on this advance runs from ${formatDate(date)} at ${formatRate(rateBp)}% a month.';
+
+  static String formatAdvanceOverLendableWarning({
+    required Money newTotalDue,
+    required Money overBy,
+    required Money lendableToday,
+  }) =>
+      'This takes the amount owed to ${formatCurrency(newTotalDue)}, which is '
+      '${formatCurrency(overBy)} above the lendable value of the items (${formatCurrency(lendableToday)}).';
+
+  static String formatNewRecordOverLendableWarning({
+    required Money principal,
+    required Money overBy,
+    required Money totalLendable,
+  }) =>
+      'The amount ${formatCurrency(principal)} is ${formatCurrency(overBy)} above '
+      'the lendable value of the items (${formatCurrency(totalLendable)}). Save anyway?';
+
+  static String formatOpeningPrincipalCapError(Money room) =>
+      'The total principal cannot exceed ₹1,00,00,00,000.00. You can set the opening amount up to ${formatCurrency(room)}.';
+
+  static String formatEndDateBeforeAdvanceError(DateOnly latestAdvance) =>
+      'End date cannot be before the advance dated ${formatDate(latestAdvance)}';
+
+  static String formatAdvanceRowHeader(
+    String advanceId,
+    DateOnly date,
+    Money amount,
+  ) =>
+      '$advanceId · ${formatDate(date)} · ${formatCurrency(amount)}';
+
+  static String formatDeleteAdvanceConfirmTitle(String advanceId) =>
+      'Delete $advanceId?';
+
+  static String formatDeleteAdvanceConfirmMessage({
+    required Money amount,
+    required DateOnly date,
+    int paymentCount = 0,
+    Money? oldTotalDue,
+    Money? newTotalDue,
+  }) {
+    final base = 'Remove ${formatCurrency(amount)} on ${formatDate(date)}?';
+    if (paymentCount > 0 && oldTotalDue != null && newTotalDue != null) {
+      return '$base ${formatRecalculatesSplits(paymentCount)} '
+          '${formatPreviousTotalDue(oldTotalDue)}. ${formatNewTotalDue(newTotalDue)}.';
+    }
+    return base;
+  }
+
+  static String advanceCheckMessage(
+    AdvanceCheckResult result, {
+    required DateOnly startDate,
+    DateOnly? endDate,
+  }) {
+    switch (result.check) {
+      case AdvanceCheck.ok:
+        return '';
+      case AdvanceCheck.notPositive:
+        return 'Enter an amount greater than zero.';
+      case AdvanceCheck.tooManyDecimals:
+        return 'Amount can have at most 2 decimal places.';
+      case AdvanceCheck.tooLarge:
+        return 'Amount cannot exceed ₹1,00,00,00,000.00.';
+      case AdvanceCheck.principalTooLarge:
+        return 'The total principal cannot exceed ₹1,00,00,00,000.00. '
+            'You can add up to ${formatCurrency(result.room ?? Money.zero)}.';
+      case AdvanceCheck.beforeStart:
+        return 'Cannot be before ${formatDate(startDate)}.';
+      case AdvanceCheck.inFuture:
+        return 'Cannot be in the future.';
+      case AdvanceCheck.afterEnd:
+        return 'Cannot be after the end date '
+            '${endDate != null ? formatDate(endDate) : emptyValueDash}.';
+      case AdvanceCheck.refundDependency:
+        return 'A refund on ${result.onDate != null ? formatDate(result.onDate!) : emptyValueDash} '
+            'relies on an overpayment this advance would remove. Delete or reduce the refund first.';
+    }
+  }
+
+  // D96 — Linked Lender Records on Borrower Side & Linked Borrower Line
+  static const String linkedLenderRecordsSectionTitle = 'Linked Lender records';
+  static const String badgeLenderOpen = 'Lender open';
+  static const String dealClosedAllLendersSettled =
+      'Deal closed: all linked Lender records are settled.';
+  static const String settleNoticeLinkedLendersTitle =
+      'Linked Lender records not settled';
+  static const String settleBlockedItemsPledgedTitle =
+      'These items are out on pledge';
+  static const String settleBlockedSettleLenderFirst =
+      'Settle that Lender record first';
+  static const String actionViewLenderRecords = 'View lender records';
+  static const String paidInFullLabel = 'Paid in full';
+  static const String dealStillOpenBorrowerActive =
+      'Deal still open: the linked Borrower record is not settled.';
+
+  static String formatActiveBorrowerOpenLendersBanner(
+    int openCount,
+    Money openDue,
+  ) =>
+      '$openCount linked Lender ${openCount == 1 ? 'record' : 'records'} not settled. '
+      'You still owe ${formatCurrency(openDue)} to lenders today.';
+
+  static String formatSettledBorrowerOpenLendersBanner(
+    int openCount,
+    Money openDue,
+  ) =>
+      'This record is settled, but $openCount linked Lender '
+      '${openCount == 1 ? 'record is' : 'records are'} still open. '
+      'You still owe ${formatCurrency(openDue)} to lenders today. '
+      'The deal profit stays Interim until they are settled.';
+
+  static String formatYouOweToday(Money amount) =>
+      'You owe ${formatCurrency(amount)} today';
+
+  static String formatWrittenOffAmount(Money amount) =>
+      'Written off ${formatCurrency(amount)}';
+
+  static String formatItemsPledgedCount(int count) =>
+      '$count ${count == 1 ? 'item' : 'items'} pledged';
+
+  static String formatSettleNoticeLinkedLendersBody(Money openDue) =>
+      'Settling this record does not settle these Lender records. '
+      'You will still owe ${formatCurrency(openDue)} to your lenders, '
+      'and the deal profit stays Interim until they are settled.';
+
+  static String formatPostSettleOpenLendersNote(
+    int openCount,
+    Money openDue,
+  ) =>
+      '$openCount linked Lender ${openCount == 1 ? 'record is' : 'records are'} still open: '
+      'you owe ${formatCurrency(openDue)} to lenders.';
+
+  static String formatLinkedToBorrowerLine(
+    String transactionId,
+    bool isActive,
+    DateOnly? settledDate,
+  ) {
+    final statusText = isActive
+        ? statusActive
+        : (settledDate != null
+            ? formatSettledOnDate(settledDate)
+            : statusSettled);
+    return 'Linked to Borrower record $transactionId, $statusText';
+  }
+
+  static String formatDealStillOpenOtherLenders(int count) =>
+      'Deal still open: $count other Lender ${count == 1 ? 'record is' : 'records are'} not settled.';
+
+  // D101, D102, D103, D104 — Overdue Past-End-Date/Shortfall & Live Monthly P&L
+  static const String overdueBadgePastEndDate = 'Past end date, unpaid';
+  static const String monthlyProfitHeader =
+      'Monthly profit and loss · Interest profit, before running costs';
+  static const String monthlyMonthToDateTag = 'month to date';
+  static const String monthlyInterestMarginLabel = 'Interest margin';
+  static const String monthlyLenderWaivedLabel = 'Lender waived';
+  static const String monthlyProfitAccruedLabel =
+      'Profit for the month (accrued)';
+  static const String monthlyCashViewHeading = 'Cash view';
+  static const String monthlyMoneyStillToCollectHeading =
+      'Money still to collect';
+  static const String monthlyUncollectedInterestLabel =
+      'Uncollected interest today';
+  static const String monthlyOverdueInterestLabel =
+      'Interest owed on overdue records';
+  static const String monthlyCollateralShortfallLabel = 'Collateral shortfall';
+  static const String monthlyShortfallExposureNote =
+      'Shortfall is exposure, not a booked loss';
+  static const String monthlyPastMonthsRecalcNote =
+      'Past months are recalculated from current records.';
+  static const String monthlyStrip12MonthsHeading = 'Last 12 months';
+  static const String tooltipPreviousMonth = 'Previous month';
+  static const String tooltipNextMonth = 'Next month';
+
+  static String formatOverduePastEndDateLine(
+    DateOnly endDate,
+    Money totalDueToday,
+  ) =>
+      'Ended ${formatDate(endDate)} · Owed today ${formatCurrency(totalDueToday)}';
+
+  static String formatOverdueInterestOwed(Money interestOwed) =>
+      'Interest owed ${formatCurrency(interestOwed)}';
+
+  static String formatOverdueShortfall(Money shortfall) =>
+      'Shortfall ${formatCurrency(shortfall)}';
+
+  static String formatOverdueTotalsSummary({
+    required int count,
+    required Money totalOwed,
+    required Money interestOwed,
+    required Money totalShortfall,
+  }) =>
+      'Borrowers overdue: $count · Total owed ${formatCurrency(totalOwed)} · '
+      'Interest owed ${formatCurrency(interestOwed)} · Total shortfall ${formatCurrency(totalShortfall)}';
+
+  static String formatMonthlyUnplacedSettledNote(int count) =>
+      '$count settled ${count == 1 ? 'record has' : 'records have'} no settled date '
+      'and ${count == 1 ? 'is' : 'are'} not in any month';
+
+  // D105, D106, D107 — Audit Purge, Backup Mode & Streamed Import
+  static const String auditKeepHistoryLabel = 'Keep history for';
+  // D105 — Audit Log Retention & Monthly Age Purge
+  static const String auditRetentionLabel = 'Keep history for';
+  static const String auditKeepForever = 'Forever';
+  static const String auditPurgeSkipWaitingBackup =
+      'Waiting for a recent backup';
+  static const String auditPurgeSkipDataCheck = 'Data check found a problem';
+  static const String auditPurgeSkipDbFailed = 'Database check failed';
+
+  static String formatAuditKeepMonths(int months) => '$months months';
+  static String formatAuditPurgeFooter(
+    DateOnly cutoffDate,
+    DateOnly purgedOnDate,
+  ) =>
+      'History before ${formatDate(cutoffDate)} was removed on ${formatDate(purgedOnDate)}';
+
+  static const String backupReminderChooseMode = 'Choose how to back up';
+  static const String backupModeRowTitle = 'Backup mode';
+  static const String backupModeSimpleName = 'Simple';
+  static const String backupModeSecureName = 'Secure';
+  static const String backupModeSetupTitle = 'Choose Backup Mode';
+  static const String backupModeSimpleChoice = 'Simple — no code to keep';
+  static const String backupModeSimpleChoiceDesc =
+      'Plain backup files and photos. Easy to open anytime, no recovery code required.';
+  static const String backupModeSecureChoice =
+      'Secure — encrypted, needs a recovery code';
+  static const String backupModeSecureChoiceDesc =
+      'Encrypted backups and photos protected by a 25-symbol recovery code and optional password.';
+  static const String backupModeSimpleWarning =
+      'Anyone who gets the backup folder can read your customers’ data. Keep Documents/MoneyLending out of shared or public folders.';
+  static const String actionUseSimpleMode = 'Use Simple mode';
+  static const String actionSwitchToSecure = 'Switch to Secure';
+  static const String actionSwitchToSimple = 'Switch to Simple';
+  static const String backupLegacyTooLargeError =
+      'This backup file is too large for this format (limit 32 MB).';
+
   // Canonical message table for architecture check
   static const List<String> messageTable = [
     appName,
@@ -1463,7 +1791,6 @@ abstract final class AppText {
     reportMonthlyInterestReceived,
     reportMonthlyInterestPaid,
     reportMonthlyNetInterestCash,
-    overdueBadgeNoActivity,
     overdueBadgeCollateralBreached,
     overdueBadgeCollateralProjected,
     emptyOverdue,
@@ -1620,12 +1947,31 @@ abstract final class AppText {
     backupDamagedError,
     backupWrongSecretError,
     backupNotValidFileError,
+    dateLockedWithAdvancesHint,
+    badgeLenderOpen,
+    dealClosedAllLendersSettled,
+    settleNoticeLinkedLendersTitle,
+    settleBlockedItemsPledgedTitle,
+    settleDealStillOpenTitle,
+    overdueBadgePastEndDate,
+    monthlyProfitHeader,
+    monthlyShortfallExposureNote,
+    monthlyPastMonthsRecalcNote,
+    auditPurgeSkipWaitingBackup,
+    auditPurgeSkipDataCheck,
+    auditPurgeSkipDbFailed,
+    backupReminderChooseMode,
+    backupModeSimpleChoice,
+    backupModeSecureChoice,
+    backupModeSimpleWarning,
+    actionUseSimpleMode,
+    backupLegacyTooLargeError,
   ];
 }
 
-/// Dynamic record labels based on party type and financial figures (§1.6, §1.7, §3, FIX-RECORDLABELS-DEF-1).
+/// Dynamic record labels based on party type and financial figures (§1.6, §1.7, §3, D92, FIX-RECORDLABELS-DEF-1).
 ///
-/// Contains nine fields with Borrower vs Lender record wording.
+/// Contains eleven fields with Borrower vs Lender record wording.
 class RecordLabels {
   final String amountLabel;
   final String receivedLabel;
@@ -1636,6 +1982,8 @@ class RecordLabels {
   final String settleRefundLabel;
   final String typeLabel;
   final String dateLabel;
+  final String advanceActionLabel;
+  final String advanceHistoryLabel;
 
   const RecordLabels({
     required this.amountLabel,
@@ -1647,6 +1995,8 @@ class RecordLabels {
     required this.settleRefundLabel,
     required this.typeLabel,
     required this.dateLabel,
+    required this.advanceActionLabel,
+    required this.advanceHistoryLabel,
   });
 
   /// Factory constructing labels for [RecordType.borrower] vs [RecordType.lender].
@@ -1662,6 +2012,8 @@ class RecordLabels {
         settleRefundLabel: 'A refund of {amount} is due to the borrower. Record the refund first.',
         typeLabel: 'Lent to Borrower',
         dateLabel: 'Date lent',
+        advanceActionLabel: 'Add advance',
+        advanceHistoryLabel: 'Advance',
       );
     } else {
       return const RecordLabels(
@@ -1674,6 +2026,8 @@ class RecordLabels {
         settleRefundLabel: 'A refund of {amount} is due from the lender. Record the refund first.',
         typeLabel: 'Borrowed from Lender',
         dateLabel: 'Date borrowed',
+        advanceActionLabel: 'Borrow more',
+        advanceHistoryLabel: 'Additional amount borrowed',
       );
     }
   }

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock/clock.dart';
@@ -10,65 +8,15 @@ import '../../../core/domain/dashboard_stats.dart';
 import '../../../core/domain/date_only.dart';
 import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/ledger_record.dart';
+import '../../../core/domain/money.dart';
 import '../../../core/domain/risk.dart';
-import '../../../core/engine/ledger_engine.dart';
+import '../../../core/engine/ledger_engine.dart' show getDashboard;
 import '../../../core/engine/ledger_engine.dart' as engine
-    show oldestStaleRateDate, overdueBannerCount;
+    show computeStaleRateInfo, overdueBannerCount;
 import '../../../core/ui/app_text.dart';
 import '../../../core/ui/ui_state.dart';
 
-/// Custom StreamTransformer that emits the initial event immediately (zero delay
-/// on first Dashboard paint) and debounces subsequent re-emissions by [duration]
-/// (300 ms rate-stream debounce, Step 5).
-Stream<T> debounceAfterFirst<T>(Stream<T> source, Duration duration) {
-  late StreamController<T> controller;
-  StreamSubscription<T>? sub;
-  Timer? timer;
-  var hasEmittedFirst = false;
-
-  controller = StreamController<T>(
-    onListen: () {
-      sub = source.listen(
-        (data) {
-          if (!hasEmittedFirst) {
-            hasEmittedFirst = true;
-            if (!controller.isClosed) {
-              controller.add(data);
-            }
-            return;
-          }
-          timer?.cancel();
-          timer = Timer(duration, () {
-            if (!controller.isClosed) {
-              controller.add(data);
-            }
-          });
-        },
-        onError: (Object error, StackTrace st) {
-          if (!controller.isClosed) {
-            controller.addError(error, st);
-          }
-        },
-        onDone: () {
-          timer?.cancel();
-          if (!controller.isClosed) {
-            controller.close();
-          }
-        },
-      );
-    },
-    onCancel: () async {
-      timer?.cancel();
-      await sub?.cancel();
-    },
-  );
-
-  return controller.stream;
-}
-
-/// Live (un-debounced) default category rate scoped to Dashboard (`settings.defaultItemCategory`),
-/// showing only the category chosen as default in Item Market Rates while keeping
-/// `dashboard_screen.dart` free of `core/data/` imports (Rule 12).
+/// Live default-category rate scoped to Dashboard (`settings.defaultItemCategory`, D99).
 final dashboardLiveCategoriesProvider = Provider<List<ItemCategoryRate>?>((ref) {
   final all = ref.watch(itemCategoriesProvider).asData?.value;
   if (all == null) return null;
@@ -87,16 +35,12 @@ final dashboardLiveCategoriesProvider = Provider<List<ItemCategoryRate>?>((ref) 
   return all.isNotEmpty ? [all.first] : [ItemCategoryRate(category: target)];
 });
 
-/// Debounced current market rates stream provider (300 ms debounce on re-emits).
+/// Live current market rates stream for Dashboard (Rev 6.41: immediate refresh, no 300 ms delay).
 final debouncedDashboardRatesProvider = StreamProvider<List<ItemRate>>((ref) {
-  final rateRepo = ref.watch(itemRateRepositoryProvider);
-  return debounceAfterFirst(
-    rateRepo.watchCurrentRates(),
-    const Duration(milliseconds: 300),
-  );
+  return ref.watch(itemRateRepositoryProvider).watchCurrentRates();
 });
 
-/// Derived immutable snapshot rendered by DashboardScreen (Step 5, D56, D59, D80).
+/// Derived immutable snapshot rendered by DashboardScreen (Step 5, D56, D59, D80, D99).
 class DashboardViewData {
   const DashboardViewData({
     required this.today,
@@ -104,6 +48,7 @@ class DashboardViewData {
     required this.debouncedRates,
     required this.oldestStaleRateDate,
     required this.overdueBannerCount,
+    this.defaultCategoryIsStale = true,
     this.defaultItemCategory = defaultBuiltInItemCategory,
     this.dbSuspect = false,
     this.dataCheckIssues = 0,
@@ -121,15 +66,22 @@ class DashboardViewData {
   }) {
     final stats = getDashboard(activeRecords, today);
     final trimmedDefault = defaultItemCategory.trim();
+    final effectiveDefault =
+        trimmedDefault.isEmpty ? defaultBuiltInItemCategory : trimmedDefault;
+    final staleInfo = engine.computeStaleRateInfo(
+      rates,
+      today,
+      defaultItemCategory: effectiveDefault,
+    );
 
     return DashboardViewData(
       today: today,
       stats: stats,
       debouncedRates: rates,
-      oldestStaleRateDate: engine.oldestStaleRateDate(rates, today),
+      oldestStaleRateDate: staleInfo.oldestStaleDate,
+      defaultCategoryIsStale: staleInfo.defaultCategoryIsStale,
       overdueBannerCount: engine.overdueBannerCount(activeRecords, rates, today),
-      defaultItemCategory:
-          trimmedDefault.isEmpty ? defaultBuiltInItemCategory : trimmedDefault,
+      defaultItemCategory: effectiveDefault,
       dbSuspect: dbSuspect,
       dataCheckIssues: dataCheckIssues,
       showAppLockOffBanner: showAppLockOffBanner,
@@ -140,6 +92,7 @@ class DashboardViewData {
   final DashboardStats stats;
   final List<ItemRate> debouncedRates;
   final DateOnly? oldestStaleRateDate;
+  final bool defaultCategoryIsStale;
   final int overdueBannerCount;
   final String defaultItemCategory;
   final bool dbSuspect;
@@ -147,14 +100,14 @@ class DashboardViewData {
   final bool showAppLockOffBanner;
 }
 
-/// Manages Dashboard state via [UiState] and handles inline rate updates (Step 5, D68, D80, D81).
+/// Manages Dashboard state via [UiState] and handles inline rate updates (Step 5, D68, D80, D81, D99).
 class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
   @override
   UiState<DashboardViewData> build() {
     final today = ref.watch(todayProvider);
     final activeAsync = ref.watch(allActiveRecordsProvider);
-    final ratesAsync = ref.watch(debouncedDashboardRatesProvider);
-    final settings = ref.watch(appSettingsProvider).asData?.value;
+    final ratesAsync = ref.watch(currentRatesProvider);
+    final settingsAsync = ref.watch(appSettingsProvider);
 
     if (activeAsync.hasError) {
       return UiState.error(activeAsync.error.toString());
@@ -165,6 +118,7 @@ class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
 
     final activeRecords = activeAsync.asData?.value;
     final rates = ratesAsync.asData?.value;
+    final settings = settingsAsync.asData?.value;
 
     if (activeRecords == null || rates == null) {
       return const UiState.loading();
@@ -215,8 +169,7 @@ class DashboardNotifier extends Notifier<UiState<DashboardViewData>> {
     return null;
   }
 
-  /// Updates today's rate for a listed category (including first rate for Gold/Silver; D35, D68, D81).
-  /// Returns an inline validation error message, or `null` on success.
+  /// Updates today's rate for the default category (D35, D68, D81, D99).
   Future<String?> updateCategoryRate({
     required String category,
     required Money? rate,

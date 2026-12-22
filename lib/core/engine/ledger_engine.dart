@@ -3,24 +3,30 @@
 // ============================================================================
 // 1. NUMBERS: Money arithmetic extensions, mulDivRound, safe math, D52 converters
 // 2. DATES: addMonths, daysInMonth, daysBetween, getMonthsBetween,
-//    getCalendarMonthsAndDays, accrualEndDate
+//    getElapsedPeriod (D100), getRecordPeriod (D100), accrualEndDate
 // 3. ITEMS: fine weight, item value, lendable, totals, live item value, sub-form
-// 4. INTEREST AND PAYMENTS: calculateInterestForPeriod, monthly interest,
+// 4. INTEREST, ADVANCES AND PAYMENTS: calculateInterestForPeriod, monthly interest,
+//    principalAsOf, calculateTotalInterest, interestAsOf, earliestSettleDate (D92/D103),
 //    allocatePayment, reallocatePayments, checkPaymentInsert, checkPaymentDelete,
-//    legacyRuleTotalDue, calculateRecordFinancials, FinancialsSummaryFigures
-// 5. COLLATERAL AND RISK: usableRate, oldestStaleRateDate,
-//    computeCollateralOverdue, lastActivityDate, getOverdue, mergeOverdueRecords,
-//    overdueBannerCount, categoriesMissingRates, resolveProfitState
+//    checkAdvanceInsert (D92/D98), headroom helpers (D94), legacyRuleTotalDue,
+//    calculateRecordFinancials, FinancialsSummaryFigures
+// 5. COLLATERAL AND RISK: usableRate, oldestStaleRateDate, computeStaleRateInfo (D99),
+//    computeCollateralOverdue, getPastEndDateOverdue (D101/D102), mergeOverdueRecords,
+//    overdueBannerCount, categoriesMissingRates, resolveProfitState,
+//    summarizeLinkedLenders, linkedBorrowerLine (D96)
 // 6. AGGREGATES: getDashboard, getBorrowerReports, getLenderReports,
-//    getMonthlyInterest, getProfitReport (D74)
-// 7. IDS: prefix functions, formatDisplayId, parseSequence, nextSequence,
-//    accepted ID pattern checks
-// 8. DECISION RULES: shouldNotify, shouldRunAutomaticBackup (D42/D66),
-//    shouldShowBackupReminder (Step 10/D66), pinLockoutSchedule (D21)
+//    getMonthlyInterest, getProfitReport (D74), getMonthlyProfit,
+//    getMonthlyProfitReport (D103/D104)
+// 7. IDS: prefix functions (incl. advanceIdPrefix D92), formatDisplayId,
+//    parseSequence, nextSequence, accepted ID pattern checks
+// 8. DECISION RULES: shouldNotify, shouldRunAutomaticBackup (D42/D66/D106),
+//    shouldShowBackupReminder (Step 10/D66/D106), pinLockoutSchedule (D21),
+//    checkLedger / checkLedgerBatch (D90)
 // ============================================================================
 
 import 'dart:math' as math;
 
+import '../domain/advance.dart';
 import '../domain/caps.dart';
 import '../domain/dashboard_stats.dart';
 import '../domain/data_check.dart';
@@ -36,6 +42,7 @@ import '../domain/overdue.dart';
 import '../domain/party.dart';
 import '../domain/payment.dart';
 import '../domain/payment_check.dart';
+import '../domain/period.dart';
 import '../domain/record_type.dart';
 import '../domain/reports.dart';
 import '../domain/retired_id.dart';
@@ -505,24 +512,71 @@ int getHalfMonthsBetween(DateOnly start, DateOnly end) {
 }
 // endregion
 
-/// Returns exact calendar `(months, days)` elapsed from [start] to [end]
-/// using integer date arithmetic (zero `double`). Floors to `(0, 0)` if `end < start`.
+/// Display-only elapsed calendar period `(months, days)` (D100, §3.5).
+/// Largest whole months `m >= 0` with `addMonths(start, m) <= end`, then
+/// `daysBetween(addMonths(start, m), end)`. Never feeds any calculation.
+ElapsedPeriod getElapsedPeriod(DateOnly start, DateOnly end) {
+  if (end < start) return ElapsedPeriod.zero;
+  var m = (end.year - start.year) * 12 + (end.month - start.month);
+  while (m > 0 && addMonths(start, m) > end) {
+    m--;
+  }
+  final anchor = addMonths(start, m);
+  final days = daysBetween(anchor, end);
+  return ElapsedPeriod(months: m, days: days < 0 ? 0 : days);
+}
+
+/// Display-only period & charged half-months for opening amount and every advance (D100).
+/// Returns `null` for a SETTLED record with no `settledDate`.
+RecordPeriod? getRecordPeriod(LedgerRecord record, DateOnly target) {
+  final DateOnly end;
+  if (record.status == RecordStatus.settled) {
+    if (record.settledDate == null) return null;
+    end = accrualEndDate(record, record.settledDate!);
+  } else {
+    end = accrualEndDate(record, target);
+  }
+
+  final opening = getElapsedPeriod(record.startDate, end);
+  final openingHalfMonths = getHalfMonthsBetween(record.startDate, end);
+
+  final sortedAdvances = List<Advance>.from(record.advances)
+    ..sort((a, b) {
+      final dateCmp = a.date.compareTo(b.date);
+      if (dateCmp != 0) return dateCmp;
+      return parseNumericSequenceFromId(a.advanceId)
+          .compareTo(parseNumericSequenceFromId(b.advanceId));
+    });
+
+  final advanceRows = <AdvancePeriodRow>[
+    for (final adv in sortedAdvances)
+      adv.date > end
+          ? AdvancePeriodRow(
+              advanceId: adv.advanceId,
+              period: ElapsedPeriod.zero,
+              halfMonths: 0,
+            )
+          : AdvancePeriodRow(
+              advanceId: adv.advanceId,
+              period: getElapsedPeriod(adv.date, end),
+              halfMonths: getHalfMonthsBetween(adv.date, end),
+            ),
+  ];
+
+  return RecordPeriod(
+    opening: opening,
+    openingHalfMonths: openingHalfMonths,
+    advances: List.unmodifiable(advanceRows),
+  );
+}
+
+@Deprecated('Use getElapsedPeriod (D100) — remove after Batch E cleanup')
 ({int months, int days}) getCalendarMonthsAndDays(
   DateOnly start,
   DateOnly end,
 ) {
-  if (end < start) return (months: 0, days: 0);
-
-  var months = (end.year - start.year) * 12 + (end.month - start.month);
-  final dayDiff = end.day - start.day;
-  if (dayDiff >= 0) {
-    return (months: months, days: dayDiff);
-  }
-
-  months -= 1;
-  final anchor = addMonths(start, months);
-  final days = daysBetween(anchor, end);
-  return (months: months, days: days < 0 ? 0 : days);
+  final p = getElapsedPeriod(start, end);
+  return (months: p.months, days: p.days);
 }
 
 /// Effective accrual end date: `min(endDate, target, addMonths(startDate, 600))`.
@@ -613,6 +667,74 @@ Money calculateMonthlyInterestAmount(Money principal, int rateBp) {
   return calculateInterestForPeriod(principal, rateBp, 2);
 }
 
+/// Opening amount plus every advance dated on or before [date] (D92).
+Money principalAsOf(LedgerRecord record, DateOnly date) {
+  var total = record.principalAmount.paise;
+  for (final adv in record.advances) {
+    if (adv.date <= date) {
+      total = safeAdd(total, adv.amount.paise);
+    }
+  }
+  return Money(total);
+}
+
+/// Opening amount plus ALL advances on [record] regardless of date (D92).
+Money _totalRecordPrincipal(LedgerRecord record) {
+  var total = record.principalAmount.paise;
+  for (final adv in record.advances) {
+    total = safeAdd(total, adv.amount.paise);
+  }
+  return Money(total);
+}
+
+/// Layered interest across opening amount + every advance from its own date to
+/// `accrualEndDate(record, target)` (D92). Each layer has its own single rounding step.
+Money calculateTotalInterest(LedgerRecord record, DateOnly target) {
+  final effEnd = accrualEndDate(record, target);
+  final openingHalf = getHalfMonthsBetween(record.startDate, effEnd);
+  var totalPaise = calculateInterestForPeriod(
+    record.principalAmount,
+    record.interestRate,
+    openingHalf,
+  ).paise;
+
+  for (final adv in record.advances) {
+    if (adv.date > effEnd) continue;
+    final advHalf = getHalfMonthsBetween(adv.date, effEnd);
+    final advInt = calculateInterestForPeriod(
+      adv.amount,
+      record.interestRate,
+      advHalf,
+    );
+    totalPaise = safeAdd(totalPaise, advInt.paise);
+  }
+
+  return Money(totalPaise);
+}
+
+/// Interest charged on [record] up to [date] for Monthly Profit & Loss (D103).
+/// Never uses the settled fast path; stops accrual at `settledDate` on SETTLED records.
+Money interestAsOf(LedgerRecord record, DateOnly date) {
+  if (date < record.startDate) return Money.zero;
+  if (record.status == RecordStatus.settled && record.settledDate != null) {
+    final effDate = date < record.settledDate! ? date : record.settledDate!;
+    return calculateTotalInterest(record, effDate);
+  }
+  return calculateTotalInterest(record, date);
+}
+
+/// Earliest valid `Settled on` date: latest of startDate, latest payment, latest advance (D92).
+DateOnly earliestSettleDate(LedgerRecord record) {
+  var latest = record.startDate;
+  for (final p in record.payments) {
+    if (p.date > latest) latest = p.date;
+  }
+  for (final a in record.advances) {
+    if (a.date > latest) latest = a.date;
+  }
+  return latest;
+}
+
 /// Payment split into interest and principal components.
 typedef PaymentSplit = ({
   Money interestPaid,
@@ -662,6 +784,9 @@ int parseNumericSequenceFromId(String id) {
   if (id.startsWith('PAY') && id.length > 7) {
     return int.tryParse(id.substring(7)) ?? 0;
   }
+  if (id.startsWith('ADV') && id.length > 7) {
+    return int.tryParse(id.substring(7)) ?? 0;
+  }
   if (id.startsWith('CUST-') && id.length > 5) {
     return int.tryParse(id.substring(5)) ?? 0;
   }
@@ -695,13 +820,7 @@ List<Payment> reallocatePayments(LedgerRecord record) {
   final result = <Payment>[];
 
   for (final p in sortedPayments) {
-    final accrualEnd = accrualEndDate(record, p.date);
-    final halfMonths = getHalfMonthsBetween(record.startDate, accrualEnd);
-    final accruedInterest = calculateInterestForPeriod(
-      record.principalAmount,
-      record.interestRate,
-      halfMonths,
-    );
+    final accruedInterest = calculateTotalInterest(record, p.date);
     final outstandingInterest = accruedInterest - allocatedInterestSoFar;
     final split = allocatePayment(
       paymentAmount: p.amount,
@@ -745,8 +864,11 @@ Financials calculateRecordFinancials(LedgerRecord record, DateOnly targetDate) {
     // Case 1: calculatedInterest stored (write-off appears as totalDue)
     if (record.calculatedInterest != null) {
       final totalInterest = record.calculatedInterest!;
+      final totalPrincipal = record.settledDate != null
+          ? principalAsOf(record, record.settledDate!)
+          : _totalRecordPrincipal(record);
       final rawOutstandingInterest = totalInterest - sums.interestPaid;
-      final rawOutstandingPrincipal = record.principalAmount - sums.principalPaid;
+      final rawOutstandingPrincipal = totalPrincipal - sums.principalPaid;
       final net = rawOutstandingInterest + rawOutstandingPrincipal;
       final totalDue = net.isNegative ? Money.zero : net;
       final overpaymentAmount = net.isNegative ? -net : Money.zero;
@@ -780,7 +902,7 @@ Financials calculateRecordFinancials(LedgerRecord record, DateOnly targetDate) {
     }
 
     // Case 3: both calculatedInterest and settledDate null
-    final net = record.principalAmount - sums.principalPaid;
+    final net = _totalRecordPrincipal(record) - sums.principalPaid;
     final totalDue = net.isNegative ? Money.zero : net;
     final overpaymentAmount = net.isNegative ? -net : Money.zero;
     return Financials(
@@ -822,6 +944,7 @@ Financials calculateLedgerRowFinancials(LedgerRow row, DateOnly targetDate) {
     createdAt: 0,
     updatedAt: 0,
     payments: row.payments,
+    advances: row.advances,
   );
   return calculateRecordFinancials(synthetic, targetDate);
 }
@@ -833,16 +956,11 @@ Financials _calculateActiveFinancialsWithSums(
   Money principalPaid,
   Money totalPaid,
 ) {
-  final accrualEnd = accrualEndDate(record, targetDate);
-  final halfMonths = getHalfMonthsBetween(record.startDate, accrualEnd);
-  final totalInterest = calculateInterestForPeriod(
-    record.principalAmount,
-    record.interestRate,
-    halfMonths,
-  );
+  final totalInterest = calculateTotalInterest(record, targetDate);
+  final principalToDate = principalAsOf(record, targetDate);
 
   final rawOutstandingInterest = totalInterest - interestPaid;
-  final rawOutstandingPrincipal = record.principalAmount - principalPaid;
+  final rawOutstandingPrincipal = principalToDate - principalPaid;
   final netOutstanding = rawOutstandingInterest + rawOutstandingPrincipal;
 
   final totalDue = netOutstanding.isNegative ? Money.zero : netOutstanding;
@@ -867,9 +985,11 @@ Financials _calculateActiveFinancialsWithSums(
   );
 }
 
-/// Complete engine figures for RecordDetailScreen's Financials Summary (Step 1, Step 7).
+/// Complete engine figures for RecordDetailScreen's Financials Summary (Step 1, Step 7, D92).
 typedef FinancialsSummaryFigures = ({
   Financials financials,
+  Money totalPrincipal,
+  Money advancesTotal,
   Money monthlyInterest,
   Money totalObligation,
   Money? writtenOffAmount,
@@ -882,9 +1002,15 @@ FinancialsSummaryFigures computeFinancialsSummary(
   DateOnly today,
 ) {
   final fin = calculateRecordFinancials(record, today);
+  final effectivePrincipal = record.status == RecordStatus.settled
+      ? (record.settledDate != null
+          ? principalAsOf(record, record.settledDate!)
+          : _totalRecordPrincipal(record))
+      : principalAsOf(record, today);
+  final advancesTotal = effectivePrincipal - record.principalAmount;
   final monthlyInterest =
-      calculateMonthlyInterestAmount(record.principalAmount, record.interestRate);
-  final totalObligation = record.principalAmount + fin.totalInterest;
+      calculateMonthlyInterestAmount(effectivePrincipal, record.interestRate);
+  final totalObligation = effectivePrincipal + fin.totalInterest;
   final writtenOffAmount =
       record.status == RecordStatus.settled && fin.totalDue > Money.zero
           ? fin.totalDue
@@ -905,6 +1031,8 @@ FinancialsSummaryFigures computeFinancialsSummary(
 
   return (
     financials: fin,
+    totalPrincipal: effectivePrincipal,
+    advancesTotal: advancesTotal,
     monthlyInterest: monthlyInterest,
     totalObligation: totalObligation,
     writtenOffAmount: writtenOffAmount,
@@ -1011,15 +1139,15 @@ PaymentCheckResult checkPaymentInsert({
     return PaymentCheckResult.ok;
   }
 
-  // Positive draft check: overpays (D55 incremental excess only)
+  // Positive draft check: overpays (D55 incremental excess only, D92 principalAsOf)
   final withoutDraft = reallocatePayments(record);
   final withoutExcessAfter = <Money>[];
   var cumWithout = Money.zero;
   for (final p in withoutDraft) {
     cumWithout += p.principalPaid;
-    final excessWithout = cumWithout > record.principalAmount
-        ? cumWithout - record.principalAmount
-        : Money.zero;
+    final prinAtDate = principalAsOf(record, p.date);
+    final excessWithout =
+        cumWithout > prinAtDate ? cumWithout - prinAtDate : Money.zero;
     withoutExcessAfter.add(excessWithout);
   }
 
@@ -1028,13 +1156,7 @@ PaymentCheckResult checkPaymentInsert({
   var existingIdx = 0;
 
   for (final p in replayedPayments) {
-    final accrualEnd = accrualEndDate(record, p.date);
-    final halfMonths = getHalfMonthsBetween(record.startDate, accrualEnd);
-    final accruedInterest = calculateInterestForPeriod(
-      record.principalAmount,
-      record.interestRate,
-      halfMonths,
-    );
+    final accruedInterest = calculateTotalInterest(record, p.date);
     final outstandingInterest = accruedInterest - allocatedInterestSoFar;
     final split = allocatePayment(
       paymentAmount: p.amount,
@@ -1043,8 +1165,9 @@ PaymentCheckResult checkPaymentInsert({
     allocatedInterestSoFar += split.interestPaid;
     cumulativePrincipalPaid += split.principalPaid;
 
-    final excessWith = cumulativePrincipalPaid > record.principalAmount
-        ? cumulativePrincipalPaid - record.principalAmount
+    final prinAtDate = principalAsOf(record, p.date);
+    final excessWith = cumulativePrincipalPaid > prinAtDate
+        ? cumulativePrincipalPaid - prinAtDate
         : Money.zero;
 
     if (identical(p, draft)) {
@@ -1115,6 +1238,160 @@ PaymentDeleteResult checkPaymentDelete({
   return PaymentDeleteResult.ok;
 }
 
+/// Dry-run check for adding an advance in exact normative order (D92, D98).
+AdvanceCheckResult checkAdvanceInsert({
+  required LedgerRecord record,
+  required DateOnly date,
+  required DateOnly today,
+  Money? enteredAmount,
+  bool hasExtraDecimals = false,
+}) {
+  // 1. notPositive
+  if (enteredAmount == null && !hasExtraDecimals) {
+    return const AdvanceCheckResult(AdvanceCheck.notPositive);
+  }
+  if (enteredAmount != null && enteredAmount <= Money.zero) {
+    return const AdvanceCheckResult(AdvanceCheck.notPositive);
+  }
+
+  // 2. tooManyDecimals
+  if (hasExtraDecimals) {
+    return const AdvanceCheckResult(AdvanceCheck.tooManyDecimals);
+  }
+
+  // 3. tooLarge
+  if (enteredAmount!.paise > LedgerCaps.maxAdvancePaise) {
+    return const AdvanceCheckResult(AdvanceCheck.tooLarge);
+  }
+
+  // 4. principalTooLarge (opening + all existing advances + draft <= ₹100 crore)
+  final currentTotal = _totalRecordPrincipal(record);
+  final roomPaise =
+      math.max(0, LedgerCaps.maxPrincipalPaise - currentTotal.paise);
+  if (enteredAmount.paise > roomPaise) {
+    return AdvanceCheckResult(
+      AdvanceCheck.principalTooLarge,
+      room: Money(roomPaise),
+    );
+  }
+
+  // 5. beforeStart
+  if (date < record.startDate) {
+    return const AdvanceCheckResult(AdvanceCheck.beforeStart);
+  }
+
+  // 6. inFuture
+  if (date > today) {
+    return const AdvanceCheckResult(AdvanceCheck.inFuture);
+  }
+
+  // 7. afterEnd
+  if (record.endDate != null && date > record.endDate!) {
+    return const AdvanceCheckResult(AdvanceCheck.afterEnd);
+  }
+
+  // 8. refundDependency (D98): any refund stops being covered on its date
+  if (record.payments.any((p) => p.amount.isNegative)) {
+    final draftAdv = Advance.draft(
+      recordId: record.id,
+      amount: enteredAmount,
+      date: date,
+    );
+    final withAdvance = record.copyWith(
+      advances: [...record.advances, draftAdv],
+    );
+    final sortedPayments = List<Payment>.from(record.payments)
+      ..sort((a, b) {
+        final c = a.date.compareTo(b.date);
+        if (c != 0) return c;
+        return parseNumericSequenceFromId(a.paymentId)
+            .compareTo(parseNumericSequenceFromId(b.paymentId));
+      });
+
+    final priorPayments = <Payment>[];
+    for (final p in sortedPayments) {
+      if (p.amount.isNegative) {
+        final beforeRefundRec = withAdvance.copyWith(payments: priorPayments);
+        final reallocatedPrior = reallocatePayments(beforeRefundRec);
+        final finBeforeRefund = calculateRecordFinancials(
+          beforeRefundRec.copyWith(payments: reallocatedPrior),
+          p.date,
+        );
+        final refundMagnitude = -p.amount;
+        if (finBeforeRefund.overpaymentAmount < refundMagnitude) {
+          return AdvanceCheckResult(
+            AdvanceCheck.refundDependency,
+            onDate: p.date,
+          );
+        }
+      }
+      priorPayments.add(p);
+    }
+  }
+
+  return const AdvanceCheckResult(AdvanceCheck.ok);
+}
+
+/// Live collateral headroom for Add Advance dialog (D94).
+/// Returns `null` when [record] has no items.
+LendableHeadroom? calculateLendableHeadroom(
+  LedgerRecord record,
+  List<ItemRate> rates,
+  DateOnly today,
+) {
+  if (record.items.isEmpty) return null;
+  final rateMap = _buildUsableRateMap(rates);
+  var lendableTodayPaise = 0;
+  for (final item in record.items) {
+    final rate = rateMap[item.itemCategory.trim().toLowerCase()];
+    final itemLendable = rate != null
+        ? calculateLendable(liveItemValue(item, rate), item.lendPercentageBp)
+        : item.lendableAmount;
+    lendableTodayPaise = safeAdd(lendableTodayPaise, itemLendable.paise);
+  }
+  final lendableToday = Money(lendableTodayPaise);
+  final owedToday = calculateRecordFinancials(record, today).totalDue;
+  return LendableHeadroom(
+    lendableToday: lendableToday,
+    owedToday: owedToday,
+    headroom: lendableToday - owedToday,
+  );
+}
+
+/// Amount by which an advance takes `owedToday + amount` over `lendableToday` (D94).
+Money overLendableBy(LendableHeadroom? headroomInfo, Money amount) {
+  if (headroomInfo == null) return Money.zero;
+  final excess = (headroomInfo.owedToday + amount) - headroomInfo.lendableToday;
+  return excess.isPositive ? excess : Money.zero;
+}
+
+/// Amount by which a new record's principal exceeds the sum of its items' lendableAmount (D94).
+Money overLendableForNewRecord(
+  Money principal,
+  Iterable<LedgerItem> items,
+) {
+  final list = items.toList();
+  if (list.isEmpty) return Money.zero;
+  var totalLendablePaise = 0;
+  for (final item in list) {
+    totalLendablePaise = safeAdd(totalLendablePaise, item.lendableAmount.paise);
+  }
+  final excess = principal - Money(totalLendablePaise);
+  return excess.isPositive ? excess : Money.zero;
+}
+
+/// Helper for draft item lists (`ItemDraft`) on AddRecord sheet before domain `LedgerItem`s exist (D94).
+Money overLendableForAmounts(
+  Money principal,
+  Iterable<Money> itemLendableAmounts,
+) {
+  final list = itemLendableAmounts.toList();
+  if (list.isEmpty) return Money.zero;
+  final totalLendable = list.sum();
+  final excess = principal - totalLendable;
+  return excess.isPositive ? excess : Money.zero;
+}
+
 // ============================================================================
 // 5. COLLATERAL AND RISK
 // ============================================================================
@@ -1174,6 +1451,36 @@ DateOnly? oldestStaleRateDate(List<ItemRate> currentRates, DateOnly today) {
     }
   }
   return hasStale ? oldest : null;
+}
+
+/// Stale-rate banner evaluation including whether `defaultItemCategory` is stale (D99).
+({DateOnly? oldestStaleDate, bool defaultCategoryIsStale}) computeStaleRateInfo(
+  List<ItemRate> currentRates,
+  DateOnly today, {
+  required String defaultItemCategory,
+}) {
+  DateOnly? oldest;
+  var hasStale = false;
+  var defaultStale = false;
+  final defaultLower = defaultItemCategory.trim().toLowerCase();
+
+  for (final r in currentRates) {
+    final isStale = r.effectiveDate < today || r.ratePerUnit <= Money.zero;
+    if (isStale) {
+      hasStale = true;
+      if (r.itemCategory.trim().toLowerCase() == defaultLower) {
+        defaultStale = true;
+      }
+    }
+    if (oldest == null || r.effectiveDate < oldest) {
+      oldest = r.effectiveDate;
+    }
+  }
+
+  return (
+    oldestStaleDate: hasStale ? oldest : null,
+    defaultCategoryIsStale: hasStale && defaultStale,
+  );
 }
 
 /// Computes collection risks across all ACTIVE Borrower records (§3.3).
@@ -1399,9 +1706,9 @@ List<CollectionAlert> alertsFromRisks(List<RecordRisk> risks) {
 List<CollectionAlert> computeCollectionAlerts(List<RecordRisk> risks) =>
     alertsFromRisks(risks);
 
-/// Collateral-based overdue check across ACTIVE Borrower AND Lender records (§3.3, D80).
-/// Populates `lastActivityDate`, `totalDueToday`, `collateralValueToday`, and
-/// `totalDueIn2Months` for every flagged record.
+/// Collateral-based overdue check across ACTIVE Borrower AND Lender records (§3.3, D80, D102).
+/// Populates `endDate`, `totalDueToday`, `interestOwedToday`, `collateralValueToday`,
+/// `shortfallToday`, and `totalDueIn2Months` for every flagged record.
 List<OverdueRecord> computeCollateralOverdue(
   List<LedgerRecord> records,
   List<ItemRate> rates,
@@ -1444,14 +1751,20 @@ List<OverdueRecord> computeCollateralOverdue(
       sums.totalPaid,
     );
 
+    final shortfall = fin.totalDue > currentVal
+        ? fin.totalDue - currentVal
+        : Money.zero;
+
     if (currentVal <= fin.totalDue) {
       overdue.add(
         OverdueRecord(
           record: record,
           reasons: const [OverdueReason.collateralBreachedNow],
-          lastActivityDate: lastActivityDate(record),
+          endDate: record.endDate,
           totalDueToday: fin.totalDue,
+          interestOwedToday: fin.outstandingInterest,
           collateralValueToday: currentVal,
+          shortfallToday: shortfall,
           totalDueIn2Months: projFin.totalDue,
         ),
       );
@@ -1463,9 +1776,11 @@ List<OverdueRecord> computeCollateralOverdue(
         OverdueRecord(
           record: record,
           reasons: const [OverdueReason.collateralProjected2Months],
-          lastActivityDate: lastActivityDate(record),
+          endDate: record.endDate,
           totalDueToday: fin.totalDue,
+          interestOwedToday: fin.outstandingInterest,
           collateralValueToday: currentVal,
+          shortfallToday: shortfall,
           totalDueIn2Months: projFin.totalDue,
         ),
       );
@@ -1475,39 +1790,27 @@ List<OverdueRecord> computeCollateralOverdue(
   return overdue;
 }
 
-/// Latest payment date, or `startDate` if no payments exist.
-DateOnly lastActivityDate(LedgerRecord record) {
-  if (record.payments.isEmpty) return record.startDate;
-  var latest = record.startDate;
-  for (final p in record.payments) {
-    if (p.date > latest) latest = p.date;
-  }
-  return latest;
-}
-
-/// Activity-based overdue evaluation (default 30+ days without payment activity, D80).
-List<OverdueRecord> getOverdue(
+/// ACTIVE Borrower & Lender records whose `endDate < today` and `totalDue > 0` (D102).
+/// Takes no threshold and reads no payment or advance date (D101).
+List<OverdueRecord> getPastEndDateOverdue(
   List<LedgerRecord> records,
-  DateOnly today, {
-  int thresholdDays = 30,
-}) {
+  DateOnly today,
+) {
   final overdue = <OverdueRecord>[];
   for (final r in records) {
     if (!r.status.isActive) continue;
-    final lastAct = lastActivityDate(r);
-    final diff = daysBetween(lastAct, today);
-    if (diff >= thresholdDays) {
-      final fin = calculateRecordFinancials(r, today);
-      overdue.add(
-        OverdueRecord(
-          record: r,
-          reasons: const [OverdueReason.noActivity],
-          daysWithoutActivity: diff,
-          lastActivityDate: lastAct,
-          totalDueToday: fin.totalDue,
-        ),
-      );
-    }
+    if (r.endDate == null || !(r.endDate! < today)) continue;
+    final fin = calculateRecordFinancials(r, today);
+    if (fin.totalDue <= Money.zero) continue;
+    overdue.add(
+      OverdueRecord(
+        record: r,
+        reasons: const [OverdueReason.pastEndDate],
+        endDate: r.endDate,
+        totalDueToday: fin.totalDue,
+        interestOwedToday: fin.outstandingInterest,
+      ),
+    );
   }
   return overdue;
 }
@@ -1518,25 +1821,27 @@ int _overdueReasonRank(OverdueReason r) {
       return 0;
     case OverdueReason.collateralProjected2Months:
       return 1;
-    case OverdueReason.noActivity:
+    case OverdueReason.pastEndDate:
       return 2;
   }
 }
 
-/// Merges activity-based and collateral-based overdue lists into one row per record,
-/// preserving ALL active reasons (ordered by severity) and all D80 engine figures.
+/// Merges overdue lists into one row per record, preserving ALL active reasons
+/// (ordered by severity) and all D80 / D102 engine figures.
 List<OverdueRecord> mergeOverdueRecords(
-  List<OverdueRecord> activityBased,
-  List<OverdueRecord> collateralBased,
-) {
+  List<OverdueRecord> pastEndBased,
+  List<OverdueRecord> collateralBased, {
+  List<ItemRate>? rates,
+}) {
   final byId = <String,
       ({
         LedgerRecord record,
         Set<OverdueReason> reasons,
-        int days,
-        DateOnly? lastActivity,
+        DateOnly? endDate,
         Money totalDueToday,
+        Money interestOwedToday,
         Money? collateralValueToday,
+        Money? shortfallToday,
         Money? totalDueIn2Months,
       })>{};
 
@@ -1546,10 +1851,11 @@ List<OverdueRecord> mergeOverdueRecords(
       byId[o.record.id] = (
         record: o.record,
         reasons: {...o.reasons},
-        days: o.daysWithoutActivity,
-        lastActivity: o.lastActivityDate ?? lastActivityDate(o.record),
+        endDate: o.endDate ?? o.record.endDate,
         totalDueToday: o.totalDueToday,
+        interestOwedToday: o.interestOwedToday,
         collateralValueToday: o.collateralValueToday,
+        shortfallToday: o.shortfallToday,
         totalDueIn2Months: o.totalDueIn2Months,
       );
     } else {
@@ -1557,50 +1863,82 @@ List<OverdueRecord> mergeOverdueRecords(
       byId[o.record.id] = (
         record: existing.record,
         reasons: existing.reasons,
-        days: math.max(existing.days, o.daysWithoutActivity),
-        lastActivity: existing.lastActivity ?? o.lastActivityDate,
+        endDate: existing.endDate ?? o.endDate ?? existing.record.endDate,
         totalDueToday: o.collateralValueToday != null
             ? o.totalDueToday
-            : existing.totalDueToday,
+            : (existing.totalDueToday.isZero
+                ? o.totalDueToday
+                : existing.totalDueToday),
+        interestOwedToday: o.interestOwedToday.isPositive
+            ? o.interestOwedToday
+            : existing.interestOwedToday,
         collateralValueToday:
             o.collateralValueToday ?? existing.collateralValueToday,
+        shortfallToday: o.shortfallToday ?? existing.shortfallToday,
         totalDueIn2Months: o.totalDueIn2Months ?? existing.totalDueIn2Months,
       );
     }
   }
 
-  for (final o in activityBased) {
+  for (final o in pastEndBased) {
     addItem(o);
   }
   for (final o in collateralBased) {
     addItem(o);
   }
 
+  final rateMap = rates != null ? _buildUsableRateMap(rates) : null;
+
   return byId.values.map((entry) {
     final sortedReasons = entry.reasons.toList()
       ..sort((a, b) => _overdueReasonRank(a).compareTo(_overdueReasonRank(b)));
+
+    var collateralVal = entry.collateralValueToday;
+    var shortfall = entry.shortfallToday;
+    if (collateralVal == null &&
+        rateMap != null &&
+        entry.record.items.isNotEmpty) {
+      var hasMissingRate = false;
+      var currentValPaise = 0;
+      for (final item in entry.record.items) {
+        final rate = rateMap[item.itemCategory.trim().toLowerCase()];
+        if (rate == null) {
+          hasMissingRate = true;
+          break;
+        }
+        currentValPaise =
+            safeAdd(currentValPaise, liveItemValue(item, rate).paise);
+      }
+      if (!hasMissingRate) {
+        collateralVal = Money(currentValPaise);
+        shortfall = entry.totalDueToday > collateralVal
+            ? entry.totalDueToday - collateralVal
+            : Money.zero;
+      }
+    }
+
     return OverdueRecord(
       record: entry.record,
       reasons: sortedReasons,
-      daysWithoutActivity: entry.days,
-      lastActivityDate: entry.lastActivity,
+      endDate: entry.endDate,
       totalDueToday: entry.totalDueToday,
-      collateralValueToday: entry.collateralValueToday,
+      interestOwedToday: entry.interestOwedToday,
+      collateralValueToday: collateralVal,
+      shortfallToday: shortfall,
       totalDueIn2Months: entry.totalDueIn2Months,
     );
   }).toList();
 }
 
-/// Authoritative Dashboard overdue banner count (D59): one per unique overdue record.
+/// Authoritative Dashboard overdue banner count (D59, D101, D102): one per unique overdue record.
 int overdueBannerCount(
   List<LedgerRecord> records,
   List<ItemRate> rates,
-  DateOnly today, {
-  int thresholdDays = 30,
-}) {
-  final activity = getOverdue(records, today, thresholdDays: thresholdDays);
+  DateOnly today,
+) {
+  final pastEnd = getPastEndDateOverdue(records, today);
   final collateral = computeCollateralOverdue(records, rates, today);
-  return mergeOverdueRecords(activity, collateral).length;
+  return mergeOverdueRecords(pastEnd, collateral, rates: rates).length;
 }
 
 ({
@@ -1632,15 +1970,18 @@ ProfitState resolveProfitState({
   required DateOnly today,
   LedgerRecord? linkedRecord,
   List<LedgerRecord>? allRecords,
+  List<LedgerRecord>? dealRecords,
 }) {
   final targetId = lenderRecord.linkedRecordId;
   if (targetId == null) {
     return const NoProfit();
   }
 
+  final sourceRecords = dealRecords ?? allRecords;
+
   var linked = linkedRecord;
-  if (linked == null && allRecords != null) {
-    for (final r in allRecords) {
+  if (linked == null && sourceRecords != null) {
+    for (final r in sourceRecords) {
       if (r.id == targetId && r.type == RecordType.borrower) {
         linked = r;
         break;
@@ -1652,8 +1993,8 @@ ProfitState resolveProfitState({
   }
 
   final dealLenders = <LedgerRecord>[];
-  if (allRecords != null) {
-    for (final r in allRecords) {
+  if (sourceRecords != null) {
+    for (final r in sourceRecords) {
       if (r.type == RecordType.lender && r.linkedRecordId == linked.id) {
         dealLenders.add(r);
       }
@@ -1684,6 +2025,93 @@ ProfitState resolveProfitState({
       : InterimProfit(dealAccruedProfit, lenderRecordCount: dealLenders.length);
 }
 
+/// Summarizes all Lender records linked to [borrowerRecord] of every status (D96, §3.4).
+LinkedLenderState summarizeLinkedLenders({
+  required LedgerRecord borrowerRecord,
+  required List<LedgerRecord> lenderRecords,
+  required Map<String, Lender> lendersById,
+  required DateOnly today,
+}) {
+  final matching = [
+    for (final r in lenderRecords)
+      if (r.type == RecordType.lender && r.linkedRecordId == borrowerRecord.id)
+        r,
+  ]..sort((a, b) {
+      final dateCmp = a.startDate.compareTo(b.startDate);
+      if (dateCmp != 0) return dateCmp;
+      final seqA = a.txnSeq > 0 ? a.txnSeq : parseNumericSequenceFromId(a.transactionId);
+      final seqB = b.txnSeq > 0 ? b.txnSeq : parseNumericSequenceFromId(b.transactionId);
+      final seqCmp = seqA.compareTo(seqB);
+      if (seqCmp != 0) return seqCmp;
+      return a.id.compareTo(b.id);
+    });
+
+  if (matching.isEmpty) return LinkedLenderState.empty;
+
+  final rows = <LinkedLenderRowData>[];
+  var openCount = 0;
+  var openDuePaise = 0;
+
+  for (final lr in matching) {
+    final lender = lr.lenderId != null ? lendersById[lr.lenderId!] : null;
+    final fin = calculateRecordFinancials(lr, today);
+    final isActive = lr.status.isActive;
+    final dueToday = isActive ? fin.totalDue : Money.zero;
+    final writtenOff = isActive ? Money.zero : fin.totalDue;
+    if (isActive) {
+      openCount++;
+      openDuePaise = safeAdd(openDuePaise, dueToday.paise);
+    }
+    var pledgedCount = 0;
+    for (final item in lr.items) {
+      if (item.sourceItemId != null && item.sourceItemId!.isNotEmpty) {
+        pledgedCount++;
+      }
+    }
+    rows.add(
+      LinkedLenderRowData(
+        recordId: lr.id,
+        transactionId: lr.transactionId,
+        lenderId: lr.lenderId ?? '',
+        lenderName: lender?.name ?? '',
+        lenderDisplayId: lender?.displayId ?? '',
+        status: lr.status,
+        settledDate: lr.settledDate,
+        dueToday: dueToday,
+        writtenOff: writtenOff,
+        pledgedItemCount: pledgedCount,
+      ),
+    );
+  }
+
+  return LinkedLenderState(
+    rows: List.unmodifiable(rows),
+    linkedCount: rows.length,
+    openCount: openCount,
+    openDueToday: Money(openDuePaise),
+  );
+}
+
+/// Resolves minimal linked Borrower display metadata for a Lender record (D96, §3.4).
+LinkedBorrowerInfo? linkedBorrowerLine({
+  required LedgerRecord lenderRecord,
+  LedgerRecord? borrowerRecord,
+}) {
+  final linkId = lenderRecord.linkedRecordId;
+  if (linkId == null || linkId.isEmpty) return null;
+  if (borrowerRecord == null ||
+      borrowerRecord.id != linkId ||
+      borrowerRecord.type != RecordType.borrower) {
+    return null;
+  }
+  return LinkedBorrowerInfo(
+    recordId: borrowerRecord.id,
+    transactionId: borrowerRecord.transactionId,
+    status: borrowerRecord.status,
+    settledDate: borrowerRecord.settledDate,
+  );
+}
+
 // ============================================================================
 // 6. AGGREGATES
 // ============================================================================
@@ -1706,7 +2134,7 @@ DashboardStats getDashboard(List<LedgerRecord> records, DateOnly today) {
     if (r.type == RecordType.borrower) {
       activeBorrowerCount++;
       totalPrincipalLentPaise =
-          safeAdd(totalPrincipalLentPaise, r.principalAmount.paise);
+          safeAdd(totalPrincipalLentPaise, principalAsOf(r, today).paise);
       borrowerInterestPaise =
           safeAdd(borrowerInterestPaise, fin.totalInterest.paise);
       borrowerTotalDuePaise =
@@ -1714,7 +2142,7 @@ DashboardStats getDashboard(List<LedgerRecord> records, DateOnly today) {
     } else {
       activeLenderCount++;
       totalPrincipalBorrowedPaise =
-          safeAdd(totalPrincipalBorrowedPaise, r.principalAmount.paise);
+          safeAdd(totalPrincipalBorrowedPaise, principalAsOf(r, today).paise);
       lenderInterestPaise =
           safeAdd(lenderInterestPaise, fin.totalInterest.paise);
       lenderTotalDuePaise = safeAdd(lenderTotalDuePaise, fin.totalDue.paise);
@@ -1757,7 +2185,7 @@ List<BorrowerReport> getBorrowerReports(
     var isOverdue = false;
 
     for (final r in bRecords) {
-      totalPrinPaise = safeAdd(totalPrinPaise, r.principalAmount.paise);
+      totalPrinPaise = safeAdd(totalPrinPaise, principalAsOf(r, today).paise);
       final fin = calculateRecordFinancials(r, today);
       totalIntPaise = safeAdd(totalIntPaise, fin.totalInterest.paise);
       totalPaidPaise = safeAdd(totalPaidPaise, fin.totalPaid.paise);
@@ -1811,7 +2239,7 @@ List<LenderReport> getLenderReports(
     var isOverdue = false;
 
     for (final r in lRecords) {
-      totalPrinPaise = safeAdd(totalPrinPaise, r.principalAmount.paise);
+      totalPrinPaise = safeAdd(totalPrinPaise, principalAsOf(r, today).paise);
       final fin = calculateRecordFinancials(r, today);
       totalIntPaise = safeAdd(totalIntPaise, fin.totalInterest.paise);
       totalPaidPaise = safeAdd(totalPaidPaise, fin.totalPaid.paise);
@@ -1916,6 +2344,288 @@ List<MonthlyEarning> getMonthlyInterestFromRows(
         );
       }(),
   ];
+}
+
+DateOnly _dayBeforeMonth(int year, int month) {
+  if (month == 1) return DateOnly(year - 1, 12, 31);
+  final prevMonth = month - 1;
+  return DateOnly(year, prevMonth, daysInMonth(year, prevMonth));
+}
+
+int _yearMonthIndex(int year, int month) => year * 12 + (month - 1);
+
+({int year, int month}) _yearMonthFromIndex(int index) {
+  final y = _floorDiv12(index);
+  final m = index - y * 12 + 1;
+  return (year: y, month: m);
+}
+
+/// Accrual monthly profit & loss for one calendar month `(year, month)` (D103, D104).
+MonthlyProfit getMonthlyProfit(
+  List<LedgerRecord> records,
+  int year,
+  int month,
+  DateOnly today,
+) {
+  final monthStart = DateOnly(year, month, 1);
+  final isPartial = year == today.year && month == today.month;
+  if (monthStart > today) {
+    return MonthlyProfit(
+      year: year,
+      month: month,
+      interestEarned: Money.zero,
+      interestCost: Money.zero,
+      interestMargin: Money.zero,
+      writtenOff: Money.zero,
+      lenderWaived: Money.zero,
+      profit: Money.zero,
+      isPartialMonth: false,
+    );
+  }
+
+  final monthEnd = DateOnly(year, month, daysInMonth(year, month));
+  final periodEnd = monthEnd < today ? monthEnd : today;
+  final dayBefore = _dayBeforeMonth(year, month);
+
+  var earnedPaise = 0;
+  var costPaise = 0;
+  var writtenOffPaise = 0;
+  var lenderWaivedPaise = 0;
+
+  for (final rec in records) {
+    if (rec.status.isSettled && rec.settledDate == null) continue;
+    if (rec.startDate > periodEnd) continue;
+    if (rec.status.isSettled && rec.settledDate! < monthStart) continue;
+    if (rec.status.isActive && rec.endDate != null && rec.endDate! < monthStart) {
+      continue;
+    }
+
+    final settledInMonth = rec.status.isSettled &&
+        rec.settledDate!.year == year &&
+        rec.settledDate!.month == month;
+
+    var chargedPaise = safeSubtract(
+      interestAsOf(rec, periodEnd).paise,
+      interestAsOf(rec, dayBefore).paise,
+    );
+
+    if (settledInMonth && rec.calculatedInterest != null) {
+      final atSettled = interestAsOf(rec, rec.settledDate!).paise;
+      final trueUp = safeSubtract(rec.calculatedInterest!.paise, atSettled);
+      chargedPaise = safeAdd(chargedPaise, trueUp);
+    }
+
+    if (rec.type.isBorrower) {
+      earnedPaise = safeAdd(earnedPaise, chargedPaise);
+    } else {
+      costPaise = safeAdd(costPaise, chargedPaise);
+    }
+
+    if (settledInMonth) {
+      final fin = calculateRecordFinancials(rec, rec.settledDate!);
+      if (rec.type.isBorrower) {
+        writtenOffPaise = safeAdd(writtenOffPaise, fin.totalDue.paise);
+      } else {
+        lenderWaivedPaise = safeAdd(lenderWaivedPaise, fin.totalDue.paise);
+      }
+    }
+  }
+
+  final marginPaise = safeSubtract(earnedPaise, costPaise);
+  final profitPaise =
+      safeAdd(safeSubtract(marginPaise, writtenOffPaise), lenderWaivedPaise);
+
+  return MonthlyProfit(
+    year: year,
+    month: month,
+    interestEarned: Money(earnedPaise),
+    interestCost: Money(costPaise),
+    interestMargin: Money(marginPaise),
+    writtenOff: Money(writtenOffPaise),
+    lenderWaived: Money(lenderWaivedPaise),
+    profit: Money(profitPaise),
+    isPartialMonth: isPartial,
+  );
+}
+
+/// Complete Monthly Profit & Loss report using the D103 13-boundary single-pass cost rule.
+/// [records] should contain the ACTIVE snapshot plus SETTLED records with `settledDate`
+/// in the 12-month window (never every settled record).
+MonthlyProfitReport getMonthlyProfitReport({
+  required List<LedgerRecord> records,
+  required List<MonthlyInterestRow> cashRows,
+  required List<ItemRate> rates,
+  required int year,
+  required int month,
+  required DateOnly today,
+  int? unplacedSettledCount,
+}) {
+  final endIdx = _yearMonthIndex(year, month);
+  final startIdx = endIdx - 11;
+
+  final stripYears = List<int>.filled(12, 0);
+  final stripMonths = List<int>.filled(12, 0);
+  final stripStarts = <DateOnly>[];
+  final stripFuture = List<bool>.filled(12, false);
+  final boundaries = <DateOnly>[];
+
+  final firstYm = _yearMonthFromIndex(startIdx);
+  boundaries.add(_dayBeforeMonth(firstYm.year, firstYm.month));
+
+  for (var i = 0; i < 12; i++) {
+    final ym = _yearMonthFromIndex(startIdx + i);
+    stripYears[i] = ym.year;
+    stripMonths[i] = ym.month;
+    final mStart = DateOnly(ym.year, ym.month, 1);
+    stripStarts.add(mStart);
+    if (mStart > today) {
+      stripFuture[i] = true;
+      boundaries.add(boundaries.last);
+    } else {
+      final mEnd = DateOnly(ym.year, ym.month, daysInMonth(ym.year, ym.month));
+      boundaries.add(mEnd < today ? mEnd : today);
+    }
+  }
+
+  final earnedArr = List<int>.filled(12, 0);
+  final costArr = List<int>.filled(12, 0);
+  final writtenOffArr = List<int>.filled(12, 0);
+  final waivedArr = List<int>.filled(12, 0);
+
+  final windowFirstStart = stripStarts.first;
+  final windowLastEnd = boundaries.last;
+  var countedUnplaced = 0;
+
+  for (final rec in records) {
+    if (rec.status.isSettled && rec.settledDate == null) {
+      countedUnplaced++;
+      continue;
+    }
+    if (rec.startDate > windowLastEnd) continue;
+    if (rec.status.isSettled && rec.settledDate! < windowFirstStart) continue;
+    if (rec.status.isActive &&
+        rec.endDate != null &&
+        rec.endDate! < windowFirstStart) {
+      continue;
+    }
+
+    final stopDate = rec.status.isSettled ? rec.settledDate! : rec.endDate;
+    var prevVal = interestAsOf(rec, boundaries[0]).paise;
+
+    for (var i = 0; i < 12; i++) {
+      if (stripFuture[i]) break;
+      if (stopDate != null && stripStarts[i] > stopDate) break;
+
+      final curVal = interestAsOf(rec, boundaries[i + 1]).paise;
+      var delta = safeSubtract(curVal, prevVal);
+      prevVal = curVal;
+
+      final settledInThisMonth = rec.status.isSettled &&
+          rec.settledDate!.year == stripYears[i] &&
+          rec.settledDate!.month == stripMonths[i];
+
+      if (settledInThisMonth && rec.calculatedInterest != null) {
+        final atSettled = interestAsOf(rec, rec.settledDate!).paise;
+        delta = safeAdd(delta, safeSubtract(rec.calculatedInterest!.paise, atSettled));
+      }
+
+      if (delta != 0) {
+        if (rec.type.isBorrower) {
+          earnedArr[i] = safeAdd(earnedArr[i], delta);
+        } else {
+          costArr[i] = safeAdd(costArr[i], delta);
+        }
+      }
+
+      if (settledInThisMonth) {
+        final fin = calculateRecordFinancials(rec, rec.settledDate!);
+        if (rec.type.isBorrower) {
+          writtenOffArr[i] = safeAdd(writtenOffArr[i], fin.totalDue.paise);
+        } else {
+          waivedArr[i] = safeAdd(waivedArr[i], fin.totalDue.paise);
+        }
+      }
+    }
+  }
+
+  final strip = <MonthlyProfit>[];
+  for (var i = 0; i < 12; i++) {
+    final margin = safeSubtract(earnedArr[i], costArr[i]);
+    final profit = safeAdd(safeSubtract(margin, writtenOffArr[i]), waivedArr[i]);
+    strip.add(
+      MonthlyProfit(
+        year: stripYears[i],
+        month: stripMonths[i],
+        interestEarned: Money(earnedArr[i]),
+        interestCost: Money(costArr[i]),
+        interestMargin: Money(margin),
+        writtenOff: Money(writtenOffArr[i]),
+        lenderWaived: Money(waivedArr[i]),
+        profit: Money(profit),
+        isPartialMonth: stripYears[i] == today.year && stripMonths[i] == today.month,
+      ),
+    );
+  }
+
+  // Cash memo for selected month
+  final allCash = getMonthlyInterestFromRows(cashRows);
+  var cashMemo = MonthlyEarning(
+    year: year,
+    month: month,
+    interestReceived: Money.zero,
+    interestPaid: Money.zero,
+    net: Money.zero,
+  );
+  for (final c in allCash) {
+    if (c.year == year && c.month == month) {
+      cashMemo = c;
+      break;
+    }
+  }
+
+  // Current-month-only exposure memo lines (D102, D103, D104)
+  Money? uncollectedInterestToday;
+  Money? overdueInterestOwed;
+  Money? totalShortfall;
+  if (year == today.year && month == today.month) {
+    var uncollectedPaise = 0;
+    for (final r in records) {
+      if (r.status.isActive && r.type.isBorrower) {
+        uncollectedPaise = safeAdd(
+          uncollectedPaise,
+          calculateRecordFinancials(r, today).outstandingInterest.paise,
+        );
+      }
+    }
+    uncollectedInterestToday = Money(uncollectedPaise);
+
+    final mergedOverdue = mergeOverdueRecords(
+      getPastEndDateOverdue(records, today),
+      computeCollateralOverdue(records, rates, today),
+      rates: rates,
+    );
+    var overdueIntPaise = 0;
+    var shortfallPaise = 0;
+    for (final o in mergedOverdue) {
+      if (!o.record.type.isBorrower) continue;
+      overdueIntPaise = safeAdd(overdueIntPaise, o.interestOwedToday.paise);
+      if (o.shortfallToday != null) {
+        shortfallPaise = safeAdd(shortfallPaise, o.shortfallToday!.paise);
+      }
+    }
+    overdueInterestOwed = Money(overdueIntPaise);
+    totalShortfall = Money(shortfallPaise);
+  }
+
+  return MonthlyProfitReport(
+    selectedMonth: strip.last,
+    strip12Months: List.unmodifiable(strip),
+    cashMemo: cashMemo,
+    uncollectedInterestToday: uncollectedInterestToday,
+    overdueInterestOwed: overdueInterestOwed,
+    totalShortfall: totalShortfall,
+    unplacedSettledCount: unplacedSettledCount ?? countedUnplaced,
+  );
 }
 
 ProfitTotals _sumProfitDeals(List<ProfitDeal> deals) {
@@ -2096,6 +2806,7 @@ final RegExp lenderIdPattern = RegExp(r'^LEND\d{2}-\d{2}-\d{2,}$');
 final RegExp transactionIdPattern = RegExp(r'^TRAN(0[1-9]|1[0-2])\d{2}\d{2,}$');
 final RegExp legacyTransactionIdPattern = RegExp(r'^TXN-\d{6,}$');
 final RegExp paymentIdPattern = RegExp(r'^PAY(0[1-9]|1[0-2])\d{2}\d{2,}$');
+final RegExp advanceIdPattern = RegExp(r'^ADV(0[1-9]|1[0-2])\d{2}\d{2,}$');
 
 /// Validates a display ID against its accepted pattern (§1.2, case-sensitive).
 bool isValidDisplayId(String id, IdKind kind) {
@@ -2110,6 +2821,8 @@ bool isValidDisplayId(String id, IdKind kind) {
           legacyTransactionIdPattern.hasMatch(id);
     case IdKind.payment:
       return paymentIdPattern.hasMatch(id);
+    case IdKind.advance:
+      return advanceIdPattern.hasMatch(id);
   }
 }
 
@@ -2122,6 +2835,7 @@ bool isLegacyDisplayId(String id, IdKind kind) {
       return legacyTransactionIdPattern.hasMatch(id);
     case IdKind.lender:
     case IdKind.payment:
+    case IdKind.advance:
       return false;
   }
 }
@@ -2151,6 +2865,10 @@ String transactionIdPrefix(DateTime date) =>
 /// Month prefix `PAYmmyy` (§1.2).
 String paymentIdPrefix(DateTime date) =>
     'PAY${date.month.toString().padLeft(2, '0')}${(date.year % 100).toString().padLeft(2, '0')}';
+
+/// Month prefix `ADVmmyy` (§1.2, D92).
+String advanceIdPrefix(DateTime date) =>
+    'ADV${date.month.toString().padLeft(2, '0')}${(date.year % 100).toString().padLeft(2, '0')}';
 
 String formatDisplayId(String prefix, int seq) {
   if (seq < 1) {
@@ -2240,8 +2958,11 @@ bool shouldRunAutomaticBackup({
   required int backedUpRevision,
   required int? lastBackupUtcEpoch,
   required int currentUtcEpoch,
+  bool backupModeChosen = true,
 }) {
-  if (!autoBackupEnabled || !hasBackupFolder || !hasAnyData) return false;
+  if (!backupModeChosen || !autoBackupEnabled || !hasBackupFolder || !hasAnyData) {
+    return false;
+  }
   if (dataRevision <= backedUpRevision) return false;
   if (lastBackupUtcEpoch == null) return true;
 
@@ -2251,11 +2972,12 @@ bool shouldRunAutomaticBackup({
   return (currentUtcEpoch - lastBackupUtcEpoch) >= minSpacingMs;
 }
 
-/// Evaluates whether the in-app backup reminder banner should show (Step 10, D48, D66).
+/// Evaluates whether the in-app backup reminder banner should show (Step 10, D48, D66, D106).
 /// Shows when:
-/// 1. No backup folder is set; OR
-/// 2. `lastBackupError` is non-empty; OR
-/// 3. Data changed (`dataRevision > backedUpRevision`), database is non-empty (`hasAnyData`),
+/// 1. Backup setup mode has not been chosen yet (`!backupModeChosen`, D106); OR
+/// 2. No backup folder is set; OR
+/// 3. `lastBackupError` is non-empty; OR
+/// 4. Data changed (`dataRevision > backedUpRevision`), database is non-empty (`hasAnyData`),
 ///    and `lastBackupAt` is null or more than 3 days old.
 bool shouldShowBackupReminder({
   required bool hasBackupFolder,
@@ -2265,7 +2987,9 @@ bool shouldShowBackupReminder({
   required bool hasAnyData,
   required int? lastBackupUtcEpoch,
   required int currentUtcEpoch,
+  bool backupModeChosen = true,
 }) {
+  if (!backupModeChosen) return true;
   if (!hasBackupFolder) return true;
   if (lastBackupError != null && lastBackupError.trim().isNotEmpty) return true;
   if (dataRevision > backedUpRevision && hasAnyData) {
@@ -2299,6 +3023,7 @@ class LedgerCheckContext {
   final Map<String, String> itemRecordIdByItemId;
   final Set<String> seenTransactionIds = <String>{};
   final Set<String> seenPaymentIds = <String>{};
+  final Set<String> seenAdvanceIds = <String>{};
   final Map<String, String> activePledgedSourceOwner = <String, String>{};
 }
 
@@ -2620,6 +3345,76 @@ List<DataCheckIssue> checkLedgerBatch({
           break;
         }
       }
+    }
+
+    // 8. Advance invariants: ID pattern, duplicate, amount/principal cap, date range (D90, D92)
+    var cumulativePrincipalPaise = rec.principalAmount.paise;
+    for (final adv in rec.advances) {
+      if (!isValidDisplayId(adv.advanceId, IdKind.advance)) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.invalidOrDuplicateId,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            onDate: adv.date,
+            detail: 'Invalid advanceId "${adv.advanceId}"',
+          ),
+        );
+      } else if (!ctx.seenAdvanceIds.add(adv.advanceId)) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.invalidOrDuplicateId,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            onDate: adv.date,
+            detail: 'Duplicate advanceId "${adv.advanceId}"',
+          ),
+        );
+      }
+
+      if (adv.amount <= Money.zero ||
+          adv.amount.paise > LedgerCaps.maxAdvancePaise) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.advanceInvalid,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            onDate: adv.date,
+            detail: 'Advance ${adv.advanceId} amount is out of range',
+          ),
+        );
+      }
+
+      final outsideDates = adv.date < rec.startDate ||
+          (rec.endDate != null && adv.date > rec.endDate!) ||
+          (rec.status.isSettled &&
+              rec.settledDate != null &&
+              adv.date > rec.settledDate!);
+      if (outsideDates) {
+        issues.add(
+          DataCheckIssue(
+            kind: DataCheckIssueKind.advanceInvalid,
+            recordId: rec.id,
+            transactionId: rec.transactionId,
+            onDate: adv.date,
+            detail: 'Advance ${adv.advanceId} date is outside record dates',
+          ),
+        );
+      }
+
+      cumulativePrincipalPaise =
+          safeAdd(cumulativePrincipalPaise, adv.amount.paise);
+    }
+
+    if (cumulativePrincipalPaise > LedgerCaps.maxPrincipalPaise) {
+      issues.add(
+        DataCheckIssue(
+          kind: DataCheckIssueKind.advanceInvalid,
+          recordId: rec.id,
+          transactionId: rec.transactionId,
+          detail: 'Total principal with advances exceeds ₹100 crore cap',
+        ),
+      );
     }
   }
 

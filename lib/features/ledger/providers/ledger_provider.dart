@@ -86,6 +86,7 @@ class LedgerRowViewData {
   final LedgerRow row;
   final Financials financials;
 
+  Money get totalPrincipal => row.principalAmount + row.advancesTotal;
   String get id => row.id;
   String get transactionId => row.transactionId;
   String get partyName =>

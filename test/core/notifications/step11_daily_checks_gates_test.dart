@@ -159,6 +159,7 @@ LedgerRecord _makeBorrowerRecord({
   required String id,
   required String txId,
   required DateOnly startDate,
+  DateOnly? endDate,
   RecordStatus status = RecordStatus.active,
   DateOnly? settledDate,
   Money principal = const Money(1000000),
@@ -172,6 +173,7 @@ LedgerRecord _makeBorrowerRecord({
     type: RecordType.borrower,
     borrowerId: 'b-1',
     startDate: startDate,
+    endDate: endDate,
     principalAmount: principal,
     interestRate: interestRate,
     status: status,
@@ -242,7 +244,8 @@ void main() {
         _makeBorrowerRecord(
           id: 'r-1',
           txId: 'TRAN012601',
-          startDate: const DateOnly(2026, 5, 1), // > 90 days no activity -> overdue
+          startDate: const DateOnly(2026, 5, 1),
+          endDate: const DateOnly(2026, 9, 1), // D101/D102 past end date -> overdue
         ),
         _makeBorrowerRecord(
           id: 'r-settled',
@@ -375,7 +378,8 @@ void main() {
         _makeBorrowerRecord(
           id: 'r-1',
           txId: 'TRAN012601',
-          startDate: const DateOnly(2026, 6, 1), // >90d noActivity
+          startDate: const DateOnly(2026, 6, 1),
+          endDate: const DateOnly(2026, 9, 1), // D101/D102 past end date
           principal: const Money(1000000),
           interestRate: 200,
           items: const [
@@ -395,14 +399,14 @@ void main() {
         ),
       ];
 
-      // Day 0 -> notifies (noActivity)
+      // Day 0 -> notifies (pastEndDate)
       final s0 = await executeCheck(day0);
       expect(s0.overdueNotificationsPosted, equals(1));
       expect(
         throttleStore.getString(
           throttleKey(AppNotificationChannels.alerts, 'r-1'),
         ),
-        equals('2026-09-20|noActivity'),
+        equals('2026-09-20|pastEndDate'),
       );
 
       // Day 3 (same reason within 7 days) -> suppressed
@@ -427,7 +431,7 @@ void main() {
         throttleStore.getString(
           throttleKey(AppNotificationChannels.alerts, 'r-1'),
         ),
-        equals('2026-09-24|collateralBreachedNow,noActivity'),
+        equals('2026-09-24|collateralBreachedNow,pastEndDate'),
       );
 
       // Day 10 (6 days after day 4, <7 days) -> suppressed; Day 11 (7 days after day 4) -> notifies again

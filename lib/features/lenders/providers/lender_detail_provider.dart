@@ -18,6 +18,7 @@ class LenderRecordRowData {
   const LenderRecordRowData({
     required this.record,
     required this.financials,
+    required this.totalPrincipal,
     required this.monthlyInterest,
     required this.profitState,
     required this.showRefundBanner,
@@ -27,6 +28,7 @@ class LenderRecordRowData {
 
   final LedgerRecord record;
   final Financials financials;
+  final Money totalPrincipal;
   final Money monthlyInterest;
   final ProfitState profitState;
   final bool showRefundBanner;
@@ -34,11 +36,11 @@ class LenderRecordRowData {
   final String? linkedBorrowerLabel;
 }
 
-/// Resolved state for [LenderDetailScreen] (§3.4, Step 7, D56, D74).
+/// Resolved state for [LenderDetailScreen] (§3.4, Step 7, D56, D74, D92, Rev 6.42).
 ///
-/// Computes deal-level accrual profit via `resolveProfitState(...)` across all
-/// linked Lender records in the deal, accounting for write-offs and returning
-/// `NetProfit` only when the Borrower record and every linked Lender record are settled.
+/// Builds each linked record's deal-level [ProfitState] strictly from its own
+/// deal records via `dealRecordsProvider(rec.id)` — never calls `getProfitReport()`
+/// and never reads unrelated records.
 @immutable
 class LenderDetailData {
   const LenderDetailData({
@@ -69,13 +71,12 @@ class LenderDetailData {
 }
 
 /// Resolves deal-level [ProfitState], financials, active summary totals, and
-/// Lender-only records for one [lenderId] (§3.4, D74).
+/// Lender-only records for one [lenderId] using `watchDealRecords()` (Rev 6.42, D74).
 final lenderDetailDataProvider =
     Provider.autoDispose.family<AsyncValue<LenderDetailData>, String>(
   (ref, lenderId) {
     final lenderAsync = ref.watch(lenderByIdProvider(lenderId));
     final lenderRecordsAsync = ref.watch(recordsByLenderProvider(lenderId));
-    final allRecordsAsync = ref.watch(allRecordsProvider);
     final borrowersAsync = ref.watch(borrowersProvider);
     final settingsAsync = ref.watch(appSettingsProvider);
     final today = ref.watch(todayProvider);
@@ -89,23 +90,13 @@ final lenderDetailDataProvider =
         lenderRecordsAsync.stackTrace!,
       );
     }
-    if (allRecordsAsync.hasError) {
-      return AsyncError(
-        allRecordsAsync.error!,
-        allRecordsAsync.stackTrace!,
-      );
-    }
-    if (lenderAsync.isLoading ||
-        lenderRecordsAsync.isLoading ||
-        allRecordsAsync.isLoading) {
+    if (lenderAsync.isLoading || lenderRecordsAsync.isLoading) {
       return const AsyncLoading();
     }
 
     final lender = lenderAsync.asData?.value;
     final businessInfo =
         settingsAsync.asData?.value ?? const AppSettings.defaults();
-    final allRecords = allRecordsAsync.asData?.value ?? const <LedgerRecord>[];
-    final allRecordsById = {for (final r in allRecords) r.id: r};
     final borrowersById = {
       for (final b in (borrowersAsync.asData?.value ?? const <Borrower>[]))
         b.id: b,
@@ -120,6 +111,21 @@ final lenderDetailDataProvider =
             .compareTo(parseNumericSequenceFromId(a.transactionId));
       });
 
+    // Watch ONLY each linked Lender record's own deal records (Rev 6.42, zero full-table read).
+    final dealRecordsByLenderRecId = <String, List<LedgerRecord>>{};
+    for (final rec in records) {
+      if (rec.linkedRecordId == null || rec.linkedRecordId!.isEmpty) continue;
+      final dealAsync = ref.watch(dealRecordsProvider(rec.id));
+      if (dealAsync.hasError) {
+        return AsyncError(dealAsync.error!, dealAsync.stackTrace!);
+      }
+      if (dealAsync.isLoading && !dealAsync.hasValue) {
+        return const AsyncLoading();
+      }
+      dealRecordsByLenderRecId[rec.id] =
+          dealAsync.asData?.value ?? const <LedgerRecord>[];
+    }
+
     final profitMap = <String, ProfitState>{};
     final linkedBorrowerLabelMap = <String, String>{};
     final rows = <LenderRecordRowData>[];
@@ -133,22 +139,30 @@ final lenderDetailDataProvider =
       final fin = summary.financials;
       if (rec.status.isActive) {
         activeCount++;
-        activePrincipal += rec.principalAmount;
+        activePrincipal += summary.totalPrincipal;
         activeInterest += fin.totalInterest;
         activeTotalDue += fin.totalDue;
       }
 
-      // Deal-level accrual profit across all linked Lender records (§3.4, D74)
-      final profitState = resolveProfitState(
-        lenderRecord: rec,
-        allRecords: allRecords,
-        today: today,
-      );
+      final dealRecs = dealRecordsByLenderRecId[rec.id];
+      final profitState = dealRecs == null
+          ? const NoProfit()
+          : resolveProfitState(
+              lenderRecord: rec,
+              dealRecords: dealRecs,
+              today: today,
+            );
       profitMap[rec.id] = profitState;
 
       String? linkedLabel;
-      if (rec.linkedRecordId != null) {
-        final linkedRec = allRecordsById[rec.linkedRecordId!];
+      if (rec.linkedRecordId != null && dealRecs != null) {
+        LedgerRecord? linkedRec;
+        for (final candidate in dealRecs) {
+          if (candidate.id == rec.linkedRecordId && candidate.type.isBorrower) {
+            linkedRec = candidate;
+            break;
+          }
+        }
         if (linkedRec != null) {
           final borrowerName = linkedRec.borrowerId != null
               ? borrowersById[linkedRec.borrowerId!]?.name
@@ -164,6 +178,7 @@ final lenderDetailDataProvider =
         LenderRecordRowData(
           record: rec,
           financials: fin,
+          totalPrincipal: summary.totalPrincipal,
           monthlyInterest: summary.monthlyInterest,
           profitState: profitState,
           showRefundBanner: fin.overpaymentAmount > Money.zero,

@@ -1,3 +1,4 @@
+import 'advance.dart';
 import 'date_only.dart';
 import 'enums.dart';
 import 'money.dart';
@@ -38,7 +39,10 @@ class LedgerRow {
     this.linkedRecordId,
     this.linkedBorrowerName,
     this.linkedBorrowerTransactionId,
+    this.advancesTotal = Money.zero,
+    this.openLinkedLenderCount = 0,
     this.payments = const [],
+    this.advances = const [],
   });
 
   final String id;
@@ -57,7 +61,10 @@ class LedgerRow {
   final String? linkedRecordId;
   final String? linkedBorrowerName;
   final String? linkedBorrowerTransactionId;
+  final Money advancesTotal;
+  final int openLinkedLenderCount;
   final List<Payment> payments;
+  final List<Advance> advances;
 }
 
 /// Keyset cursor for paged Audit Log queries ordered by `(changedAt DESC, id DESC)` (D86).

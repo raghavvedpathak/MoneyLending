@@ -1,3 +1,4 @@
+import 'advance.dart';
 import 'date_only.dart';
 import 'enums.dart';
 import 'ledger_item.dart';
@@ -27,6 +28,7 @@ class LedgerRecord {
 
   final List<LedgerItem> items;
   final List<Payment> payments;
+  final List<Advance> advances;
 
   const LedgerRecord({
     required this.id,
@@ -47,6 +49,7 @@ class LedgerRecord {
     required this.updatedAt,
     this.items = const [],
     this.payments = const [],
+    this.advances = const [],
   });
 
   LedgerRecord copyWith({
@@ -72,6 +75,7 @@ class LedgerRecord {
     int? updatedAt,
     List<LedgerItem>? items,
     List<Payment>? payments,
+    List<Advance>? advances,
   }) {
     return LedgerRecord(
       id: id ?? this.id,
@@ -95,6 +99,7 @@ class LedgerRecord {
       updatedAt: updatedAt ?? this.updatedAt,
       items: items ?? this.items,
       payments: payments ?? this.payments,
+      advances: advances ?? this.advances,
     );
   }
 }

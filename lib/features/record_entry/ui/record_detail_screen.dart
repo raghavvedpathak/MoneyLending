@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/domain/advance.dart';
 import '../../../core/domain/enums.dart';
+import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/ledger_record.dart';
+import '../../../core/domain/money.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
 import '../../../core/ui/app_text.dart';
 import '../../../core/ui/app_ui.dart';
 import '../providers/record_detail_provider.dart';
+import 'add_advance_dialog.dart';
 import 'add_edit_record_sheet.dart';
 import 'payment_delete_helper.dart';
 import 'payment_modal.dart';
@@ -31,6 +35,7 @@ class RecordDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
+  final GlobalKey _linkedLendersSectionKey = GlobalKey();
   bool _isExportingPdf = false;
   bool _showHistory = false;
 
@@ -119,6 +124,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
               AppText.formatDeleteRecordConfirmation(
                 confirmation.paymentCount,
                 confirmation.linkedCount,
+                advanceCount: confirmation.advanceCount,
               ),
             ),
             actions: [
@@ -174,9 +180,67 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
       today: viewData.today,
     );
     if (settledRecord == null || !context.mounted) return;
+
+    if (viewData.record.type.isBorrower &&
+        viewData.linkedLenderState.openCount > 0) {
+      ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+      final openCount = viewData.linkedLenderState.openCount;
+      final openDue = viewData.linkedLenderState.openDueToday;
+      await showAppDialog<void>(
+        context: context,
+        builder: (dialogCtx) => AppDialog.alert(
+          title: const Text(AppText.recordSettledMessage),
+          description: Text(
+            AppText.formatPostSettleOpenLendersNote(openCount, openDue),
+          ),
+          actions: [
+            AppButton.ghost(
+              key: const Key('post_settle_view_lenders_btn'),
+              onPressed: () {
+                closeAppModal<void>(dialogCtx);
+                final sectionCtx = _linkedLendersSectionKey.currentContext;
+                if (sectionCtx != null) {
+                  Scrollable.ensureVisible(
+                    sectionCtx,
+                    duration: AppTokens.durationMedium,
+                  );
+                }
+              },
+              child: const Text(AppText.actionViewLenderRecords),
+            ),
+            AppButton(
+              key: const Key('post_settle_print_receipt_btn'),
+              onPressed: () {
+                closeAppModal<void>(dialogCtx);
+                _handlePrintSettlementReceipt(
+                  context,
+                  settledRecord,
+                  viewData: viewData,
+                );
+              },
+              child: const Text(AppText.actionPrintReceipt),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    String settledToastMessage = AppText.recordSettledMessage;
+    if (viewData.record.type.isLender &&
+        (viewData.linkedBorrowerIsActive ||
+            viewData.otherOpenLendersInDeal > 0)) {
+      final dealNote = viewData.linkedBorrowerIsActive
+          ? AppText.dealStillOpenBorrowerActive
+          : AppText.formatDealStillOpenOtherLenders(
+              viewData.otherOpenLendersInDeal,
+            );
+      settledToastMessage = '${AppText.recordSettledMessage} $dealNote';
+    }
+
     showAppToast(
       context,
-      message: AppText.recordSettledMessage,
+      message: settledToastMessage,
       actionLabel: AppText.actionPrintReceipt,
       actionKey: const Key('post_settle_print_receipt_btn'),
       onAction: () => _handlePrintSettlementReceipt(
@@ -185,6 +249,78 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
         viewData: viewData,
       ),
     );
+  }
+
+  Future<void> _handleDeleteAdvance(
+    BuildContext context,
+    RecordDetailViewData viewData,
+    Advance adv,
+  ) async {
+    final record = viewData.record;
+    final actions = ref.read(recordActionControllerProvider);
+    final preview = record.payments.isNotEmpty
+        ? actions.previewDeleteAdvance(record, adv.id, viewData.today)
+        : null;
+    final confirmed = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AppDialog.alert(
+        title: Text(AppText.formatDeleteAdvanceConfirmTitle(adv.advanceId)),
+        description: Text(
+          AppText.formatDeleteAdvanceConfirmMessage(
+            amount: adv.amount,
+            date: adv.date,
+            paymentCount: record.payments.length,
+            oldTotalDue: preview?.oldTotalDue,
+            newTotalDue: preview?.newTotalDue,
+          ),
+        ),
+        actions: [
+          AppButton.ghost(
+            key: const Key('delete_advance_cancel_btn'),
+            onPressed: () => closeAppModal<bool>(dialogCtx, false),
+            child: const Text(AppText.actionCancel),
+          ),
+          AppButton.destructive(
+            key: const Key('delete_advance_confirm_btn'),
+            onPressed: () => closeAppModal<bool>(dialogCtx, true),
+            child: const Text(AppText.actionDelete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await actions.deleteAdvance(
+        recordId: record.id,
+        advanceId: adv.id,
+        loadedUpdatedAt: record.updatedAt,
+      );
+    } on StaleRecordException {
+      if (context.mounted) {
+        await _showMessageDialog(
+          context,
+          title: AppText.errorGenericTitle,
+          message: AppText.errorRecordChangedConcurrently,
+        );
+      }
+    } on RecordStatusException catch (e) {
+      if (context.mounted) {
+        await _showMessageDialog(
+          context,
+          title: AppText.errorGenericTitle,
+          message: AppText.formatRecordAlreadyStatus(e.actualStatus),
+        );
+      }
+    } on Object catch (e) {
+      if (context.mounted) {
+        await _showMessageDialog(
+          context,
+          title: AppText.errorGenericTitle,
+          message: e.toString(),
+        );
+      }
+    }
   }
 
   Future<void> _handlePrintSettlementReceipt(
@@ -221,6 +357,13 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
       buttonKey: const Key('record_detail_overflow_btn'),
       items: [
         if (isActive) ...[
+          AppOverflowItem(
+            key: const Key('record_detail_add_advance_menu_item'),
+            label: RecordLabels.forType(record.type).advanceActionLabel,
+            icon: AppIcons.add,
+            onPressed: () =>
+                AddAdvanceDialog.show(context, record: record, today: today),
+          ),
           AppOverflowItem(
             key: const Key('record_detail_payment_menu_item'),
             label: AppText.actionAddPayment,
@@ -374,12 +517,8 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
           final fin = data.financials;
           final summary = data.summary;
           final monthlyInterest = summary.monthlyInterest;
-          final interestPeriodLabel = data.interestPeriodLabel;
           final lifetimeTotal = summary.totalObligation;
-          final lenders = data.lendersById;
-          final linkedBorrowerRec = data.linkedBorrowerRecord;
-          final linkedBorrower = data.linkedBorrower;
-          final linkedLenderRecords = data.linkedLenderRecords;
+          final linkedLenderState = data.linkedLenderState;
           final partyLabel = data.partyLabel;
           final partyTargetRoute = data.partyTargetRoute;
           final custody = data.custody;
@@ -415,7 +554,22 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                           style: theme.textTheme.titleMedium,
                         ),
                       ),
-                      if (canEdit)
+                      if (canEdit) ...[
+                        AppButton.tonal(
+                          key: const Key('record_detail_add_advance_btn'),
+                          size: AppButtonSize.sm,
+                          onPressed: () => AddAdvanceDialog.show(
+                            context,
+                            record: record,
+                            today: data.today,
+                          ),
+                          leading: const Icon(
+                            AppIcons.add,
+                            size: AppTokens.iconSizeSmall,
+                          ),
+                          child: Text(labels.advanceActionLabel),
+                        ),
+                        const Gap(AppTokens.space8),
                         AppButton.outline(
                           key: const Key('record_detail_edit_btn'),
                           size: AppButtonSize.sm,
@@ -429,6 +583,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                           ),
                           child: const Text(AppText.actionEdit),
                         ),
+                      ],
                       _buildOverflowMenu(context, data),
                     ],
                   ),
@@ -558,7 +713,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                           ),
                       ],
                     ),
-                    if (linkedBorrowerRec != null) ...[
+                    if (data.linkedBorrowerInfo case final bInfo?) ...[
                       const Gap(AppTokens.space8),
                       AppButton.outline(
                         key: const Key('record_detail_linked_borrower_btn'),
@@ -567,59 +722,22 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                           AppIcons.link,
                           size: AppTokens.iconSizeSmall,
                         ),
-                          onPressed: () {
-                            final target = AppRoute.recordDetail(linkedBorrowerRec.id);
-                            if (widget.showAppBar) {
-                              openPush(context, target);
-                            } else {
-                              openDetail(context, target);
-                            }
-                          },
+                        onPressed: () {
+                          final target = AppRoute.recordDetail(bInfo.recordId);
+                          if (widget.showAppBar) {
+                            openPush(context, target);
+                          } else {
+                            openDetail(context, target);
+                          }
+                        },
                         child: Text(
-                          AppText.formatLinkedBorrowerLine(
-                            AppText.formatPartyAndTransactionId(
-                              linkedBorrower?.name ?? AppText.emptyValueDash,
-                              linkedBorrowerRec.transactionId,
-                            ),
+                          AppText.formatLinkedToBorrowerLine(
+                            bInfo.transactionId,
+                            bInfo.status.isActive,
+                            bInfo.settledDate,
                           ),
                           softWrap: true,
                         ),
-                      ),
-                    ],
-                    if (linkedLenderRecords.isNotEmpty) ...[
-                      const Gap(AppTokens.space8),
-                      Wrap(
-                        spacing: AppTokens.space8,
-                        runSpacing: AppTokens.space6,
-                        children: [
-                          for (final lRec in linkedLenderRecords)
-                            AppButton.outline(
-                              key: ValueKey('record_detail_linked_lender_${lRec.id}'),
-                              size: AppButtonSize.sm,
-                              leading: const Icon(
-                                AppIcons.link,
-                                size: AppTokens.iconSizeSmall,
-                              ),
-                              onPressed: () {
-                                final target = AppRoute.recordDetail(lRec.id);
-                                if (widget.showAppBar) {
-                                  openPush(context, target);
-                                } else {
-                                  openDetail(context, target);
-                                }
-                              },
-                              child: Text(
-                                AppText.formatLinkedLenderLine(
-                                  AppText.formatPartyAndTransactionId(
-                                    lenders[lRec.lenderId]?.name ??
-                                        AppText.emptyValueDash,
-                                    lRec.transactionId,
-                                  ),
-                                ),
-                                softWrap: true,
-                              ),
-                            ),
-                        ],
                       ),
                     ],
                   ],
@@ -692,6 +810,33 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                       label: labels.amountLabel,
                       value: formatCurrency(record.principalAmount),
                     ),
+                    if (record.advances.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppTokens.space2),
+                        child: Text(
+                          AppText.formatAdvancesSummaryLine(
+                            summary.advancesTotal,
+                            record.advances.length,
+                          ),
+                          key: const Key('record_detail_advances_summary'),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: AppTokens.space2,
+                        ),
+                        child: Text(
+                          AppText.formatTotalPrincipalLine(
+                            summary.totalPrincipal,
+                          ),
+                          key: const Key('record_detail_total_principal'),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontFeatures: AppTokens.tabularFigures,
+                          ),
+                        ),
+                      ),
+                    ],
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         vertical: AppTokens.space2,
@@ -704,10 +849,36 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
+                    if (data.recordPeriod case final rp?) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppTokens.space2),
+                        child: Text(
+                          AppText.formatPeriodLine(
+                            rp.opening,
+                            hasAdvances: rp.hasAdvances,
+                          ),
+                          key: const Key('record_detail_period_line'),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: AppTokens.space2,
+                        ),
+                        child: Text(
+                          AppText.formatInterestChargedFor(
+                            rp.openingHalfMonths,
+                          ),
+                          key: const Key('record_detail_charged_months_line'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
                     _SummaryRow(
                       label: labels.interestLabel,
                       value: formatCurrency(fin.totalInterest),
-                      subtitle: interestPeriodLabel,
                     ),
                     Divider(
                       height: AppTokens.space16,
@@ -747,6 +918,162 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
               if (!useStickyBottomActions) ...[
                 const Gap(AppTokens.space12),
                 _buildInlineActionBar(context, data),
+              ],
+
+              // Linked Lender Records Section on Borrower Record (D96)
+              if (record.type.isBorrower &&
+                  linkedLenderState.linkedCount > 0) ...[
+                const Gap(AppTokens.space16),
+                KeyedSubtree(
+                  key: _linkedLendersSectionKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (linkedLenderState.openCount > 0) ...[
+                        AppGlassCard(
+                          key: const Key('record_detail_open_lenders_banner'),
+                          tintColor: colors.amberContainer,
+                          borderColor: colors.amber,
+                          padding: const EdgeInsets.all(AppTokens.space12),
+                          child: Row(
+                            children: [
+                              Icon(
+                                AppIcons.warning,
+                                color: colors.amber,
+                                size: AppTokens.iconSizeSmall,
+                              ),
+                              const Gap(AppTokens.space8),
+                              Expanded(
+                                child: Text(
+                                  isActive
+                                      ? AppText.formatActiveBorrowerOpenLendersBanner(
+                                          linkedLenderState.openCount,
+                                          linkedLenderState.openDueToday,
+                                        )
+                                      : AppText.formatSettledBorrowerOpenLendersBanner(
+                                          linkedLenderState.openCount,
+                                          linkedLenderState.openDueToday,
+                                        ),
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Gap(AppTokens.space12),
+                      ] else if (!isActive) ...[
+                        Text(
+                          AppText.dealClosedAllLendersSettled,
+                          key: const Key('record_detail_deal_closed_line'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.green,
+                          ),
+                        ),
+                        const Gap(AppTokens.space8),
+                      ],
+                      Text(
+                        AppText.linkedLenderRecordsSectionTitle,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const Gap(AppTokens.space8),
+                      for (final lr in linkedLenderState.rows) ...[
+                        AppGlassCard(
+                          key: ValueKey('linked_lender_row_${lr.recordId}'),
+                          padding: EdgeInsets.zero,
+                          child: AppListTile(
+                            leading: AppIconBadge(
+                              icon: AppIcons.link,
+                              size: AppTokens.space40,
+                              backgroundColor: lr.status.isActive
+                                  ? colors.amberContainer
+                                  : theme.colorScheme.surfaceContainerHighest,
+                              foregroundColor: lr.status.isActive
+                                  ? colors.amber
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                            title: Wrap(
+                              spacing: AppTokens.space8,
+                              runSpacing: AppTokens.space4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  AppText.formatPartyAndTransactionId(
+                                    lr.transactionId,
+                                    AppText.formatPartyWithIdInParens(
+                                      lr.lenderName.isEmpty
+                                          ? AppText.emptyValueDash
+                                          : lr.lenderName,
+                                      lr.lenderDisplayId,
+                                    ),
+                                  ),
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                                AppBadge(
+                                  backgroundColor: lr.status.isActive
+                                      ? colors.amberContainer
+                                      : colors.greenContainer,
+                                  foregroundColor: lr.status.isActive
+                                      ? colors.amber
+                                      : colors.green,
+                                  child: Text(
+                                    lr.status.isActive
+                                        ? AppText.statusActive
+                                        : (lr.settledDate != null
+                                            ? AppText.formatSettledOnDate(
+                                                lr.settledDate!,
+                                              )
+                                            : AppText.statusSettled),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  lr.status.isActive
+                                      ? AppText.formatYouOweToday(lr.dueToday)
+                                      : (lr.writtenOff > Money.zero
+                                          ? AppText.formatWrittenOffAmount(
+                                              lr.writtenOff,
+                                            )
+                                          : AppText.paidInFullLabel),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                                if (lr.pledgedItemCount > 0)
+                                  Text(
+                                    AppText.formatItemsPledgedCount(
+                                      lr.pledgedItemCount,
+                                    ),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            trailing: const Icon(
+                              AppIcons.arrowForward,
+                              size: AppTokens.iconSizeSmall,
+                            ),
+                            onTap: () {
+                              final target = AppRoute.recordDetail(lr.recordId);
+                              if (widget.showAppBar) {
+                                openPush(context, target);
+                              } else {
+                                openDetail(context, target);
+                              }
+                            },
+                          ),
+                        ),
+                        const Gap(AppTokens.space6),
+                      ],
+                    ],
+                  ),
+                ),
               ],
               const Gap(AppTokens.space16),
 
@@ -979,6 +1306,71 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                 const Gap(AppTokens.space16),
               ],
 
+              // Advances List (D92, D100)
+              if (data.sortedAdvancesDesc.isNotEmpty) ...[
+                Text(
+                  AppText.formatAdvancesHeading(data.sortedAdvancesDesc.length),
+                  style: theme.textTheme.titleSmall,
+                ),
+                const Gap(AppTokens.space8),
+                for (final adv in data.sortedAdvancesDesc) ...[
+                  AppGlassCard(
+                    key: ValueKey('advance_row_${adv.id}'),
+                    padding: EdgeInsets.zero,
+                    child: AppListTile(
+                      leading: AppIconBadge(
+                        icon: AppIcons.add,
+                        size: AppTokens.space40,
+                        backgroundColor: colors.partyContainer(
+                          isBorrower: record.type.isBorrower,
+                        ),
+                        foregroundColor: colors.partyAccent(
+                          isBorrower: record.type.isBorrower,
+                        ),
+                      ),
+                      title: Text(
+                        AppText.formatAdvanceRowHeader(
+                          adv.advanceId,
+                          adv.date,
+                          adv.amount,
+                        ),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                      subtitle: Text(
+                        [
+                          if (data.advancePeriodById[adv.advanceId] case final ap?)
+                            AppText.formatAdvancePeriodLine(
+                              ap.period,
+                              ap.halfMonths,
+                            ),
+                          if (adv.notes != null && adv.notes!.isNotEmpty)
+                            adv.notes!,
+                        ].join('\n'),
+                      ),
+                      trailing: isActive
+                          ? AppTooltip(
+                              builder: (_) =>
+                                  const Text(AppText.tooltipDeleteAdvance),
+                              child: AppIconButton.ghost(
+                                key: ValueKey('delete_advance_btn_${adv.id}'),
+                                icon: const Icon(
+                                  AppIcons.delete,
+                                  size: AppTokens.iconSizeSmall,
+                                ),
+                                onPressed: () =>
+                                    _handleDeleteAdvance(context, data, adv),
+                              ),
+                            )
+                          : null,
+                    ),
+                  ),
+                  const Gap(AppTokens.space6),
+                ],
+                const Gap(AppTokens.space16),
+              ],
+
               // Payments List
               Text(
                 AppText.formatPaymentsHeading(record.payments.length),
@@ -1187,7 +1579,21 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
         leading: const AppBackButton(),
         title: const Text(AppText.recordDetailTitle),
         actions: [
-          if (canEdit)
+          if (canEdit) ...[
+            AppTooltip(
+              builder: (_) => Text(
+                RecordLabels.forType(record.type).advanceActionLabel,
+              ),
+              child: AppIconButton.ghost(
+                key: const Key('record_detail_add_advance_btn'),
+                onPressed: () => AddAdvanceDialog.show(
+                  context,
+                  record: record,
+                  today: viewData!.today,
+                ),
+                icon: const Icon(AppIcons.add),
+              ),
+            ),
             AppTooltip(
               builder: (_) => const Text(AppText.actionEdit),
               child: AppIconButton.ghost(
@@ -1199,6 +1605,7 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                 icon: const Icon(AppIcons.edit),
               ),
             ),
+          ],
           if (viewData != null) _buildOverflowMenu(context, viewData),
         ],
       ),

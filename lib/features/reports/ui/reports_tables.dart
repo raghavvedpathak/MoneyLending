@@ -890,146 +890,359 @@ class ReportsProfitTab extends ConsumerWidget {
 }
 
 // ============================================================================
-// SUB-TAB 3: MONTHLY (cash-basis via SQL aggregate, negative red with minus)
+// SUB-TAB 3: MONTHLY (D103 / D104 Live Accrual P&L + Cash Memo + 12-Month Strip)
 // ============================================================================
 
-class ReportsMonthlyTab extends StatelessWidget {
+class ReportsMonthlyTab extends ConsumerWidget {
   const ReportsMonthlyTab({
     super.key,
-    required this.earnings,
     required this.scrollController,
   });
 
-  final List<MonthlyEarning> earnings;
   final ScrollController scrollController;
 
-  static const _columns = <_TableColumn>[
+  static const _stripColumns = <_TableColumn>[
     _TableColumn(title: AppText.reportColMonth, flex: 2),
     _TableColumn(
-      title: AppText.reportMonthlyInterestReceived,
+      title: AppText.profitColInterestEarned,
       flex: 2,
       align: TextAlign.end,
     ),
     _TableColumn(
-      title: AppText.reportMonthlyInterestPaid,
+      title: AppText.profitColInterestCost,
       flex: 2,
       align: TextAlign.end,
     ),
     _TableColumn(
-      title: AppText.reportMonthlyNetInterestCash,
+      title: AppText.profitWrittenOffLabel,
+      flex: 2,
+      align: TextAlign.end,
+    ),
+    _TableColumn(
+      title: AppText.profitAccruedLabel,
       flex: 2,
       align: TextAlign.end,
     ),
   ];
 
   @override
-  Widget build(BuildContext context) {
-    return _wrapSubTabScroll(
-      context,
-      controller: scrollController,
-      storageKey: const PageStorageKey<String>('reports_tab_scroll_2'),
-      child: earnings.isEmpty
-          ? const AppGlassCard(
-              padding: EdgeInsets.all(AppTokens.space24),
-              child: AppEmptyState(
-                icon: AppIcons.reports,
-                title: AppText.emptyReports,
-              ),
-            )
-          : _HorizontalReportTableCard(
-              tableKey: const Key('reports_monthly_table'),
-              minTableWidth: LayoutBreakpoints.maxDialogWidth,
-              columns: _columns,
-              rows: [
-                for (final item in earnings) _buildMonthlyRow(context, item),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildMonthlyRow(BuildContext context, MonthlyEarning item) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(monthlyProfitSelectionProvider);
+    final selNotifier = ref.read(monthlyProfitSelectionProvider.notifier);
+    final reportAsync = ref.watch(monthlyProfitReportProvider);
     final theme = Theme.of(context);
     final semantic = context.appColors;
-    final monthLabel = formatMonthYear(DateTime(item.year, item.month));
-    final netColor = _signedMoneyColor(item.net, semantic);
+    final tabularBody = theme.textTheme.bodyMedium?.copyWith(
+      fontFeatures: AppTokens.tabularFigures,
+    );
+    final tabularLabel = theme.textTheme.labelLarge?.copyWith(
+      fontFeatures: AppTokens.tabularFigures,
+    );
 
-    return Padding(
-      key: ValueKey('monthly_row_${item.year}_${item.month}'),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppTokens.space16,
-        vertical: AppTokens.space12,
+    return reportAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (err, _) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppTokens.space24),
+          child: Text(err.toString(), textAlign: TextAlign.center),
+        ),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            flex: _columns[0].flex,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppTokens.space4),
-              child: Text(
-                monthLabel,
-                style: theme.textTheme.titleSmall,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: _columns[1].flex,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppTokens.space4),
-              child: Text(
-                formatCurrency(item.interestReceived),
-                textAlign: TextAlign.end,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: _columns[2].flex,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppTokens.space4),
-              child: Text(
-                formatCurrency(item.interestPaid),
-                textAlign: TextAlign.end,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: _columns[3].flex,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppTokens.space4),
-              child: Text(
-                formatCurrency(item.net),
-                key: ValueKey('monthly_net_${item.year}_${item.month}'),
-                textAlign: TextAlign.end,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: netColor,
-                  fontFeatures: AppTokens.tabularFigures,
+      data: (report) {
+        final m = report.selectedMonth;
+        final cash = report.cashMemo;
+        final canGoNext = !m.isPartialMonth;
+
+        return _wrapSubTabScroll(
+          context,
+          controller: scrollController,
+          storageKey: const PageStorageKey<String>('reports_tab_scroll_2'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                AppText.monthlyProfitHeader,
+                key: const Key('reports_monthly_header'),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-            ),
+              const Gap(AppTokens.space12),
+
+              // Month picker bar
+              AppGlassCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space12,
+                  vertical: AppTokens.space8,
+                ),
+                child: Row(
+                  children: [
+                    AppTooltip(
+                      builder: (_) => const Text(AppText.tooltipPreviousMonth),
+                      child: AppIconButton.ghost(
+                        key: const Key('monthly_prev_btn'),
+                        onPressed: selNotifier.previousMonth,
+                        icon: const Icon(AppIcons.arrowBack),
+                      ),
+                    ),
+                    Expanded(
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppTokens.space8,
+                        children: [
+                          Text(
+                            formatMonthYear(
+                              DateTime(selected.year, selected.month),
+                            ),
+                            key: const Key('monthly_selected_label'),
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          if (m.isPartialMonth)
+                            const AppBadge.secondary(
+                              child: Text(AppText.monthlyMonthToDateTag),
+                            ),
+                        ],
+                      ),
+                    ),
+                    AppTooltip(
+                      builder: (_) => const Text(AppText.tooltipNextMonth),
+                      child: AppIconButton.ghost(
+                        key: const Key('monthly_next_btn'),
+                        enabled: canGoNext,
+                        onPressed: canGoNext ? selNotifier.nextMonth : null,
+                        icon: const Icon(AppIcons.arrowForward),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Gap(AppTokens.space12),
+
+              // Accrual Profit & Loss card
+              AppGlassCard(
+                key: const Key('reports_monthly_pnl_card'),
+                padding: const EdgeInsets.all(AppTokens.space16),
+                child: AppKpiGrid(
+                  items: [
+                    AppKpiTileData(
+                      label: AppText.profitColInterestEarned,
+                      value: formatCurrency(m.interestEarned),
+                      valueColor: semantic.green,
+                    ),
+                    AppKpiTileData(
+                      label: AppText.profitColInterestCost,
+                      value: formatCurrency(m.interestCost),
+                      valueColor: semantic.amber,
+                    ),
+                    AppKpiTileData(
+                      label: AppText.monthlyInterestMarginLabel,
+                      value: formatCurrency(m.interestMargin),
+                      valueColor: _signedMoneyColor(m.interestMargin, semantic),
+                    ),
+                    AppKpiTileData(
+                      label: AppText.profitWrittenOffLabel,
+                      value: formatCurrency(m.writtenOff),
+                      valueColor: m.writtenOff.isPositive ? semantic.red : null,
+                    ),
+                    AppKpiTileData(
+                      label: AppText.monthlyLenderWaivedLabel,
+                      value: formatCurrency(m.lenderWaived),
+                      valueColor:
+                          m.lenderWaived.isPositive ? semantic.green : null,
+                    ),
+                    AppKpiTileData(
+                      tileKey: const Key('monthly_accrued_profit_value'),
+                      label: AppText.monthlyProfitAccruedLabel,
+                      value: formatCurrency(m.profit),
+                      valueColor: _signedMoneyColor(m.profit, semantic),
+                    ),
+                  ],
+                ),
+              ),
+              const Gap(AppTokens.space12),
+
+              // Cash view memo card (D88 / D103)
+              AppGlassCard(
+                key: const Key('reports_monthly_cash_card'),
+                tonal: true,
+                padding: const EdgeInsets.all(AppTokens.space16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppText.monthlyCashViewHeading,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const Gap(AppTokens.space8),
+                    AppKpiGrid(
+                      items: [
+                        AppKpiTileData(
+                          label: AppText.reportMonthlyInterestReceived,
+                          value: formatCurrency(cash.interestReceived),
+                        ),
+                        AppKpiTileData(
+                          label: AppText.reportMonthlyInterestPaid,
+                          value: formatCurrency(cash.interestPaid),
+                        ),
+                        AppKpiTileData(
+                          tileKey: const Key('monthly_net_cash_value'),
+                          label: AppText.reportMonthlyNetInterestCash,
+                          value: formatCurrency(cash.net),
+                          valueColor: _signedMoneyColor(cash.net, semantic),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              // Money still to collect (current month ONLY, D102 / D103 / D104)
+              if (report.uncollectedInterestToday != null) ...[
+                const Gap(AppTokens.space12),
+                AppGlassCard(
+                  key: const Key('reports_monthly_collect_card'),
+                  tonal: true,
+                  padding: const EdgeInsets.all(AppTokens.space16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppText.monthlyMoneyStillToCollectHeading,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const Gap(AppTokens.space8),
+                      AppKpiGrid(
+                        items: [
+                          AppKpiTileData(
+                            label: AppText.monthlyUncollectedInterestLabel,
+                            value: formatCurrency(
+                              report.uncollectedInterestToday!,
+                            ),
+                          ),
+                          AppKpiTileData(
+                            label: AppText.monthlyOverdueInterestLabel,
+                            value: formatCurrency(
+                              report.overdueInterestOwed ?? Money.zero,
+                            ),
+                          ),
+                          AppKpiTileData(
+                            label: AppText.monthlyCollateralShortfallLabel,
+                            value: formatCurrency(
+                              report.totalShortfall ?? Money.zero,
+                            ),
+                            valueColor:
+                                (report.totalShortfall ?? Money.zero).isPositive
+                                    ? semantic.red
+                                    : null,
+                          ),
+                        ],
+                      ),
+                      const Gap(AppTokens.space8),
+                      Text(
+                        AppText.monthlyShortfallExposureNote,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              const Gap(AppTokens.space16),
+              const AppSectionHeader(title: AppText.monthlyStrip12MonthsHeading),
+              _HorizontalReportTableCard(
+                tableKey: const Key('reports_monthly_strip_table'),
+                minTableWidth: LayoutBreakpoints.maxDialogWidth,
+                columns: _stripColumns,
+                rows: [
+                  for (final row in report.strip12Months.reversed)
+                    _ClickableTableRow(
+                      rowKey: ValueKey('monthly_strip_${row.year}_${row.month}'),
+                      onTap: () => selNotifier.selectMonth(row.year, row.month),
+                      columns: _stripColumns,
+                      cells: [
+                        Text(
+                          formatMonthYear(DateTime(row.year, row.month)),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        Text(
+                          formatCurrency(row.interestEarned),
+                          textAlign: TextAlign.end,
+                          style: tabularBody,
+                        ),
+                        Text(
+                          formatCurrency(row.interestCost),
+                          textAlign: TextAlign.end,
+                          style: tabularBody,
+                        ),
+                        Text(
+                          formatCurrency(row.writtenOff),
+                          textAlign: TextAlign.end,
+                          style: tabularBody?.copyWith(
+                            color:
+                                row.writtenOff.isPositive ? semantic.red : null,
+                          ),
+                        ),
+                        Text(
+                          formatCurrency(row.profit),
+                          textAlign: TextAlign.end,
+                          style: tabularLabel?.copyWith(
+                            color: _signedMoneyColor(row.profit, semantic),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+
+              const Gap(AppTokens.space12),
+              Text(
+                AppText.monthlyPastMonthsRecalcNote,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (report.unplacedSettledCount > 0) ...[
+                const Gap(AppTokens.space4),
+                Text(
+                  AppText.formatMonthlyUnplacedSettledNote(
+                    report.unplacedSettledCount,
+                  ),
+                  key: const Key('monthly_unplaced_settled_note'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: semantic.amber,
+                  ),
+                ),
+              ],
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
 // ============================================================================
-// SUB-TAB 4: OVERDUE (merged rows + D80 figures lines + missing-rates banner)
+// SUB-TAB 4: OVERDUE (D99, D101, D102 — pastEndDate + collateral + totals)
 // ============================================================================
 
 class ReportsOverdueTab extends StatelessWidget {
   const ReportsOverdueTab({
     super.key,
     required this.rows,
+    this.borrowerTotals = const OverdueBorrowerTotals(),
     required this.missingRateCategories,
     required this.scrollController,
   });
 
   final List<OverdueReportRow> rows;
+  final OverdueBorrowerTotals borrowerTotals;
   final List<String> missingRateCategories;
   final ScrollController scrollController;
 
   String _reasonLabel(OverdueReason reason) => switch (reason) {
-        OverdueReason.noActivity => AppText.overdueBadgeNoActivity,
+        OverdueReason.pastEndDate => AppText.overdueBadgePastEndDate,
         OverdueReason.collateralBreachedNow =>
           AppText.overdueBadgeCollateralBreached,
         OverdueReason.collateralProjected2Months =>
@@ -1049,31 +1262,41 @@ class ReportsOverdueTab extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (missingRateCategories.isNotEmpty) ...[
-            Container(
+            Material(
               key: const Key('reports_overdue_missing_rates_banner'),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTokens.space16,
-                vertical: AppTokens.space12,
-              ),
-              decoration: BoxDecoration(
-                color: semantic.amberContainer,
+              color: semantic.amberContainer,
+              borderRadius: BorderRadius.circular(AppTokens.radius12),
+              child: InkWell(
                 borderRadius: BorderRadius.circular(AppTokens.radius12),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    AppIcons.warning,
-                    color: semantic.amber,
-                    size: AppTokens.iconSizeSmall,
+                onTap: () => context.push(AppRoute.settingsItemRates.path),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space16,
+                    vertical: AppTokens.space12,
                   ),
-                  const Gap(AppTokens.space12),
-                  Expanded(
-                    child: Text(
-                      AppText.formatCollateralNotChecked(missingRateCategories),
-                      style: theme.textTheme.labelLarge,
-                    ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        AppIcons.warning,
+                        color: semantic.amber,
+                        size: AppTokens.iconSizeSmall,
+                      ),
+                      const Gap(AppTokens.space12),
+                      Expanded(
+                        child: Text(
+                          AppText.formatCollateralNotChecked(
+                            missingRateCategories,
+                          ),
+                          style: theme.textTheme.labelLarge,
+                        ),
+                      ),
+                      const Icon(
+                        AppIcons.arrowForward,
+                        size: AppTokens.iconSizeSmall,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             const Gap(AppTokens.space12),
@@ -1187,19 +1410,52 @@ class ReportsOverdueTab extends StatelessWidget {
                               ),
                             ),
                           ],
-                          if (row.hasNoActivityReason &&
-                              row.lastActivityDate != null) ...[
+                          if (row.hasPastEndDateReason && row.endDate != null) ...[
                             const Gap(AppTokens.space4),
                             Text(
-                              AppText.formatOverdueLastActivity(
-                                row.lastActivityDate!,
+                              AppText.formatOverduePastEndDateLine(
+                                row.endDate!,
+                                row.totalDue,
                               ),
-                              key: ValueKey(
-                                'overdue_last_activity_${row.record.id}',
+                              key: ValueKey('overdue_past_end_${row.record.id}'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontFeatures: AppTokens.tabularFigures,
                               ),
-                              style: theme.textTheme.bodySmall,
                             ),
                           ],
+                          const Gap(AppTokens.space4),
+                          Wrap(
+                            spacing: AppTokens.space12,
+                            runSpacing: AppTokens.space4,
+                            children: [
+                              Text(
+                                AppText.formatOverdueInterestOwed(
+                                  row.interestOwedToday,
+                                ),
+                                key: ValueKey(
+                                  'overdue_interest_owed_${row.record.id}',
+                                ),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontFeatures: AppTokens.tabularFigures,
+                                ),
+                              ),
+                              if (row.shortfallToday != null)
+                                Text(
+                                  AppText.formatOverdueShortfall(
+                                    row.shortfallToday!,
+                                  ),
+                                  key: ValueKey(
+                                    'overdue_shortfall_${row.record.id}',
+                                  ),
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: row.shortfallToday!.isPositive
+                                        ? semantic.red
+                                        : null,
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                            ],
+                          ),
                           const Gap(AppTokens.space8),
                           Wrap(
                             spacing: AppTokens.space8,
@@ -1221,6 +1477,25 @@ class ReportsOverdueTab extends StatelessWidget {
               ),
               const Gap(AppTokens.space8),
             ],
+          if (borrowerTotals.recordCount > 0) ...[
+            const Gap(AppTokens.space4),
+            AppGlassCard(
+              key: const Key('reports_overdue_totals_summary'),
+              tonal: true,
+              padding: const EdgeInsets.all(AppTokens.space12),
+              child: Text(
+                AppText.formatOverdueTotalsSummary(
+                  count: borrowerTotals.recordCount,
+                  totalOwed: borrowerTotals.totalOwed,
+                  interestOwed: borrowerTotals.interestOwed,
+                  totalShortfall: borrowerTotals.totalShortfall,
+                ),
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

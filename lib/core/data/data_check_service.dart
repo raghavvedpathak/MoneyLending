@@ -23,6 +23,7 @@ class _BatchCheckJob {
     required this.itemRecordIdByItemId,
     required this.seenTransactionIds,
     required this.seenPaymentIds,
+    required this.seenAdvanceIds,
     required this.activePledgedSourceOwner,
     required this.today,
   });
@@ -34,6 +35,7 @@ class _BatchCheckJob {
   final Map<String, String> itemRecordIdByItemId;
   final Set<String> seenTransactionIds;
   final Set<String> seenPaymentIds;
+  final Set<String> seenAdvanceIds;
   final Map<String, String> activePledgedSourceOwner;
   final DateOnly today;
 }
@@ -43,12 +45,14 @@ class _BatchCheckOutput {
     required this.issues,
     required this.seenTransactionIds,
     required this.seenPaymentIds,
+    required this.seenAdvanceIds,
     required this.activePledgedSourceOwner,
   });
 
   final List<DataCheckIssue> issues;
   final Set<String> seenTransactionIds;
   final Set<String> seenPaymentIds;
+  final Set<String> seenAdvanceIds;
   final Map<String, String> activePledgedSourceOwner;
 }
 
@@ -61,6 +65,7 @@ _BatchCheckOutput _runBatchCheckInIsolate(_BatchCheckJob job) {
   )
     ..seenTransactionIds.addAll(job.seenTransactionIds)
     ..seenPaymentIds.addAll(job.seenPaymentIds)
+    ..seenAdvanceIds.addAll(job.seenAdvanceIds)
     ..activePledgedSourceOwner.addAll(job.activePledgedSourceOwner);
 
   final issues = checkLedgerBatch(
@@ -73,6 +78,7 @@ _BatchCheckOutput _runBatchCheckInIsolate(_BatchCheckJob job) {
     issues: issues,
     seenTransactionIds: ctx.seenTransactionIds,
     seenPaymentIds: ctx.seenPaymentIds,
+    seenAdvanceIds: ctx.seenAdvanceIds,
     activePledgedSourceOwner: ctx.activePledgedSourceOwner,
   );
 }
@@ -147,6 +153,7 @@ class DataCheckService {
     // 2. Stream records in batches of 500 and run pure engine checks in compute()
     var seenTxIds = <String>{};
     var seenPayIds = <String>{};
+    var seenAdvIds = <String>{};
     var activePledged = <String, String>{};
 
     await for (final batch in recordRepository.streamAllRecordsInBatches()) {
@@ -160,6 +167,7 @@ class DataCheckService {
           itemRecordIdByItemId: itemRecordIdByItemId,
           seenTransactionIds: seenTxIds,
           seenPaymentIds: seenPayIds,
+          seenAdvanceIds: seenAdvIds,
           activePledgedSourceOwner: activePledged,
           today: effectiveToday,
         ),
@@ -167,6 +175,7 @@ class DataCheckService {
       issues.addAll(out.issues);
       seenTxIds = out.seenTransactionIds;
       seenPayIds = out.seenPaymentIds;
+      seenAdvIds = out.seenAdvanceIds;
       activePledged = out.activePledgedSourceOwner;
     }
 
@@ -209,29 +218,41 @@ class DataCheckService {
       );
     }
 
-    // 5. Audit hash chain verification (D90, D91)
-    final auditEntries = await auditRepository.getAllOnce();
-    final chainResult = await verifyAuditChain(auditEntries);
+    // 5. Streaming audit hash-chain verification (O(1) RAM, D90, D91, D105, Rev 6.42)
+    final verifier = AuditChainStreamingVerifier();
+    final auditMetaById = <String, ({String entityId, String displayId})>{};
+    await for (final batch
+        in auditRepository.streamAuditInBatches(orderByRowIdAsc: true)) {
+      await verifier.addBatch(batch);
+      for (final e in batch) {
+        if (auditMetaById.length < 5000) {
+          auditMetaById[e.id] = (
+            entityId: e.entityId,
+            displayId: e.recordDisplayId,
+          );
+        }
+      }
+    }
+    final chainResult = verifier.finalize();
     if (!chainResult.isIntact) {
-      final entryById = {for (final e in auditEntries) e.id: e};
       for (final id in chainResult.modifiedIds) {
-        final entry = entryById[id];
+        final meta = auditMetaById[id];
         issues.add(
           DataCheckIssue(
             kind: DataCheckIssueKind.brokenAuditChain,
-            recordId: entry?.entityId,
-            transactionId: entry?.recordDisplayId,
+            recordId: meta?.entityId,
+            transactionId: meta?.displayId,
             detail: 'Audit entry $id failed hash verification',
           ),
         );
       }
       for (final id in chainResult.brokenLinkIds) {
-        final entry = entryById[id];
+        final meta = auditMetaById[id];
         issues.add(
           DataCheckIssue(
             kind: DataCheckIssueKind.brokenAuditChain,
-            recordId: entry?.entityId,
-            transactionId: entry?.recordDisplayId,
+            recordId: meta?.entityId,
+            transactionId: meta?.displayId,
             detail: 'Audit entry $id has a broken prevHash link',
           ),
         );

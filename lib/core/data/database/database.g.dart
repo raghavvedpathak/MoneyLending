@@ -3637,6 +3637,463 @@ class PaymentsCompanion extends UpdateCompanion<Payment> {
   }
 }
 
+class $AdvancesTable extends Advances with TableInfo<$AdvancesTable, Advance> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AdvancesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _recordIdMeta = const VerificationMeta(
+    'recordId',
+  );
+  @override
+  late final GeneratedColumn<String> recordId = GeneratedColumn<String>(
+    'record_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES records (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _advanceIdMeta = const VerificationMeta(
+    'advanceId',
+  );
+  @override
+  late final GeneratedColumn<String> advanceId = GeneratedColumn<String>(
+    'advance_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<Money, int> amount =
+      GeneratedColumn<int>(
+        'amount',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+      ).withConverter<Money>($AdvancesTable.$converteramount);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateOnly, String> date =
+      GeneratedColumn<String>(
+        'date',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<DateOnly>($AdvancesTable.$converterdate);
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    recordId,
+    advanceId,
+    amount,
+    date,
+    notes,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'advances';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Advance> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('record_id')) {
+      context.handle(
+        _recordIdMeta,
+        recordId.isAcceptableOrUnknown(data['record_id']!, _recordIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_recordIdMeta);
+    }
+    if (data.containsKey('advance_id')) {
+      context.handle(
+        _advanceIdMeta,
+        advanceId.isAcceptableOrUnknown(data['advance_id']!, _advanceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_advanceIdMeta);
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Advance map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Advance(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      recordId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}record_id'],
+      )!,
+      advanceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}advance_id'],
+      )!,
+      amount: $AdvancesTable.$converteramount.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}amount'],
+        )!,
+      ),
+      date: $AdvancesTable.$converterdate.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}date'],
+        )!,
+      ),
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AdvancesTable createAlias(String alias) {
+    return $AdvancesTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<Money, int> $converteramount = const MoneyConverter();
+  static TypeConverter<DateOnly, String> $converterdate =
+      const DriftDateOnlyConverter();
+}
+
+class Advance extends DataClass implements Insertable<Advance> {
+  final String id;
+  final String recordId;
+  final String advanceId;
+  final Money amount;
+  final DateOnly date;
+  final String? notes;
+  final int createdAt;
+  const Advance({
+    required this.id,
+    required this.recordId,
+    required this.advanceId,
+    required this.amount,
+    required this.date,
+    this.notes,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['record_id'] = Variable<String>(recordId);
+    map['advance_id'] = Variable<String>(advanceId);
+    {
+      map['amount'] = Variable<int>(
+        $AdvancesTable.$converteramount.toSql(amount),
+      );
+    }
+    {
+      map['date'] = Variable<String>($AdvancesTable.$converterdate.toSql(date));
+    }
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    map['created_at'] = Variable<int>(createdAt);
+    return map;
+  }
+
+  AdvancesCompanion toCompanion(bool nullToAbsent) {
+    return AdvancesCompanion(
+      id: Value(id),
+      recordId: Value(recordId),
+      advanceId: Value(advanceId),
+      amount: Value(amount),
+      date: Value(date),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory Advance.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Advance(
+      id: serializer.fromJson<String>(json['id']),
+      recordId: serializer.fromJson<String>(json['recordId']),
+      advanceId: serializer.fromJson<String>(json['advanceId']),
+      amount: serializer.fromJson<Money>(json['amount']),
+      date: serializer.fromJson<DateOnly>(json['date']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'recordId': serializer.toJson<String>(recordId),
+      'advanceId': serializer.toJson<String>(advanceId),
+      'amount': serializer.toJson<Money>(amount),
+      'date': serializer.toJson<DateOnly>(date),
+      'notes': serializer.toJson<String?>(notes),
+      'createdAt': serializer.toJson<int>(createdAt),
+    };
+  }
+
+  Advance copyWith({
+    String? id,
+    String? recordId,
+    String? advanceId,
+    Money? amount,
+    DateOnly? date,
+    Value<String?> notes = const Value.absent(),
+    int? createdAt,
+  }) => Advance(
+    id: id ?? this.id,
+    recordId: recordId ?? this.recordId,
+    advanceId: advanceId ?? this.advanceId,
+    amount: amount ?? this.amount,
+    date: date ?? this.date,
+    notes: notes.present ? notes.value : this.notes,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  Advance copyWithCompanion(AdvancesCompanion data) {
+    return Advance(
+      id: data.id.present ? data.id.value : this.id,
+      recordId: data.recordId.present ? data.recordId.value : this.recordId,
+      advanceId: data.advanceId.present ? data.advanceId.value : this.advanceId,
+      amount: data.amount.present ? data.amount.value : this.amount,
+      date: data.date.present ? data.date.value : this.date,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Advance(')
+          ..write('id: $id, ')
+          ..write('recordId: $recordId, ')
+          ..write('advanceId: $advanceId, ')
+          ..write('amount: $amount, ')
+          ..write('date: $date, ')
+          ..write('notes: $notes, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, recordId, advanceId, amount, date, notes, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Advance &&
+          other.id == this.id &&
+          other.recordId == this.recordId &&
+          other.advanceId == this.advanceId &&
+          other.amount == this.amount &&
+          other.date == this.date &&
+          other.notes == this.notes &&
+          other.createdAt == this.createdAt);
+}
+
+class AdvancesCompanion extends UpdateCompanion<Advance> {
+  final Value<String> id;
+  final Value<String> recordId;
+  final Value<String> advanceId;
+  final Value<Money> amount;
+  final Value<DateOnly> date;
+  final Value<String?> notes;
+  final Value<int> createdAt;
+  final Value<int> rowid;
+  const AdvancesCompanion({
+    this.id = const Value.absent(),
+    this.recordId = const Value.absent(),
+    this.advanceId = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.date = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AdvancesCompanion.insert({
+    required String id,
+    required String recordId,
+    required String advanceId,
+    required Money amount,
+    required DateOnly date,
+    this.notes = const Value.absent(),
+    required int createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       recordId = Value(recordId),
+       advanceId = Value(advanceId),
+       amount = Value(amount),
+       date = Value(date),
+       createdAt = Value(createdAt);
+  static Insertable<Advance> custom({
+    Expression<String>? id,
+    Expression<String>? recordId,
+    Expression<String>? advanceId,
+    Expression<int>? amount,
+    Expression<String>? date,
+    Expression<String>? notes,
+    Expression<int>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (recordId != null) 'record_id': recordId,
+      if (advanceId != null) 'advance_id': advanceId,
+      if (amount != null) 'amount': amount,
+      if (date != null) 'date': date,
+      if (notes != null) 'notes': notes,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AdvancesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? recordId,
+    Value<String>? advanceId,
+    Value<Money>? amount,
+    Value<DateOnly>? date,
+    Value<String?>? notes,
+    Value<int>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return AdvancesCompanion(
+      id: id ?? this.id,
+      recordId: recordId ?? this.recordId,
+      advanceId: advanceId ?? this.advanceId,
+      amount: amount ?? this.amount,
+      date: date ?? this.date,
+      notes: notes ?? this.notes,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (recordId.present) {
+      map['record_id'] = Variable<String>(recordId.value);
+    }
+    if (advanceId.present) {
+      map['advance_id'] = Variable<String>(advanceId.value);
+    }
+    if (amount.present) {
+      map['amount'] = Variable<int>(
+        $AdvancesTable.$converteramount.toSql(amount.value),
+      );
+    }
+    if (date.present) {
+      map['date'] = Variable<String>(
+        $AdvancesTable.$converterdate.toSql(date.value),
+      );
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AdvancesCompanion(')
+          ..write('id: $id, ')
+          ..write('recordId: $recordId, ')
+          ..write('advanceId: $advanceId, ')
+          ..write('amount: $amount, ')
+          ..write('date: $date, ')
+          ..write('notes: $notes, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -3901,8 +4358,23 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         defaultConstraints: GeneratedColumn.constraintIsAlways(
           'CHECK ("backup_encryption_enabled" IN (0, 1))',
         ),
-        defaultValue: const Constant(true),
+        defaultValue: const Constant(false),
       );
+  static const VerificationMeta _backupModeChosenMeta = const VerificationMeta(
+    'backupModeChosen',
+  );
+  @override
+  late final GeneratedColumn<bool> backupModeChosen = GeneratedColumn<bool>(
+    'backup_mode_chosen',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("backup_mode_chosen" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _lockPromptDismissedMeta =
       const VerificationMeta('lockPromptDismissed');
   @override
@@ -3917,6 +4389,28 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _auditRetentionMonthsMeta =
+      const VerificationMeta('auditRetentionMonths');
+  @override
+  late final GeneratedColumn<int> auditRetentionMonths = GeneratedColumn<int>(
+    'audit_retention_months',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(24),
+  );
+  static const VerificationMeta _lastAuditPurgeMonthMeta =
+      const VerificationMeta('lastAuditPurgeMonth');
+  @override
+  late final GeneratedColumn<String> lastAuditPurgeMonth =
+      GeneratedColumn<String>(
+        'last_audit_purge_month',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3941,7 +4435,10 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
     lastDataCheckAt,
     lastDataCheckIssues,
     backupEncryptionEnabled,
+    backupModeChosen,
     lockPromptDismissed,
+    auditRetentionMonths,
+    lastAuditPurgeMonth,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4132,12 +4629,39 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         ),
       );
     }
+    if (data.containsKey('backup_mode_chosen')) {
+      context.handle(
+        _backupModeChosenMeta,
+        backupModeChosen.isAcceptableOrUnknown(
+          data['backup_mode_chosen']!,
+          _backupModeChosenMeta,
+        ),
+      );
+    }
     if (data.containsKey('lock_prompt_dismissed')) {
       context.handle(
         _lockPromptDismissedMeta,
         lockPromptDismissed.isAcceptableOrUnknown(
           data['lock_prompt_dismissed']!,
           _lockPromptDismissedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('audit_retention_months')) {
+      context.handle(
+        _auditRetentionMonthsMeta,
+        auditRetentionMonths.isAcceptableOrUnknown(
+          data['audit_retention_months']!,
+          _auditRetentionMonthsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_audit_purge_month')) {
+      context.handle(
+        _lastAuditPurgeMonthMeta,
+        lastAuditPurgeMonth.isAcceptableOrUnknown(
+          data['last_audit_purge_month']!,
+          _lastAuditPurgeMonthMeta,
         ),
       );
     }
@@ -4238,10 +4762,22 @@ class $SettingsTable extends Settings with TableInfo<$SettingsTable, Setting> {
         DriftSqlType.bool,
         data['${effectivePrefix}backup_encryption_enabled'],
       )!,
+      backupModeChosen: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}backup_mode_chosen'],
+      )!,
       lockPromptDismissed: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}lock_prompt_dismissed'],
       )!,
+      auditRetentionMonths: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}audit_retention_months'],
+      )!,
+      lastAuditPurgeMonth: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_audit_purge_month'],
+      ),
     );
   }
 
@@ -4274,7 +4810,10 @@ class Setting extends DataClass implements Insertable<Setting> {
   final int? lastDataCheckAt;
   final int? lastDataCheckIssues;
   final bool backupEncryptionEnabled;
+  final bool backupModeChosen;
   final bool lockPromptDismissed;
+  final int auditRetentionMonths;
+  final String? lastAuditPurgeMonth;
   const Setting({
     required this.id,
     required this.name,
@@ -4298,7 +4837,10 @@ class Setting extends DataClass implements Insertable<Setting> {
     this.lastDataCheckAt,
     this.lastDataCheckIssues,
     required this.backupEncryptionEnabled,
+    required this.backupModeChosen,
     required this.lockPromptDismissed,
+    required this.auditRetentionMonths,
+    this.lastAuditPurgeMonth,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4341,7 +4883,12 @@ class Setting extends DataClass implements Insertable<Setting> {
       map['last_data_check_issues'] = Variable<int>(lastDataCheckIssues);
     }
     map['backup_encryption_enabled'] = Variable<bool>(backupEncryptionEnabled);
+    map['backup_mode_chosen'] = Variable<bool>(backupModeChosen);
     map['lock_prompt_dismissed'] = Variable<bool>(lockPromptDismissed);
+    map['audit_retention_months'] = Variable<int>(auditRetentionMonths);
+    if (!nullToAbsent || lastAuditPurgeMonth != null) {
+      map['last_audit_purge_month'] = Variable<String>(lastAuditPurgeMonth);
+    }
     return map;
   }
 
@@ -4385,7 +4932,12 @@ class Setting extends DataClass implements Insertable<Setting> {
           ? const Value.absent()
           : Value(lastDataCheckIssues),
       backupEncryptionEnabled: Value(backupEncryptionEnabled),
+      backupModeChosen: Value(backupModeChosen),
       lockPromptDismissed: Value(lockPromptDismissed),
+      auditRetentionMonths: Value(auditRetentionMonths),
+      lastAuditPurgeMonth: lastAuditPurgeMonth == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastAuditPurgeMonth),
     );
   }
 
@@ -4427,8 +4979,15 @@ class Setting extends DataClass implements Insertable<Setting> {
       backupEncryptionEnabled: serializer.fromJson<bool>(
         json['backupEncryptionEnabled'],
       ),
+      backupModeChosen: serializer.fromJson<bool>(json['backupModeChosen']),
       lockPromptDismissed: serializer.fromJson<bool>(
         json['lockPromptDismissed'],
+      ),
+      auditRetentionMonths: serializer.fromJson<int>(
+        json['auditRetentionMonths'],
+      ),
+      lastAuditPurgeMonth: serializer.fromJson<String?>(
+        json['lastAuditPurgeMonth'],
       ),
     );
   }
@@ -4460,7 +5019,10 @@ class Setting extends DataClass implements Insertable<Setting> {
       'backupEncryptionEnabled': serializer.toJson<bool>(
         backupEncryptionEnabled,
       ),
+      'backupModeChosen': serializer.toJson<bool>(backupModeChosen),
       'lockPromptDismissed': serializer.toJson<bool>(lockPromptDismissed),
+      'auditRetentionMonths': serializer.toJson<int>(auditRetentionMonths),
+      'lastAuditPurgeMonth': serializer.toJson<String?>(lastAuditPurgeMonth),
     };
   }
 
@@ -4487,7 +5049,10 @@ class Setting extends DataClass implements Insertable<Setting> {
     Value<int?> lastDataCheckAt = const Value.absent(),
     Value<int?> lastDataCheckIssues = const Value.absent(),
     bool? backupEncryptionEnabled,
+    bool? backupModeChosen,
     bool? lockPromptDismissed,
+    int? auditRetentionMonths,
+    Value<String?> lastAuditPurgeMonth = const Value.absent(),
   }) => Setting(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -4520,7 +5085,12 @@ class Setting extends DataClass implements Insertable<Setting> {
         : this.lastDataCheckIssues,
     backupEncryptionEnabled:
         backupEncryptionEnabled ?? this.backupEncryptionEnabled,
+    backupModeChosen: backupModeChosen ?? this.backupModeChosen,
     lockPromptDismissed: lockPromptDismissed ?? this.lockPromptDismissed,
+    auditRetentionMonths: auditRetentionMonths ?? this.auditRetentionMonths,
+    lastAuditPurgeMonth: lastAuditPurgeMonth.present
+        ? lastAuditPurgeMonth.value
+        : this.lastAuditPurgeMonth,
   );
   Setting copyWithCompanion(SettingsCompanion data) {
     return Setting(
@@ -4578,9 +5148,18 @@ class Setting extends DataClass implements Insertable<Setting> {
       backupEncryptionEnabled: data.backupEncryptionEnabled.present
           ? data.backupEncryptionEnabled.value
           : this.backupEncryptionEnabled,
+      backupModeChosen: data.backupModeChosen.present
+          ? data.backupModeChosen.value
+          : this.backupModeChosen,
       lockPromptDismissed: data.lockPromptDismissed.present
           ? data.lockPromptDismissed.value
           : this.lockPromptDismissed,
+      auditRetentionMonths: data.auditRetentionMonths.present
+          ? data.auditRetentionMonths.value
+          : this.auditRetentionMonths,
+      lastAuditPurgeMonth: data.lastAuditPurgeMonth.present
+          ? data.lastAuditPurgeMonth.value
+          : this.lastAuditPurgeMonth,
     );
   }
 
@@ -4609,7 +5188,10 @@ class Setting extends DataClass implements Insertable<Setting> {
           ..write('lastDataCheckAt: $lastDataCheckAt, ')
           ..write('lastDataCheckIssues: $lastDataCheckIssues, ')
           ..write('backupEncryptionEnabled: $backupEncryptionEnabled, ')
-          ..write('lockPromptDismissed: $lockPromptDismissed')
+          ..write('backupModeChosen: $backupModeChosen, ')
+          ..write('lockPromptDismissed: $lockPromptDismissed, ')
+          ..write('auditRetentionMonths: $auditRetentionMonths, ')
+          ..write('lastAuditPurgeMonth: $lastAuditPurgeMonth')
           ..write(')'))
         .toString();
   }
@@ -4638,7 +5220,10 @@ class Setting extends DataClass implements Insertable<Setting> {
     lastDataCheckAt,
     lastDataCheckIssues,
     backupEncryptionEnabled,
+    backupModeChosen,
     lockPromptDismissed,
+    auditRetentionMonths,
+    lastAuditPurgeMonth,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -4666,7 +5251,10 @@ class Setting extends DataClass implements Insertable<Setting> {
           other.lastDataCheckAt == this.lastDataCheckAt &&
           other.lastDataCheckIssues == this.lastDataCheckIssues &&
           other.backupEncryptionEnabled == this.backupEncryptionEnabled &&
-          other.lockPromptDismissed == this.lockPromptDismissed);
+          other.backupModeChosen == this.backupModeChosen &&
+          other.lockPromptDismissed == this.lockPromptDismissed &&
+          other.auditRetentionMonths == this.auditRetentionMonths &&
+          other.lastAuditPurgeMonth == this.lastAuditPurgeMonth);
 }
 
 class SettingsCompanion extends UpdateCompanion<Setting> {
@@ -4692,7 +5280,10 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
   final Value<int?> lastDataCheckAt;
   final Value<int?> lastDataCheckIssues;
   final Value<bool> backupEncryptionEnabled;
+  final Value<bool> backupModeChosen;
   final Value<bool> lockPromptDismissed;
+  final Value<int> auditRetentionMonths;
+  final Value<String?> lastAuditPurgeMonth;
   const SettingsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
@@ -4716,7 +5307,10 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     this.lastDataCheckAt = const Value.absent(),
     this.lastDataCheckIssues = const Value.absent(),
     this.backupEncryptionEnabled = const Value.absent(),
+    this.backupModeChosen = const Value.absent(),
     this.lockPromptDismissed = const Value.absent(),
+    this.auditRetentionMonths = const Value.absent(),
+    this.lastAuditPurgeMonth = const Value.absent(),
   });
   SettingsCompanion.insert({
     this.id = const Value.absent(),
@@ -4741,7 +5335,10 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     this.lastDataCheckAt = const Value.absent(),
     this.lastDataCheckIssues = const Value.absent(),
     this.backupEncryptionEnabled = const Value.absent(),
+    this.backupModeChosen = const Value.absent(),
     this.lockPromptDismissed = const Value.absent(),
+    this.auditRetentionMonths = const Value.absent(),
+    this.lastAuditPurgeMonth = const Value.absent(),
   });
   static Insertable<Setting> custom({
     Expression<int>? id,
@@ -4766,7 +5363,10 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Expression<int>? lastDataCheckAt,
     Expression<int>? lastDataCheckIssues,
     Expression<bool>? backupEncryptionEnabled,
+    Expression<bool>? backupModeChosen,
     Expression<bool>? lockPromptDismissed,
+    Expression<int>? auditRetentionMonths,
+    Expression<String>? lastAuditPurgeMonth,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -4797,8 +5397,13 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
         'last_data_check_issues': lastDataCheckIssues,
       if (backupEncryptionEnabled != null)
         'backup_encryption_enabled': backupEncryptionEnabled,
+      if (backupModeChosen != null) 'backup_mode_chosen': backupModeChosen,
       if (lockPromptDismissed != null)
         'lock_prompt_dismissed': lockPromptDismissed,
+      if (auditRetentionMonths != null)
+        'audit_retention_months': auditRetentionMonths,
+      if (lastAuditPurgeMonth != null)
+        'last_audit_purge_month': lastAuditPurgeMonth,
     });
   }
 
@@ -4825,7 +5430,10 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
     Value<int?>? lastDataCheckAt,
     Value<int?>? lastDataCheckIssues,
     Value<bool>? backupEncryptionEnabled,
+    Value<bool>? backupModeChosen,
     Value<bool>? lockPromptDismissed,
+    Value<int>? auditRetentionMonths,
+    Value<String?>? lastAuditPurgeMonth,
   }) {
     return SettingsCompanion(
       id: id ?? this.id,
@@ -4851,7 +5459,10 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
       lastDataCheckIssues: lastDataCheckIssues ?? this.lastDataCheckIssues,
       backupEncryptionEnabled:
           backupEncryptionEnabled ?? this.backupEncryptionEnabled,
+      backupModeChosen: backupModeChosen ?? this.backupModeChosen,
       lockPromptDismissed: lockPromptDismissed ?? this.lockPromptDismissed,
+      auditRetentionMonths: auditRetentionMonths ?? this.auditRetentionMonths,
+      lastAuditPurgeMonth: lastAuditPurgeMonth ?? this.lastAuditPurgeMonth,
     );
   }
 
@@ -4928,8 +5539,19 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
         backupEncryptionEnabled.value,
       );
     }
+    if (backupModeChosen.present) {
+      map['backup_mode_chosen'] = Variable<bool>(backupModeChosen.value);
+    }
     if (lockPromptDismissed.present) {
       map['lock_prompt_dismissed'] = Variable<bool>(lockPromptDismissed.value);
+    }
+    if (auditRetentionMonths.present) {
+      map['audit_retention_months'] = Variable<int>(auditRetentionMonths.value);
+    }
+    if (lastAuditPurgeMonth.present) {
+      map['last_audit_purge_month'] = Variable<String>(
+        lastAuditPurgeMonth.value,
+      );
     }
     return map;
   }
@@ -4959,7 +5581,10 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
           ..write('lastDataCheckAt: $lastDataCheckAt, ')
           ..write('lastDataCheckIssues: $lastDataCheckIssues, ')
           ..write('backupEncryptionEnabled: $backupEncryptionEnabled, ')
-          ..write('lockPromptDismissed: $lockPromptDismissed')
+          ..write('backupModeChosen: $backupModeChosen, ')
+          ..write('lockPromptDismissed: $lockPromptDismissed, ')
+          ..write('auditRetentionMonths: $auditRetentionMonths, ')
+          ..write('lastAuditPurgeMonth: $lastAuditPurgeMonth')
           ..write(')'))
         .toString();
   }
@@ -6461,6 +7086,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LedgerItemsTable ledgerItems = $LedgerItemsTable(this);
   late final $ItemImagesTable itemImages = $ItemImagesTable(this);
   late final $PaymentsTable payments = $PaymentsTable(this);
+  late final $AdvancesTable advances = $AdvancesTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
   late final $ItemRatesTable itemRates = $ItemRatesTable(this);
   late final $RetiredIdsTable retiredIds = $RetiredIdsTable(this);
@@ -6476,13 +7102,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'lenders_name_nocase_idx',
     'CREATE INDEX lenders_name_nocase_idx ON lenders (name COLLATE NOCASE)',
   );
-  late final Index recordsStartDateTxnSeqIdx = Index(
-    'records_start_date_txn_seq_idx',
-    'CREATE INDEX records_start_date_txn_seq_idx ON records (start_date DESC, txn_seq DESC)',
+  late final Index recordsStartDateTxnSeqIdIdx = Index(
+    'records_start_date_txn_seq_id_idx',
+    'CREATE INDEX records_start_date_txn_seq_id_idx ON records (start_date DESC, txn_seq DESC, id DESC)',
   );
-  late final Index recordsStatusStartDateTxnSeqIdx = Index(
-    'records_status_start_date_txn_seq_idx',
-    'CREATE INDEX records_status_start_date_txn_seq_idx ON records (status, start_date DESC, txn_seq DESC)',
+  late final Index recordsStatusStartDateTxnSeqIdIdx = Index(
+    'records_status_start_date_txn_seq_id_idx',
+    'CREATE INDEX records_status_start_date_txn_seq_id_idx ON records (status, start_date DESC, txn_seq DESC, id DESC)',
   );
   late final Index recordsBorrowerIdStartDateIdx = Index(
     'records_borrower_id_start_date_idx',
@@ -6495,6 +7121,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final Index recordsLinkedRecordIdIdx = Index(
     'records_linked_record_id_idx',
     'CREATE INDEX records_linked_record_id_idx ON records (linked_record_id)',
+  );
+  late final Index recordsStatusSettledDateIdx = Index(
+    'records_status_settled_date_idx',
+    'CREATE INDEX records_status_settled_date_idx ON records (status, settled_date)',
   );
   late final Index ledgerItemsRecordIdSortOrderIdx = Index(
     'ledger_items_record_id_sort_order_idx',
@@ -6516,6 +7146,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'payments_date_record_id_interest_paid_idx',
     'CREATE INDEX payments_date_record_id_interest_paid_idx ON payments (date, record_id, interest_paid)',
   );
+  late final Index advancesRecordIdDateIdx = Index(
+    'advances_record_id_date_idx',
+    'CREATE INDEX advances_record_id_date_idx ON advances (record_id, date)',
+  );
   late final Index recordAuditEntityIdx = Index(
     'record_audit_entity_idx',
     'CREATE INDEX record_audit_entity_idx ON record_audit (entity_kind, entity_id)',
@@ -6535,6 +7169,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ledgerItems,
     itemImages,
     payments,
+    advances,
     settings,
     itemRates,
     retiredIds,
@@ -6542,16 +7177,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     photoBackupState,
     borrowersNameNocaseIdx,
     lendersNameNocaseIdx,
-    recordsStartDateTxnSeqIdx,
-    recordsStatusStartDateTxnSeqIdx,
+    recordsStartDateTxnSeqIdIdx,
+    recordsStatusStartDateTxnSeqIdIdx,
     recordsBorrowerIdStartDateIdx,
     recordsLenderIdStartDateIdx,
     recordsLinkedRecordIdIdx,
+    recordsStatusSettledDateIdx,
     ledgerItemsRecordIdSortOrderIdx,
     ledgerItemsSourceItemIdIdx,
     itemImagesItemIdIdx,
     paymentsRecordIdDateIdx,
     paymentsDateRecordIdInterestPaidIdx,
+    advancesRecordIdDateIdx,
     recordAuditEntityIdx,
     recordAuditChangedAtIdDescIdx,
   ];
@@ -6591,6 +7228,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('payments', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'records',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('advances', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -7448,6 +8092,25 @@ final class $$RecordsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$AdvancesTable, List<Advance>> _advancesRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.advances,
+    aliasName: 'records__id__advances__record_id',
+  );
+
+  $$AdvancesTableProcessedTableManager get advancesRefs {
+    final manager = $$AdvancesTableTableManager(
+      $_db,
+      $_db.advances,
+    ).filter((f) => f.recordId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_advancesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$RecordsTableFilterComposer
@@ -7641,6 +8304,31 @@ class $$RecordsTableFilterComposer
           }) => $$PaymentsTableFilterComposer(
             $db: $db,
             $table: $db.payments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> advancesRefs(
+    Expression<bool> Function($$AdvancesTableFilterComposer f) f,
+  ) {
+    final $$AdvancesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.advances,
+      getReferencedColumn: (t) => t.recordId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AdvancesTableFilterComposer(
+            $db: $db,
+            $table: $db.advances,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -7974,6 +8662,31 @@ class $$RecordsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> advancesRefs<T extends Object>(
+    Expression<T> Function($$AdvancesTableAnnotationComposer a) f,
+  ) {
+    final $$AdvancesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.advances,
+      getReferencedColumn: (t) => t.recordId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AdvancesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.advances,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$RecordsTableTableManager
@@ -7995,6 +8708,7 @@ class $$RecordsTableTableManager
             bool linkedRecordId,
             bool ledgerItemsRefs,
             bool paymentsRefs,
+            bool advancesRefs,
           })
         > {
   $$RecordsTableTableManager(_$AppDatabase db, $RecordsTable table)
@@ -8099,12 +8813,14 @@ class $$RecordsTableTableManager
                 linkedRecordId = false,
                 ledgerItemsRefs = false,
                 paymentsRefs = false,
+                advancesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (ledgerItemsRefs) db.ledgerItems,
                     if (paymentsRefs) db.payments,
+                    if (advancesRefs) db.advances,
                   ],
                   addJoins:
                       <
@@ -8206,6 +8922,26 @@ class $$RecordsTableTableManager
                           referencedColumn: 'record_id',
                           typedResults: items,
                         ),
+                      if (advancesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Record,
+                          $RecordsTable,
+                          Advance,
+                          $AdvancesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$RecordsTableReferences
+                              ._advancesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$RecordsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).advancesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'record_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -8232,6 +8968,7 @@ typedef $$RecordsTableProcessedTableManager =
         bool linkedRecordId,
         bool ledgerItemsRefs,
         bool paymentsRefs,
+        bool advancesRefs,
       })
     >;
 typedef $$LedgerItemsTableCreateCompanionBuilder =
@@ -9609,6 +10346,363 @@ typedef $$PaymentsTableProcessedTableManager =
       Payment,
       PrefetchHooks Function({bool recordId})
     >;
+typedef $$AdvancesTableCreateCompanionBuilder =
+    AdvancesCompanion Function({
+      required String id,
+      required String recordId,
+      required String advanceId,
+      required Money amount,
+      required DateOnly date,
+      Value<String?> notes,
+      required int createdAt,
+      Value<int> rowid,
+    });
+typedef $$AdvancesTableUpdateCompanionBuilder =
+    AdvancesCompanion Function({
+      Value<String> id,
+      Value<String> recordId,
+      Value<String> advanceId,
+      Value<Money> amount,
+      Value<DateOnly> date,
+      Value<String?> notes,
+      Value<int> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$AdvancesTableReferences
+    extends BaseReferences<_$AppDatabase, $AdvancesTable, Advance> {
+  $$AdvancesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $RecordsTable _recordIdTable(_$AppDatabase db) =>
+      db.records.createAlias('advances__record_id__records__id');
+
+  $$RecordsTableProcessedTableManager get recordId {
+    final $_column = $_itemColumn<String>('record_id')!;
+
+    final manager = $$RecordsTableTableManager(
+      $_db,
+      $_db.records,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_recordIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$AdvancesTableFilterComposer
+    extends Composer<_$AppDatabase, $AdvancesTable> {
+  $$AdvancesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get advanceId => $composableBuilder(
+    column: $table.advanceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<Money, Money, int> get amount =>
+      $composableBuilder(
+        column: $table.amount,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnWithTypeConverterFilters<DateOnly, DateOnly, String> get date =>
+      $composableBuilder(
+        column: $table.date,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$RecordsTableFilterComposer get recordId {
+    final $$RecordsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordId,
+      referencedTable: $db.records,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordsTableFilterComposer(
+            $db: $db,
+            $table: $db.records,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AdvancesTableOrderingComposer
+    extends Composer<_$AppDatabase, $AdvancesTable> {
+  $$AdvancesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get advanceId => $composableBuilder(
+    column: $table.advanceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$RecordsTableOrderingComposer get recordId {
+    final $$RecordsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordId,
+      referencedTable: $db.records,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordsTableOrderingComposer(
+            $db: $db,
+            $table: $db.records,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AdvancesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AdvancesTable> {
+  $$AdvancesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get advanceId =>
+      $composableBuilder(column: $table.advanceId, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Money, int> get amount =>
+      $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateOnly, String> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$RecordsTableAnnotationComposer get recordId {
+    final $$RecordsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordId,
+      referencedTable: $db.records,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.records,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AdvancesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AdvancesTable,
+          Advance,
+          $$AdvancesTableFilterComposer,
+          $$AdvancesTableOrderingComposer,
+          $$AdvancesTableAnnotationComposer,
+          $$AdvancesTableCreateCompanionBuilder,
+          $$AdvancesTableUpdateCompanionBuilder,
+          (Advance, $$AdvancesTableReferences),
+          Advance,
+          PrefetchHooks Function({bool recordId})
+        > {
+  $$AdvancesTableTableManager(_$AppDatabase db, $AdvancesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AdvancesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AdvancesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AdvancesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> recordId = const Value.absent(),
+                Value<String> advanceId = const Value.absent(),
+                Value<Money> amount = const Value.absent(),
+                Value<DateOnly> date = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AdvancesCompanion(
+                id: id,
+                recordId: recordId,
+                advanceId: advanceId,
+                amount: amount,
+                date: date,
+                notes: notes,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String recordId,
+                required String advanceId,
+                required Money amount,
+                required DateOnly date,
+                Value<String?> notes = const Value.absent(),
+                required int createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => AdvancesCompanion.insert(
+                id: id,
+                recordId: recordId,
+                advanceId: advanceId,
+                amount: amount,
+                date: date,
+                notes: notes,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AdvancesTable, Advance>(table),
+                  $$AdvancesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({recordId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (recordId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.recordId,
+                                referencedTable: $$AdvancesTableReferences
+                                    ._recordIdTable(db),
+                                referencedColumn: $$AdvancesTableReferences
+                                    ._recordIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AdvancesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AdvancesTable,
+      Advance,
+      $$AdvancesTableFilterComposer,
+      $$AdvancesTableOrderingComposer,
+      $$AdvancesTableAnnotationComposer,
+      $$AdvancesTableCreateCompanionBuilder,
+      $$AdvancesTableUpdateCompanionBuilder,
+      (Advance, $$AdvancesTableReferences),
+      Advance,
+      PrefetchHooks Function({bool recordId})
+    >;
 typedef $$SettingsTableCreateCompanionBuilder =
     SettingsCompanion Function({
       Value<int> id,
@@ -9633,7 +10727,10 @@ typedef $$SettingsTableCreateCompanionBuilder =
       Value<int?> lastDataCheckAt,
       Value<int?> lastDataCheckIssues,
       Value<bool> backupEncryptionEnabled,
+      Value<bool> backupModeChosen,
       Value<bool> lockPromptDismissed,
+      Value<int> auditRetentionMonths,
+      Value<String?> lastAuditPurgeMonth,
     });
 typedef $$SettingsTableUpdateCompanionBuilder =
     SettingsCompanion Function({
@@ -9659,7 +10756,10 @@ typedef $$SettingsTableUpdateCompanionBuilder =
       Value<int?> lastDataCheckAt,
       Value<int?> lastDataCheckIssues,
       Value<bool> backupEncryptionEnabled,
+      Value<bool> backupModeChosen,
       Value<bool> lockPromptDismissed,
+      Value<int> auditRetentionMonths,
+      Value<String?> lastAuditPurgeMonth,
     });
 
 class $$SettingsTableFilterComposer
@@ -9781,8 +10881,23 @@ class $$SettingsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get backupModeChosen => $composableBuilder(
+    column: $table.backupModeChosen,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<bool> get lockPromptDismissed => $composableBuilder(
     column: $table.lockPromptDismissed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get auditRetentionMonths => $composableBuilder(
+    column: $table.auditRetentionMonths,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastAuditPurgeMonth => $composableBuilder(
+    column: $table.lastAuditPurgeMonth,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -9906,8 +11021,23 @@ class $$SettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get backupModeChosen => $composableBuilder(
+    column: $table.backupModeChosen,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get lockPromptDismissed => $composableBuilder(
     column: $table.lockPromptDismissed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get auditRetentionMonths => $composableBuilder(
+    column: $table.auditRetentionMonths,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastAuditPurgeMonth => $composableBuilder(
+    column: $table.lastAuditPurgeMonth,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -10019,8 +11149,23 @@ class $$SettingsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get backupModeChosen => $composableBuilder(
+    column: $table.backupModeChosen,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get lockPromptDismissed => $composableBuilder(
     column: $table.lockPromptDismissed,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get auditRetentionMonths => $composableBuilder(
+    column: $table.auditRetentionMonths,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastAuditPurgeMonth => $composableBuilder(
+    column: $table.lastAuditPurgeMonth,
     builder: (column) => column,
   );
 }
@@ -10075,7 +11220,10 @@ class $$SettingsTableTableManager
                 Value<int?> lastDataCheckAt = const Value.absent(),
                 Value<int?> lastDataCheckIssues = const Value.absent(),
                 Value<bool> backupEncryptionEnabled = const Value.absent(),
+                Value<bool> backupModeChosen = const Value.absent(),
                 Value<bool> lockPromptDismissed = const Value.absent(),
+                Value<int> auditRetentionMonths = const Value.absent(),
+                Value<String?> lastAuditPurgeMonth = const Value.absent(),
               }) => SettingsCompanion(
                 id: id,
                 name: name,
@@ -10099,7 +11247,10 @@ class $$SettingsTableTableManager
                 lastDataCheckAt: lastDataCheckAt,
                 lastDataCheckIssues: lastDataCheckIssues,
                 backupEncryptionEnabled: backupEncryptionEnabled,
+                backupModeChosen: backupModeChosen,
                 lockPromptDismissed: lockPromptDismissed,
+                auditRetentionMonths: auditRetentionMonths,
+                lastAuditPurgeMonth: lastAuditPurgeMonth,
               ),
           createCompanionCallback:
               ({
@@ -10125,7 +11276,10 @@ class $$SettingsTableTableManager
                 Value<int?> lastDataCheckAt = const Value.absent(),
                 Value<int?> lastDataCheckIssues = const Value.absent(),
                 Value<bool> backupEncryptionEnabled = const Value.absent(),
+                Value<bool> backupModeChosen = const Value.absent(),
                 Value<bool> lockPromptDismissed = const Value.absent(),
+                Value<int> auditRetentionMonths = const Value.absent(),
+                Value<String?> lastAuditPurgeMonth = const Value.absent(),
               }) => SettingsCompanion.insert(
                 id: id,
                 name: name,
@@ -10149,7 +11303,10 @@ class $$SettingsTableTableManager
                 lastDataCheckAt: lastDataCheckAt,
                 lastDataCheckIssues: lastDataCheckIssues,
                 backupEncryptionEnabled: backupEncryptionEnabled,
+                backupModeChosen: backupModeChosen,
                 lockPromptDismissed: lockPromptDismissed,
+                auditRetentionMonths: auditRetentionMonths,
+                lastAuditPurgeMonth: lastAuditPurgeMonth,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -11055,6 +12212,8 @@ class $AppDatabaseManager {
       $$ItemImagesTableTableManager(_db, _db.itemImages);
   $$PaymentsTableTableManager get payments =>
       $$PaymentsTableTableManager(_db, _db.payments);
+  $$AdvancesTableTableManager get advances =>
+      $$AdvancesTableTableManager(_db, _db.advances);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
   $$ItemRatesTableTableManager get itemRates =>

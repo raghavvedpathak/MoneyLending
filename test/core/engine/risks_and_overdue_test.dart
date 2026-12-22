@@ -529,8 +529,9 @@ void main() {
       expect(overdue.length, equals(2));
       expect(overdue[0].reason, equals(OverdueReason.collateralBreachedNow));
       expect(overdue[1].reason, equals(OverdueReason.collateralBreachedNow));
-      expect(overdue[0].lastActivityDate, equals(const DateOnly(2026, 1, 1)));
+      expect(overdue[0].interestOwedToday.paise, greaterThan(0));
       expect(overdue[0].collateralValueToday, equals(const Money(400000)));
+      expect(overdue[0].shortfallToday!.paise, greaterThan(600000));
       expect(overdue[0].totalDueToday.paise, greaterThan(1000000));
       expect(
         overdue[0].totalDueIn2Months!.paise,

@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 import '../../../core/data/backup/backup_coordinator.dart';
 import '../../../core/data/backup/backup_keyinfo.dart';
+import '../../../core/data/backup/backup_reader.dart';
 import '../../../core/data/backup/backup_serializer.dart';
 import '../../../core/data/providers/repository_providers.dart';
 import '../../../core/domain/app_settings.dart';
@@ -37,6 +41,7 @@ class SettingsViewData {
       shouldShow: false,
       hasFolder: false,
       hasError: false,
+      backupModeChosen: true,
       lastBackupError: null,
     ),
   });
@@ -48,6 +53,7 @@ class SettingsViewData {
     bool shouldShow,
     bool hasFolder,
     bool hasError,
+    bool backupModeChosen,
     String? lastBackupError,
   }) backupReminder;
 }
@@ -57,16 +63,34 @@ class SettingsViewData {
 class PreparedRestoreJob {
   const PreparedRestoreJob._({
     required this.preview,
-    required ValidatedBackupImport validated,
+    ValidatedBackupImport? validated,
+    StreamedV17Pass1Summary? streamedPass1,
+    UnwrappedBackupFile? unwrappedV17,
+    File? tempSourceFile,
     this.folder,
     UnlockedBackupMasterKey? decryptionKey,
   })  : _validated = validated,
+        _streamedPass1 = streamedPass1,
+        _unwrappedV17 = unwrappedV17,
+        _tempSourceFile = tempSourceFile,
         _decryptionKey = decryptionKey;
 
   final RestorePreview preview;
-  final ValidatedBackupImport _validated;
+  final ValidatedBackupImport? _validated;
+  final StreamedV17Pass1Summary? _streamedPass1;
+  final UnwrappedBackupFile? _unwrappedV17;
+  final File? _tempSourceFile;
   final BackupFolderRef? folder;
   final UnlockedBackupMasterKey? _decryptionKey;
+
+  Future<void> dispose() async {
+    await _unwrappedV17?.dispose();
+    try {
+      if (_tempSourceFile != null && await _tempSourceFile.exists()) {
+        await _tempSourceFile.delete();
+      }
+    } on Object {}
+  }
 }
 
 final settingsViewProvider = Provider<UiState<SettingsViewData>>((ref) {
@@ -92,12 +116,13 @@ final settingsViewProvider = Provider<UiState<SettingsViewData>>((ref) {
   );
 });
 
-/// Encapsulates all Settings mutations, D83 encryption/key management, D87 photo
-/// verification, backup/restore workflows, and danger-zone actions.
+/// Encapsulates all Settings mutations, D83/D106 encryption/mode/key management,
+/// D87 photo verification, streamed backup/restore workflows, and danger-zone actions.
 class SettingsActions {
-  const SettingsActions(this._ref);
+  SettingsActions(this._ref);
 
   final Ref _ref;
+  int _tempSeq = 0;
 
   /// Validates the default monthly interest rate input (`0`..`100%`, max 2 decimals).
   String? validateDefaultRate(String raw) {
@@ -265,6 +290,10 @@ class SettingsActions {
         );
   }
 
+  Future<void> chooseSimpleBackupMode() {
+    return _ref.read(backupCoordinatorProvider).chooseSimpleBackupMode();
+  }
+
   Future<void> setBackupEncryptionEnabled(bool enabled) {
     return _ref
         .read(backupCoordinatorProvider)
@@ -296,25 +325,44 @@ class SettingsActions {
   }
 
   /// Prepares restore preview from any supported folder backup format (`.mlbak`, gzip, `.json`).
+  /// Streams into cache without reading whole files into RAM (Rev 6.42, D107).
   Future<PreparedRestoreJob> prepareFolderRestore({
     required BackupFolderRef folder,
     required String fileName,
     UnlockedBackupMasterKey? decryptionKey,
   }) async {
     final restoreSvc = _ref.read(backupRestoreServiceProvider);
-    final bytes = await restoreSvc.readBackupFileBytes(folder, fileName);
-    final prepared = await restoreSvc.preparePreviewFromBytes(
-      bytes,
-      sourceLabel: fileName,
-      decryptionKey: decryptionKey,
-      folder: folder,
-    );
-    return PreparedRestoreJob._(
-      preview: prepared.preview,
-      validated: prepared.validated,
-      folder: folder,
-      decryptionKey: decryptionKey,
-    );
+    final cacheDir = Directory(p.join(restoreSvc.appDataRootPath, 'restore_cache'));
+    if (!await cacheDir.exists()) {
+      await cacheDir.create(recursive: true);
+    }
+    final sourceFile = File(p.join(cacheDir.path, 'folder_${++_tempSeq}.tmp'));
+    await restoreSvc.copyBackupFileToCache(folder, fileName, sourceFile.path);
+    try {
+      final prepared = await restoreSvc.preparePreviewFromFile(
+        sourceFile,
+        sourceLabel: fileName,
+        cacheDir: cacheDir,
+        decryptionKey: decryptionKey,
+        folder: folder,
+      );
+      return PreparedRestoreJob._(
+        preview: prepared.preview,
+        validated: prepared.validated,
+        streamedPass1: prepared.streamedPass1,
+        unwrappedV17: prepared.unwrappedV17,
+        tempSourceFile: sourceFile,
+        folder: folder,
+        decryptionKey: decryptionKey,
+      );
+    } on Object {
+      try {
+        if (await sourceFile.exists()) {
+          await sourceFile.delete();
+        }
+      } on Object {}
+      rethrow;
+    }
   }
 
   Future<PreparedRestoreJob?> pickAndPrepareJsonFileRestore() async {
@@ -322,25 +370,60 @@ class SettingsActions {
         await _ref.read(fileExchangeServiceProvider).pickJsonFileContent();
     if (jsonText == null) return null;
     final restoreSvc = _ref.read(backupRestoreServiceProvider);
-    final prepared = await restoreSvc.preparePreviewFromJson(
-      jsonText,
-      sourceLabel: AppText.importedJsonFileLabel,
-    );
-    return PreparedRestoreJob._(
-      preview: prepared.preview,
-      validated: prepared.validated,
-    );
+    final cacheDir = Directory(p.join(restoreSvc.appDataRootPath, 'restore_cache'));
+    if (!await cacheDir.exists()) {
+      await cacheDir.create(recursive: true);
+    }
+    final sourceFile = File(p.join(cacheDir.path, 'picked_${++_tempSeq}.json'));
+    await sourceFile.writeAsString(jsonText, flush: true);
+    try {
+      final prepared = await restoreSvc.preparePreviewFromFile(
+        sourceFile,
+        sourceLabel: AppText.importedJsonFileLabel,
+        cacheDir: cacheDir,
+      );
+      return PreparedRestoreJob._(
+        preview: prepared.preview,
+        validated: prepared.validated,
+        streamedPass1: prepared.streamedPass1,
+        unwrappedV17: prepared.unwrappedV17,
+        tempSourceFile: sourceFile,
+      );
+    } on Object {
+      try {
+        if (await sourceFile.exists()) {
+          await sourceFile.delete();
+        }
+      } on Object {}
+      rethrow;
+    }
   }
 
-  Future<RestoreOutcome> executeRestore(PreparedRestoreJob job) {
+  Future<RestoreOutcome> executeRestore(PreparedRestoreJob job) async {
     final restoreSvc = _ref.read(backupRestoreServiceProvider);
-    return _ref.read(backupCoordinatorProvider).runExclusive(
-          () => restoreSvc.executeRestore(
-            validated: job._validated,
-            folder: job.folder,
-            photoDecryptionKey: job._decryptionKey,
-          ),
-        );
+    final streamedPass1 = job._streamedPass1;
+    final unwrappedV17 = job._unwrappedV17;
+    try {
+      if (streamedPass1 != null && unwrappedV17 != null) {
+        return await _ref.read(backupCoordinatorProvider).runExclusive(
+              () => restoreSvc.executeStreamedV17Restore(
+                unwrappedV17: unwrappedV17,
+                pass1: streamedPass1,
+                folder: job.folder,
+                photoDecryptionKey: job._decryptionKey,
+              ),
+            );
+      }
+      return await _ref.read(backupCoordinatorProvider).runExclusive(
+            () => restoreSvc.executeRestore(
+              validated: job._validated!,
+              folder: job.folder,
+              photoDecryptionKey: job._decryptionKey,
+            ),
+          );
+    } finally {
+      await job.dispose();
+    }
   }
 
   Future<List<BackupFileListItem>> listSafetyCopies() {

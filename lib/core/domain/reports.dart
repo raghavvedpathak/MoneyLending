@@ -158,3 +158,49 @@ class ProfitReport {
   final ProfitTotals unlinkedTotals;
   final ProfitTotals grandTotals;
 }
+
+/// One month's accrual profit and loss line (D103, D104).
+class MonthlyProfit {
+  const MonthlyProfit({
+    required this.year,
+    required this.month,
+    required this.interestEarned,
+    required this.interestCost,
+    required this.interestMargin,
+    required this.writtenOff,
+    required this.lenderWaived,
+    required this.profit,
+    required this.isPartialMonth,
+  });
+
+  final int year;
+  final int month;
+  final Money interestEarned;
+  final Money interestCost;
+  final Money interestMargin;
+  final Money writtenOff;
+  final Money lenderWaived;
+  final Money profit;
+  final bool isPartialMonth;
+}
+
+/// Complete payload for the Reports Monthly Profit & Loss sub-tab (D103, D104).
+class MonthlyProfitReport {
+  const MonthlyProfitReport({
+    required this.selectedMonth,
+    required this.strip12Months,
+    required this.cashMemo,
+    required this.unplacedSettledCount,
+    this.uncollectedInterestToday,
+    this.overdueInterestOwed,
+    this.totalShortfall,
+  });
+
+  final MonthlyProfit selectedMonth;
+  final List<MonthlyProfit> strip12Months;
+  final MonthlyEarning cashMemo;
+  final Money? uncollectedInterestToday; // current month only
+  final Money? overdueInterestOwed; // current month only
+  final Money? totalShortfall; // current month only
+  final int unplacedSettledCount;
+}

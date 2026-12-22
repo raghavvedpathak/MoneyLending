@@ -539,8 +539,40 @@ class PackagePdfGenerator implements PdfGenerator {
                 ),
                 receiptKeyValue(vm.startDateLabel, vm.startDate),
                 receiptKeyValue(vm.settledOnLabel, vm.settledOnDate, bold: true),
+                if (vm.periodLine != null)
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.only(top: 2),
+                    child: pw.Text(
+                      vm.periodLine!,
+                      style: theme.style(size: 8.5, color: greyText),
+                    ),
+                  ),
+                if (vm.chargedMonthsLine != null)
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.only(bottom: 2),
+                    child: pw.Text(
+                      vm.chargedMonthsLine!,
+                      style: theme.style(size: 8.5, color: greyText),
+                    ),
+                  ),
                 pw.Divider(color: ruleColor, thickness: 0.5, height: 10),
-                receiptKeyValue(vm.amountLabel, vm.amountValue),
+                if (vm.advances.isNotEmpty && vm.openingAmountValue != null) ...[
+                  receiptKeyValue(
+                    AppText.pdfOpeningAmountLabel,
+                    vm.openingAmountValue!,
+                  ),
+                  for (final adv in vm.advances)
+                    receiptKeyValue(
+                      '${adv.advanceId} (${adv.date})',
+                      adv.amount,
+                    ),
+                  receiptKeyValue(
+                    AppText.pdfTotalPrincipalLabel,
+                    vm.amountValue,
+                    bold: true,
+                  ),
+                ] else
+                  receiptKeyValue(vm.amountLabel, vm.amountValue),
                 receiptKeyValue(vm.interestLabel, vm.interestValue),
                 receiptKeyValue(vm.receivedLabel, vm.receivedValue, bold: true),
                 if (vm.writtenOffLabel != null && vm.writtenOffValue != null)
@@ -1028,12 +1060,38 @@ class PackagePdfGenerator implements PdfGenerator {
               ],
             ),
           ],
+          if (rec.periodLine != null || rec.chargedMonthsLine != null) ...[
+            pw.SizedBox(height: 3),
+            if (rec.periodLine != null)
+              pw.Text(
+                rec.periodLine!,
+                style: theme.style(size: 8.5, color: _inkMuted),
+              ),
+            if (rec.chargedMonthsLine != null)
+              pw.Text(
+                rec.chargedMonthsLine!,
+                style: theme.style(size: 8.5, color: _inkMuted),
+              ),
+          ],
           pw.SizedBox(height: 6),
           pw.Wrap(
             spacing: 14,
             runSpacing: 4,
             children: [
-              _kvMetric(rec.principalLabel, rec.principal, theme),
+              if (rec.advances.isNotEmpty && rec.openingAmount != null) ...[
+                _kvMetric(
+                  AppText.pdfOpeningAmountLabel,
+                  rec.openingAmount!,
+                  theme,
+                ),
+                _kvMetric(
+                  AppText.pdfTotalPrincipalLabel,
+                  rec.principal,
+                  theme,
+                  bold: true,
+                ),
+              ] else
+                _kvMetric(rec.principalLabel, rec.principal, theme),
               _kvMetric(AppText.pdfInterestRateLabel, rec.interestRate, theme),
               _kvMetric(rec.interestLabel, rec.interestAccrued, theme),
               _kvMetric(rec.receivedLabel, rec.amountReceived, theme),
@@ -1048,6 +1106,58 @@ class PackagePdfGenerator implements PdfGenerator {
                 _kvMetric(rec.totalDueLabel, rec.totalDue, theme, bold: true),
             ],
           ),
+          if (rec.advances.isNotEmpty) ...[
+            pw.SizedBox(height: 8),
+            pw.Text(
+              AppText.formatAdvancesHeading(rec.advances.length),
+              style: theme.style(size: 9, isBold: true, color: _inkPrimary),
+            ),
+            pw.SizedBox(height: 3),
+            pw.Table(
+              border: pw.TableBorder.all(color: _borderColor, width: 0.5),
+              columnWidths: const {
+                0: pw.FlexColumnWidth(1.5),
+                1: pw.FlexColumnWidth(2.8),
+                2: pw.FlexColumnWidth(1.4),
+              },
+              children: [
+                _tableHeaderRow(
+                  const [
+                    AppText.pdfColDate,
+                    AppText.pdfColAdvanceId,
+                    AppText.pdfColAmount,
+                  ],
+                  rightAlignedCols: const {2},
+                  theme: theme,
+                ),
+                for (final adv in rec.advances)
+                  pw.TableRow(
+                    children: [
+                      _textCell(adv.date, theme),
+                      _paddedCell(
+                        pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              adv.advanceId,
+                              style: theme.style(size: 8.5, color: _inkPrimary),
+                            ),
+                            if (adv.periodLine != null) ...[
+                              pw.SizedBox(height: 1.5),
+                              pw.Text(
+                                adv.periodLine!,
+                                style: theme.style(size: 8, color: _inkMuted),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      _textCell(adv.amount, theme, right: true),
+                    ],
+                  ),
+              ],
+            ),
+          ],
           if (rec.items.isNotEmpty) ...[
             pw.SizedBox(height: 8),
             pw.Text(

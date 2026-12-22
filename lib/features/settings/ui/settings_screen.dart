@@ -106,7 +106,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _chooseBackupFolder(bool hasExisting) async {
+  Future<void> _chooseBackupFolder(
+    bool hasExisting, {
+    required bool backupModeChosen,
+  }) async {
     if (_isBusy) return;
     if (!hasExisting) {
       final ack = await showAppDialog<bool>(
@@ -130,10 +133,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (ack != true || !mounted) return;
     }
 
+    final actions = ref.read(settingsActionsProvider);
+    BackupFolderRef? picked;
     setState(() => _isBusy = true);
     try {
-      final picked =
-          await ref.read(settingsActionsProvider).pickAndSaveBackupFolder();
+      picked = await actions.pickAndSaveBackupFolder();
       if (picked != null) {
         _showSnack(AppText.formatBackupFolderSet(picked.displayName));
       }
@@ -144,15 +148,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
+
+    if (picked != null && !backupModeChosen && mounted) {
+      await showBackupModeSetupDialog(
+        context,
+        actions: actions,
+        folder: picked,
+      );
+    }
   }
 
-  Future<void> _runBackupNow(BackupFolderRef? folder) async {
+  Future<void> _runBackupNow(
+    BackupFolderRef? folder, {
+    required bool backupModeChosen,
+  }) async {
     if (_isBusy) return;
     if (folder == null) {
       _showSnack(AppText.noBackupFolderSet, isError: true);
       return;
     }
     final actions = ref.read(settingsActionsProvider);
+    if (!backupModeChosen) {
+      final ready = await showBackupModeSetupDialog(
+        context,
+        actions: actions,
+        folder: folder,
+      );
+      if (!ready || !mounted) return;
+    }
+
     setState(() => _isBusy = true);
     try {
       final result = await actions.runBackupNow();
@@ -202,24 +226,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _toggleBackupEncryption(
-    bool wantEnable,
+  Future<void> _switchBackupMode(
+    bool currentlySecure,
     BackupFolderRef? folder,
   ) async {
     if (_isBusy) return;
     final actions = ref.read(settingsActionsProvider);
-    if (!wantEnable) {
-      final confirmed = await showTypedConfirmDialog(
-        context,
-        title: AppText.backupEncryptionOffTitle,
-        message: AppText.backupEncryptionOffWarning,
-        requiredWord: 'OFF',
-        confirmLabel: AppText.settingsTurnOffBtn,
-        inputFieldKey: const Key('backup_encryption_off_input'),
-        confirmButtonKey: const Key('backup_encryption_off_confirm'),
-      );
+    if (currentlySecure) {
+      final confirmed = await showSwitchToSimpleConfirmationDialog(context);
       if (!confirmed || !mounted) return;
-      await actions.setBackupEncryptionEnabled(false);
+      await actions.chooseSimpleBackupMode();
       _showSnack(AppText.backupEncryptionOffSaved);
       return;
     }
@@ -507,7 +523,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
         final confirmed =
             await showRestorePreviewDialog(context, prepared.preview);
-        if (!confirmed || !mounted) return;
+        if (!confirmed || !mounted) {
+          await prepared.dispose();
+          return;
+        }
 
         setState(() => _isBusy = true);
         final outcome = await actions.executeRestore(prepared);
@@ -525,6 +544,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           hasPassword: e.hasPassword,
         );
         if (decryptionKey == null) return;
+      } on BackupFileTooLargeException {
+        await _showErrorDialog(
+          AppText.settingsInvalidBackupTitle,
+          AppText.backupLegacyTooLargeError,
+        );
+        return;
       } on BackupVersionUnsupportedException {
         await _showErrorDialog(
           AppText.settingsUnsupportedVersionTitle,
@@ -572,12 +597,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
       final confirmed =
           await showRestorePreviewDialog(context, prepared.preview);
-      if (!confirmed || !mounted) return;
+      if (!confirmed || !mounted) {
+        await prepared.dispose();
+        return;
+      }
 
       setState(() => _isBusy = true);
       final outcome = await actions.executeRestore(prepared);
       _businessDirty = false;
       _showRestoreOutcome(outcome);
+    } on BackupFileTooLargeException {
+      await _showErrorDialog(
+        AppText.settingsInvalidBackupTitle,
+        AppText.backupLegacyTooLargeError,
+      );
     } on BackupVersionUnsupportedException {
       await _showErrorDialog(
         AppText.settingsUnsupportedVersionTitle,
@@ -887,10 +920,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           shouldShow: data.backupReminder.shouldShow,
                           hasFolder: data.backupReminder.hasFolder,
                           hasError: data.backupReminder.hasError,
+                          backupModeChosen:
+                              data.backupReminder.backupModeChosen,
                           lastBackupError: data.backupReminder.lastBackupError,
                           onOpenBackupSettings: decodedFolder != null
-                              ? () => _runBackupNow(decodedFolder)
-                              : () => _chooseBackupFolder(false),
+                              ? () => _runBackupNow(
+                                    decodedFolder,
+                                    backupModeChosen: settings.backupModeChosen,
+                                  )
+                              : () => _chooseBackupFolder(
+                                    false,
+                                    backupModeChosen: settings.backupModeChosen,
+                                  ),
                         ),
 
                         // Status Summary Card
@@ -1322,6 +1363,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                               onPressed: () =>
                                                   _chooseBackupFolder(
                                                 decodedFolder != null,
+                                                backupModeChosen:
+                                                    settings.backupModeChosen,
                                               ),
                                               child: const Text(
                                                 AppText.actionChooseFolderAgain,
@@ -1401,138 +1444,132 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       thickness: AppTokens.elevation1,
                                       color: colors.borderSubtle,
                                     ),
-                                    // D83 Backup encryption switch
-                                    InkWell(
-                                      key: const Key(
-                                        'settings_backup_encryption_switch',
+                                    // D106 Backup mode (Simple / Secure)
+                                    AppListTile(
+                                      key: const Key('settings_backup_mode_tile'),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: AppTokens.space8,
                                       ),
-                                      borderRadius: BorderRadius.circular(
-                                        AppTokens.radius8,
+                                      leading: Icon(
+                                        settings.backupEncryptionEnabled
+                                            ? AppIcons.lock
+                                            : AppIcons.backup,
+                                        size: AppTokens.iconSizeSmall,
                                       ),
-                                      onTap: _isBusy
-                                          ? null
-                                          : () => _toggleBackupEncryption(
-                                                !settings
-                                                    .backupEncryptionEnabled,
-                                                decodedFolder,
-                                              ),
-                                      child: Padding(
+                                      title: const Text(
+                                        AppText.backupModeRowTitle,
+                                      ),
+                                      subtitle: Text(
+                                        settings.backupEncryptionEnabled
+                                            ? AppText.backupModeSecureName
+                                            : AppText.backupModeSimpleName,
+                                      ),
+                                      trailing: AppButton.outline(
+                                        key: const Key(
+                                          'settings_backup_mode_switch_btn',
+                                        ),
+                                        size: AppButtonSize.sm,
+                                        enabled: !_isBusy,
+                                        onPressed: () => _switchBackupMode(
+                                          settings.backupEncryptionEnabled,
+                                          decodedFolder,
+                                        ),
+                                        child: Text(
+                                          settings.backupEncryptionEnabled
+                                              ? AppText.actionSwitchToSimple
+                                              : AppText.actionSwitchToSecure,
+                                        ),
+                                      ),
+                                    ),
+                                    if (settings.backupEncryptionEnabled) ...[
+                                      Divider(
+                                        height: AppTokens.elevation1,
+                                        thickness: AppTokens.elevation1,
+                                        color: colors.borderSubtle,
+                                      ),
+                                      AppListTile(
+                                        key: const Key(
+                                          'settings_backup_password_tile',
+                                        ),
                                         padding: const EdgeInsets.symmetric(
                                           vertical: AppTokens.space8,
                                         ),
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                AppText.backupEncryptionTitle,
-                                                style:
-                                                    theme.textTheme.labelLarge,
-                                              ),
-                                            ),
-                                            const Gap(AppTokens.space8),
-                                            AppSwitch(
-                                              value: settings
-                                                  .backupEncryptionEnabled,
-                                              enabled: !_isBusy,
-                                              onChanged: _isBusy
-                                                  ? null
-                                                  : (val) =>
-                                                      _toggleBackupEncryption(
-                                                        val,
-                                                        decodedFolder,
-                                                      ),
-                                            ),
-                                          ],
+                                        leading: const Icon(
+                                          AppIcons.lock,
+                                          size: AppTokens.iconSizeSmall,
                                         ),
+                                        title: const Text(
+                                          AppText.backupPasswordManageTitle,
+                                        ),
+                                        trailing: const Icon(
+                                          AppIcons.arrowForward,
+                                          size: AppTokens.iconSizeSmall,
+                                        ),
+                                        onTap: _isBusy
+                                            ? null
+                                            : () => _openPasswordManager(
+                                                  decodedFolder,
+                                                ),
                                       ),
-                                    ),
-                                    Divider(
-                                      height: AppTokens.elevation1,
-                                      thickness: AppTokens.elevation1,
-                                      color: colors.borderSubtle,
-                                    ),
-                                    AppListTile(
-                                      key: const Key(
-                                        'settings_backup_password_tile',
+                                      Divider(
+                                        height: AppTokens.elevation1,
+                                        thickness: AppTokens.elevation1,
+                                        color: colors.borderSubtle,
                                       ),
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: AppTokens.space8,
+                                      AppListTile(
+                                        key: const Key(
+                                          'settings_rotate_recovery_code_tile',
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: AppTokens.space8,
+                                        ),
+                                        leading: const Icon(
+                                          AppIcons.security,
+                                          size: AppTokens.iconSizeSmall,
+                                        ),
+                                        title: const Text(
+                                          AppText.backupNewRecoveryCodeTitle,
+                                        ),
+                                        trailing: const Icon(
+                                          AppIcons.arrowForward,
+                                          size: AppTokens.iconSizeSmall,
+                                        ),
+                                        onTap: _isBusy
+                                            ? null
+                                            : () => _openRotateRecoveryCode(
+                                                  decodedFolder,
+                                                ),
                                       ),
-                                      leading: const Icon(
-                                        AppIcons.lock,
-                                        size: AppTokens.iconSizeSmall,
+                                      Divider(
+                                        height: AppTokens.elevation1,
+                                        thickness: AppTokens.elevation1,
+                                        color: colors.borderSubtle,
                                       ),
-                                      title: const Text(
-                                        AppText.backupPasswordManageTitle,
+                                      AppListTile(
+                                        key: const Key(
+                                          'settings_reset_backup_key_tile',
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: AppTokens.space8,
+                                        ),
+                                        leading: const Icon(
+                                          AppIcons.restore,
+                                          size: AppTokens.iconSizeSmall,
+                                        ),
+                                        title: const Text(
+                                          AppText.backupResetKeyTitle,
+                                        ),
+                                        trailing: const Icon(
+                                          AppIcons.arrowForward,
+                                          size: AppTokens.iconSizeSmall,
+                                        ),
+                                        onTap: _isBusy
+                                            ? null
+                                            : () => _openResetBackupKey(
+                                                  decodedFolder,
+                                                ),
                                       ),
-                                      trailing: const Icon(
-                                        AppIcons.arrowForward,
-                                        size: AppTokens.iconSizeSmall,
-                                      ),
-                                      onTap: _isBusy
-                                          ? null
-                                          : () => _openPasswordManager(
-                                                decodedFolder,
-                                              ),
-                                    ),
-                                    Divider(
-                                      height: AppTokens.elevation1,
-                                      thickness: AppTokens.elevation1,
-                                      color: colors.borderSubtle,
-                                    ),
-                                    AppListTile(
-                                      key: const Key(
-                                        'settings_rotate_recovery_code_tile',
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: AppTokens.space8,
-                                      ),
-                                      leading: const Icon(
-                                        AppIcons.security,
-                                        size: AppTokens.iconSizeSmall,
-                                      ),
-                                      title: const Text(
-                                        AppText.backupNewRecoveryCodeTitle,
-                                      ),
-                                      trailing: const Icon(
-                                        AppIcons.arrowForward,
-                                        size: AppTokens.iconSizeSmall,
-                                      ),
-                                      onTap: _isBusy
-                                          ? null
-                                          : () => _openRotateRecoveryCode(
-                                                decodedFolder,
-                                              ),
-                                    ),
-                                    Divider(
-                                      height: AppTokens.elevation1,
-                                      thickness: AppTokens.elevation1,
-                                      color: colors.borderSubtle,
-                                    ),
-                                    AppListTile(
-                                      key: const Key(
-                                        'settings_reset_backup_key_tile',
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: AppTokens.space8,
-                                      ),
-                                      leading: const Icon(
-                                        AppIcons.restore,
-                                        size: AppTokens.iconSizeSmall,
-                                      ),
-                                      title: const Text(
-                                        AppText.backupResetKeyTitle,
-                                      ),
-                                      trailing: const Icon(
-                                        AppIcons.arrowForward,
-                                        size: AppTokens.iconSizeSmall,
-                                      ),
-                                      onTap: _isBusy
-                                          ? null
-                                          : () => _openResetBackupKey(
-                                                decodedFolder,
-                                              ),
-                                    ),
+                                    ],
                                     Divider(
                                       height: AppTokens.elevation1,
                                       thickness: AppTokens.elevation1,
@@ -1616,8 +1653,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     ),
                                     size: AppButtonSize.sm,
                                     enabled: !_isBusy,
-                                    onPressed: () =>
-                                        _runBackupNow(decodedFolder),
+                                    onPressed: () => _runBackupNow(
+                                      decodedFolder,
+                                      backupModeChosen:
+                                          settings.backupModeChosen,
+                                    ),
                                     leading: const Icon(
                                       AppIcons.backup,
                                       size: AppTokens.iconSizeSmall,

@@ -11,7 +11,6 @@ import 'converters.dart';
 // ============================================================================
 
 /// Step 2 Borrowers table (D30, D63, D87, D88).
-/// `phone` is nullable (blank stored as NULL); `photoFile` holds sharded relative path only.
 @TableIndex.sql(
   'CREATE INDEX borrowers_name_nocase_idx ON borrowers (name COLLATE NOCASE)',
 )
@@ -34,7 +33,6 @@ class Borrowers extends Table {
 // ============================================================================
 
 /// Step 2 Lenders table (D63, D67, D88).
-/// No `notes` column (removed in D67); `phone` is nullable (D63).
 @TableIndex.sql(
   'CREATE INDEX lenders_name_nocase_idx ON lenders (name COLLATE NOCASE)',
 )
@@ -56,18 +54,18 @@ class Lenders extends Table {
 // 3. RECORDS TABLE
 // ============================================================================
 
-/// Step 2 Records table (`customerName` removed D4; `txnSeq` + composite indexes D88).
-/// `borrowerId` and `lenderId` use `onDelete: restrict` (DB backstop).
-/// `linkedRecordId` uses `onDelete: setNull`.
+/// Step 2 Records table (`customerName` removed D4; 3-col keyset D88/Rev 6.41;
+/// `status, settled_date` index for D103 Monthly P&L).
 @TableIndex.sql(
-  'CREATE INDEX records_start_date_txn_seq_idx ON records (start_date DESC, txn_seq DESC)',
+  'CREATE INDEX records_start_date_txn_seq_id_idx ON records (start_date DESC, txn_seq DESC, id DESC)',
 )
 @TableIndex.sql(
-  'CREATE INDEX records_status_start_date_txn_seq_idx ON records (status, start_date DESC, txn_seq DESC)',
+  'CREATE INDEX records_status_start_date_txn_seq_id_idx ON records (status, start_date DESC, txn_seq DESC, id DESC)',
 )
 @TableIndex(name: 'records_borrower_id_start_date_idx', columns: {#borrowerId, #startDate})
 @TableIndex(name: 'records_lender_id_start_date_idx', columns: {#lenderId, #startDate})
 @TableIndex(name: 'records_linked_record_id_idx', columns: {#linkedRecordId})
+@TableIndex(name: 'records_status_settled_date_idx', columns: {#status, #settledDate})
 class Records extends Table {
   TextColumn get id => text()(); // UUID v4 PK
   TextColumn get transactionId => text().unique()(); // e.g. TRAN092601
@@ -108,7 +106,6 @@ class Records extends Table {
 // ============================================================================
 
 /// Step 2 Ledger items table (D75 `sortOrder`, D88 composite index).
-/// `sourceItemId` references `LedgerItems(id)` with `onDelete: setNull`.
 @TableIndex(name: 'ledger_items_record_id_sort_order_idx', columns: {#recordId, #sortOrder})
 @TableIndex(name: 'ledger_items_source_item_id_idx', columns: {#sourceItemId})
 class LedgerItems extends Table {
@@ -140,7 +137,6 @@ class LedgerItems extends Table {
 // ============================================================================
 
 /// Step 2 Item images table (D30, D87).
-/// `file` is relative to `images/` (including `yyyy-MM/` shard), never absolute.
 @TableIndex(name: 'item_images_item_id_idx', columns: {#itemId})
 class ItemImages extends Table {
   TextColumn get id => text()(); // UUID v4 PK
@@ -180,11 +176,32 @@ class Payments extends Table {
 }
 
 // ============================================================================
-// 7. SETTINGS TABLE
+// 7. ADVANCES TABLE (D92, D95)
+// ============================================================================
+
+/// Additional advances on an ACTIVE record (D92, D95; `onDelete: cascade`).
+@TableIndex(name: 'advances_record_id_date_idx', columns: {#recordId, #date})
+class Advances extends Table {
+  TextColumn get id => text()(); // UUID v4 PK
+  TextColumn get recordId =>
+      text().references(Records, #id, onDelete: KeyAction.cascade)();
+  TextColumn get advanceId => text().unique()(); // e.g. ADV092601
+  IntColumn get amount => integer().map(const MoneyConverter())(); // paise > 0
+  TextColumn get date => text().map(const DriftDateOnlyConverter())();
+  TextColumn get notes => text().nullable()(); // up to 200 chars, blank as NULL
+  IntColumn get createdAt => integer()(); // UTC epoch
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+// ============================================================================
+// 8. SETTINGS TABLE
 // ============================================================================
 
 /// Step 2 Settings table (single row, id = 1).
-/// Device-local columns are never exported or imported (D48, D64, D66, D72, D81, D83, D89–D91).
+/// Device-local columns are never exported or imported (D48, D64, D66, D72,
+/// D81, D83, D89–D91, D105, D106).
 class Settings extends Table {
   IntColumn get id => integer().withDefault(const Constant(1))();
 
@@ -213,7 +230,6 @@ class Settings extends Table {
       boolean().withDefault(const Constant(false))();
   IntColumn get lockTimeoutMinutes =>
       integer().withDefault(const Constant(5))();
-  // Step 10 default is "Counts only" (false = counts only)
   BoolColumn get notificationDetail =>
       boolean().withDefault(const Constant(false))();
   BoolColumn get dbSuspect =>
@@ -221,20 +237,25 @@ class Settings extends Table {
   IntColumn get lastDataCheckAt => integer().nullable()(); // D90
   IntColumn get lastDataCheckIssues => integer().nullable()(); // D90
   BoolColumn get backupEncryptionEnabled =>
-      boolean().withDefault(const Constant(true))(); // D83
+      boolean().withDefault(const Constant(false))(); // D106: Simple mode by default
+  BoolColumn get backupModeChosen =>
+      boolean().withDefault(const Constant(false))(); // D106: setup chooser shown once
   BoolColumn get lockPromptDismissed =>
       boolean().withDefault(const Constant(false))(); // D91
+  IntColumn get auditRetentionMonths =>
+      integer().withDefault(const Constant(24))(); // D105: default 24 months (0 = Forever)
+  TextColumn get lastAuditPurgeMonth =>
+      text().nullable()(); // D105: yyyy-MM of last completed purge
 
   @override
   Set<Column> get primaryKey => {id};
 }
 
 // ============================================================================
-// 8. ITEM_RATES TABLE
+// 9. ITEM_RATES TABLE
 // ============================================================================
 
-/// Step 2 Item rates table.
-/// Unique on (itemCategory COLLATE NOCASE, effectiveDate).
+/// Step 2 Item rates table. Unique on (itemCategory COLLATE NOCASE, effectiveDate).
 class ItemRates extends Table {
   TextColumn get id => text()(); // UUID v4 PK
   TextColumn get itemCategory =>
@@ -254,7 +275,7 @@ class ItemRates extends Table {
 }
 
 // ============================================================================
-// 9. RETIRED_IDS TABLE
+// 10. RETIRED_IDS TABLE
 // ============================================================================
 
 /// Step 2 Retired IDs table. Composite PK: (kind, displayId).
@@ -268,10 +289,10 @@ class RetiredIds extends Table {
 }
 
 // ============================================================================
-// 10. RECORD_AUDIT TABLE
+// 11. RECORD_AUDIT TABLE
 // ============================================================================
 
-/// Step 2 Record audit table (append-only, hash-chained per D91, keyset-indexed per D86/D88).
+/// Step 2 Record audit table (append-only, hash-chained D91, age-purged D105, keyset-indexed D86).
 @TableIndex(name: 'record_audit_entity_idx', columns: {#entityKind, #entityId})
 @TableIndex.sql(
   'CREATE INDEX record_audit_changed_at_id_desc_idx ON record_audit (changed_at DESC, id DESC)',
@@ -285,7 +306,7 @@ class RecordAudit extends Table {
   IntColumn get changedAt => integer()(); // UTC epoch
   TextColumn get oldValue => text().nullable()(); // JSON text
   TextColumn get newValue => text().nullable()(); // JSON text
-  TextColumn get prevHash => text().nullable()(); // D91: previous entry hash (null for first)
+  TextColumn get prevHash => text().nullable()(); // D91: previous entry hash
   TextColumn get hash => text().withDefault(const Constant(''))(); // D91: SHA-256 chain hash
 
   @override
@@ -293,14 +314,13 @@ class RecordAudit extends Table {
 }
 
 // ============================================================================
-// 11. PHOTO_BACKUP_STATE TABLE (Device-local, D87)
+// 12. PHOTO_BACKUP_STATE TABLE (Device-local, D87)
 // ============================================================================
 
-/// Device-local backup ledger tracking which photos are already copied to the backup folder (D87).
-/// Never exported or imported; cleared on missing Photos/shard or Reset app.
+/// Device-local backup ledger tracking which photos are already copied (D87).
 class PhotoBackupState extends Table {
-  TextColumn get file => text()(); // relative path e.g. borrowers/2026-12/<name>.jpg
-  IntColumn get copiedAt => integer()(); // UTC epoch
+  TextColumn get file => text()();
+  IntColumn get copiedAt => integer()();
 
   @override
   Set<Column> get primaryKey => {file};

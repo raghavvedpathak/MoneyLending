@@ -130,6 +130,9 @@ class AddEditRecordState {
   final DateOnly? startDate;
   final String? startDateInputError;
   final bool dateLocked;
+  final int advanceCount;
+  final Money advancesTotal;
+  final DateOnly? latestAdvanceDate;
 
   final bool noEndDate;
   final DateOnly? endDate;
@@ -182,6 +185,9 @@ class AddEditRecordState {
     this.startDate,
     this.startDateInputError,
     this.dateLocked = false,
+    this.advanceCount = 0,
+    this.advancesTotal = Money.zero,
+    this.latestAdvanceDate,
     this.noEndDate = true,
     this.endDate,
     this.endDateInputError,
@@ -200,6 +206,14 @@ class AddEditRecordState {
   });
 
   bool get isEditMode => recordId != null;
+
+  Money get openingPrincipalRoom => Money(
+        (LedgerCaps.maxPrincipalPaise - advancesTotal.paise)
+            .clamp(0, LedgerCaps.maxPrincipalPaise),
+      );
+
+  Money get totalPrincipalToday =>
+      principalMoney == null ? advancesTotal : (principalMoney! + advancesTotal);
 
   static const DateOnly minStartDate = DateOnly(2000, 1, 1);
 
@@ -233,6 +247,9 @@ class AddEditRecordState {
     final start = startDate;
     if (start != null) {
       if (end < start) return AppText.errorEndDateBeforeStart;
+      if (latestAdvanceDate != null && end < latestAdvanceDate!) {
+        return AppText.formatEndDateBeforeAdvanceError(latestAdvanceDate!);
+      }
       if (getMonthsBetween(start, end) > LedgerCaps.maxLoanMonths) {
         return AppText.errorSpanExceeds600Months;
       }
@@ -366,6 +383,9 @@ class AddEditRecordState {
     String? startDateInputError,
     bool clearStartDateInputError = false,
     bool? dateLocked,
+    int? advanceCount,
+    Money? advancesTotal,
+    DateOnly? latestAdvanceDate,
     bool? noEndDate,
     DateOnly? endDate,
     bool clearEndDate = false,
@@ -438,6 +458,9 @@ class AddEditRecordState {
           ? null
           : (startDateInputError ?? this.startDateInputError),
       dateLocked: dateLocked ?? this.dateLocked,
+      advanceCount: advanceCount ?? this.advanceCount,
+      advancesTotal: advancesTotal ?? this.advancesTotal,
+      latestAdvanceDate: latestAdvanceDate ?? this.latestAdvanceDate,
       noEndDate: noEndDate ?? this.noEndDate,
       endDate: clearEndDate ? null : (endDate ?? this.endDate),
       endDateInputError: clearEndDateInputError
@@ -560,6 +583,15 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
           : settings.defaultItemCategory.trim();
 
       final hasPayments = loaded.payments.isNotEmpty;
+      final hasAdvances = loaded.advances.isNotEmpty;
+      var advTotalPaise = 0;
+      DateOnly? latestAdvDate;
+      for (final adv in loaded.advances) {
+        advTotalPaise += adv.amount.paise;
+        if (latestAdvDate == null || adv.date > latestAdvDate) {
+          latestAdvDate = adv.date;
+        }
+      }
       String? lockedName;
       String? lockedDisplayId;
       if (loaded.type.isBorrower && loaded.borrowerId != null) {
@@ -664,7 +696,10 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
         borrowerPledgedOutItemIds: borrowerPledgedIds,
         earliestLinkedLenderStart: earliestLenderStart,
         startDate: loaded.startDate,
-        dateLocked: hasPayments,
+        dateLocked: hasPayments || hasAdvances,
+        advanceCount: loaded.advances.length,
+        advancesTotal: Money(advTotalPaise),
+        latestAdvanceDate: latestAdvDate,
         noEndDate: loaded.endDate == null,
         endDate: loaded.endDate,
         principalText: formatMoneyForInput(loaded.principalAmount),
@@ -927,6 +962,14 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
         err = AppText.errorUseAtMost2Decimals;
       case DecimalParseStatus.exceedsMax:
         err = AppText.errorPrincipalExceedsCap;
+    }
+
+    if (err == null &&
+        parsed != null &&
+        state.isEditMode &&
+        state.advanceCount > 0 &&
+        parsed.paise > state.openingPrincipalRoom.paise) {
+      err = AppText.formatOpeningPrincipalCapError(state.openingPrincipalRoom);
     }
 
     state = state.copyWith(
@@ -1322,7 +1365,22 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
     );
   }
 
-  Future<LedgerRecord?> save() async {
+  Money computeTotalLendableAmount() {
+    return [for (final row in state.items) row.draft.lendableAmount].sum();
+  }
+
+  Money computeNewRecordOverLendable() {
+    final principal = state.principalMoney;
+    if (state.isEditMode || principal == null || state.items.isEmpty) {
+      return Money.zero;
+    }
+    return overLendableForAmounts(
+      principal,
+      [for (final row in state.items) row.draft.lendableAmount],
+    );
+  }
+
+  Future<LedgerRecord?> save({Money overLendableBy = Money.zero}) async {
     if (!state.canSave) return null;
     final draft = _buildRecordDraft();
     if (draft == null) return null;
@@ -1341,7 +1399,11 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
           loadedUpdatedAt: state.loadedRecord!.updatedAt,
         );
       } else {
-        saved = await repo.insertRecordWithSequence(draft, itemDrafts);
+        saved = await repo.insertRecordWithSequence(
+          draft,
+          itemDrafts,
+          overLendableBy: overLendableBy,
+        );
       }
 
       // Clean up any temp photos that were added earlier in the session and later removed before saving
@@ -1374,6 +1436,32 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
         paymentCount: e.paymentCount,
         selectedPartyId: oldPartyId,
         clearSubmitError: true,
+      );
+      return null;
+    } on RecordDateLockedException catch (e) {
+      if (!ref.mounted) return null;
+      state = state.copyWith(
+        isSaving: false,
+        dateLocked: true,
+        paymentCount: e.paymentCount,
+        advanceCount: e.advanceCount,
+        startDate: state.loadedRecord?.startDate,
+        submitError: AppText.dateLockedWithAdvancesHint,
+      );
+      return null;
+    } on EndDateBeforeAdvanceException catch (e) {
+      if (!ref.mounted) return null;
+      state = state.copyWith(
+        isSaving: false,
+        latestAdvanceDate: e.latestAdvanceDate,
+        submitError: AppText.formatEndDateBeforeAdvanceError(e.latestAdvanceDate),
+      );
+      return null;
+    } on PrincipalCapException catch (e) {
+      if (!ref.mounted) return null;
+      state = state.copyWith(
+        isSaving: false,
+        principalError: AppText.formatOpeningPrincipalCapError(e.room),
       );
       return null;
     } on StaleRecordException {

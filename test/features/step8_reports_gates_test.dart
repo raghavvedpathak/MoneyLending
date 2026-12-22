@@ -49,6 +49,23 @@ Future<void> _pumpUntilSettled(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _settleMonthlyTab(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  for (var i = 0; i < 100; i++) {
+    await tester.pump();
+    final state = container.read(monthlyProfitReportProvider);
+    if (!state.isLoading && (state.hasValue || state.hasError)) {
+      break;
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+  }
+  await _pumpUntilSettled(tester);
+}
+
 Future<void> _settleProfitTab(
   WidgetTester tester,
   ProviderContainer container,
@@ -166,6 +183,8 @@ void main() {
             await tester.tap(find.byKey(tabKey));
             if (tabKey == const Key('reports_tab_profit')) {
               await _settleProfitTab(tester, container);
+            } else if (tabKey == const Key('reports_tab_monthly')) {
+              await _settleMonthlyTab(tester, container);
             } else {
               await _pumpUntilSettled(tester);
             }
@@ -209,13 +228,14 @@ void main() {
             institutionDetails: 'Branch 1',
           );
 
-          // Active Borrower record #1: NO payment for 30+ days AND Gold collateral dropped below totalDue!
+          // Active Borrower record #1: past end date (D101/D102) AND Gold collateral dropped below totalDue!
           // -> MUST appear on ONE merged Overdue row with BOTH exact badges!
           final bRecMerged = await rRepo.insertRecordWithSequence(
             RecordDraft(
               type: RecordType.borrower,
               borrowerId: b1.id,
-              startDate: const DateOnly(2026, 7, 1), // 81 days ago >= 30
+              startDate: const DateOnly(2026, 7, 1),
+              endDate: const DateOnly(2026, 8, 1),
               principalAmount: const Money(1000000), // ₹10,000 @ 2%/mo -> due > 10,000
               interestRate: 200,
             ),
@@ -443,7 +463,7 @@ void main() {
             findsOneWidget,
           );
 
-          // bRecMerged is ONE row with BOTH badges verbatim (noActivity + collateralBreachedNow) & resolved Borrower name/ID!
+          // bRecMerged is ONE row with BOTH badges verbatim (pastEndDate + collateralBreachedNow) & resolved Borrower name/ID!
           final mergedRowFinder = find.byKey(ValueKey('overdue_row_${bRecMerged.id}'));
           expect(mergedRowFinder, findsOneWidget);
           expect(
@@ -463,14 +483,14 @@ void main() {
           expect(
             find.descendant(
               of: mergedRowFinder,
-              matching: find.text('No payment activity in 30+ days'),
+              matching: find.text(AppText.overdueBadgePastEndDate),
             ),
             findsOneWidget,
           );
           expect(
             find.descendant(
               of: mergedRowFinder,
-              matching: find.text('Collateral value below amount owed'),
+              matching: find.text(AppText.overdueBadgeCollateralBreached),
             ),
             findsOneWidget,
           );
@@ -484,12 +504,25 @@ void main() {
           expect(
             find.descendant(
               of: mergedRowFinder,
-              matching: find.text(
-                AppText.formatOverdueLastActivity(const DateOnly(2026, 7, 1)),
-              ),
+              matching: find.byKey(ValueKey('overdue_past_end_${bRecMerged.id}')),
             ),
             findsOneWidget,
           );
+          expect(
+            find.descendant(
+              of: mergedRowFinder,
+              matching: find.byKey(ValueKey('overdue_interest_owed_${bRecMerged.id}')),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: mergedRowFinder,
+              matching: find.byKey(ValueKey('overdue_shortfall_${bRecMerged.id}')),
+            ),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('reports_overdue_totals_summary')), findsOneWidget);
 
           // lRecProjected is ONE row with resolved Lender name/ID + exact projected badge!
           final lenderOverdueFinder =
@@ -512,7 +545,7 @@ void main() {
           expect(
             find.descendant(
               of: lenderOverdueFinder,
-              matching: find.text('Projected overdue within 2 months'),
+              matching: find.text(AppText.overdueBadgeCollateralProjected),
             ),
             findsOneWidget,
           );
@@ -526,9 +559,7 @@ void main() {
           expect(
             find.descendant(
               of: lenderOverdueFinder,
-              matching: find.byKey(
-                ValueKey('overdue_last_activity_${lRecProjected.id}'),
-              ),
+              matching: find.byKey(ValueKey('overdue_past_end_${lRecProjected.id}')),
             ),
             findsNothing,
           );
@@ -541,45 +572,65 @@ void main() {
           await _pumpUntilSettled(tester);
           expect(container.read(reportsNotifierProvider), ReportsNotifier.tabOverdue);
 
-          // 5. Monthly sub-tab checks: formatMonthYear labels, cash basis all statuses,
-          //    one-sided months, settled loan included, negative red with minus, Lender interest excluded from Received!
+          // 5. Monthly sub-tab checks (D103 / D104): Live accrual P&L + cash memo + current-month collect card + 12-month strip
           await tester.tap(find.byKey(const Key('reports_tab_monthly')));
+          await _settleMonthlyTab(tester, container);
+
+          expect(find.byKey(const Key('reports_monthly_header')), findsOneWidget);
+          expect(find.byKey(const Key('reports_monthly_pnl_card')), findsOneWidget);
+          expect(find.byKey(const Key('reports_monthly_cash_card')), findsOneWidget);
+          expect(find.byKey(const Key('reports_monthly_collect_card')), findsOneWidget);
+          expect(find.byKey(const Key('reports_monthly_strip_table')), findsOneWidget);
+          expect(find.text('September 2026'), findsWidgets);
+          expect(find.text(AppText.monthlyMonthToDateTag), findsOneWidget);
+
+          // Current month September 2026 cash memo: borrower ₹250 received, lender ₹450 paid -> net = -₹200.00 (red!)
+          final sepCashText = tester.widget<Text>(
+            find.descendant(
+              of: find.byKey(const Key('monthly_net_cash_value')),
+              matching: find.byType(Text),
+            ).last,
+          );
+          expect(sepCashText.data, equals('-₹200.00'));
+          expect(sepCashText.style?.color, equals(AppTokens.semanticRed));
+
+          // Tap August 2026 in 12-month strip -> collect card hides, cash memo updates to -₹200.00
+          final augStripRow = find.byKey(const ValueKey('monthly_strip_2026_8'));
+          await tester.ensureVisible(augStripRow);
           await _pumpUntilSettled(tester);
+          await tester.tap(augStripRow);
+          await _settleMonthlyTab(tester, container);
 
-          expect(find.text('July 2026'), findsOneWidget); // settled borrower loan!
-          expect(find.text('August 2026'), findsOneWidget); // settled lender loan ONLY!
-          expect(find.text('September 2026'), findsOneWidget); // active borrower + active lender!
-
-          expect(find.text(AppText.reportMonthlyInterestReceived), findsOneWidget);
-          expect(find.text(AppText.reportMonthlyInterestPaid), findsOneWidget);
-          expect(find.text(AppText.reportMonthlyNetInterestCash), findsOneWidget);
-
-          // July 2026: settled borrower paid ₹100 interest, lender paid ₹0 -> net +₹100
-          final julyRow = find.byKey(const ValueKey('monthly_row_2026_7'));
+          expect(find.byKey(const Key('reports_monthly_collect_card')), findsNothing);
           expect(
-            find.descendant(of: julyRow, matching: find.text('₹100.00')),
-            findsNWidgets(2), // Interest Received AND Net cash!
+            tester.widget<Text>(find.byKey(const Key('monthly_selected_label'))).data,
+            equals('August 2026'),
           );
+          final augCashText = tester.widget<Text>(
+            find.descendant(
+              of: find.byKey(const Key('monthly_net_cash_value')),
+              matching: find.byType(Text),
+            ).last,
+          );
+          expect(augCashText.data, equals('-₹200.00'));
 
-          // August 2026: settled lender paid ₹200 interest ONLY -> Received = ₹0.00, Paid = ₹200.00, Net = -₹200.00 (red!)
-          final augRow = find.byKey(const ValueKey('monthly_row_2026_8'));
+          // Tap July 2026 in 12-month strip -> cash memo shows +₹100.00
+          final julyStripRow = find.byKey(const ValueKey('monthly_strip_2026_7'));
+          await tester.ensureVisible(julyStripRow);
+          await _pumpUntilSettled(tester);
+          await tester.tap(julyStripRow);
+          await _settleMonthlyTab(tester, container);
           expect(
-            find.descendant(of: augRow, matching: find.text('₹0.00')),
-            findsOneWidget,
+            tester.widget<Text>(find.byKey(const Key('monthly_selected_label'))).data,
+            equals('July 2026'),
           );
-          expect(
-            find.descendant(of: augRow, matching: find.text('₹200.00')),
-            findsOneWidget,
+          final julyCashText = tester.widget<Text>(
+            find.descendant(
+              of: find.byKey(const Key('monthly_net_cash_value')),
+              matching: find.byType(Text),
+            ).last,
           );
-          final augNetFinder = find.byKey(const ValueKey('monthly_net_2026_8'));
-          expect(find.descendant(of: augRow, matching: augNetFinder), findsOneWidget);
-          final augNetText = tester.widget<Text>(augNetFinder);
-          expect(augNetText.data, equals('-₹200.00'));
-          expect(augNetText.style?.color, equals(AppTokens.semanticRed));
-
-          // September 2026: borrower ₹250 received, lender ₹450 paid -> net = -₹200.00 (Lender ₹450 NOT counted as received!)
-          final sepNetFinder = find.byKey(const ValueKey('monthly_net_2026_9'));
-          expect(tester.widget<Text>(sepNetFinder).data, equals('-₹200.00'));
+          expect(julyCashText.data, equals('₹100.00'));
 
           // 6. Borrowers sub-tab: "Export all Borrowers (PDF)" visible + all 5 §3.5 fields + row tap pushes BorrowerDetailScreen + Back preserves sub-tab
           await tester.tap(find.byKey(const Key('reports_tab_borrowers')));
@@ -861,7 +912,7 @@ void main() {
               for (final entry in const [
                 (0, Key('reports_tab_overview'), null),
                 (1, Key('reports_tab_profit'), null),
-                (2, Key('reports_tab_monthly'), Key('reports_monthly_table')),
+                (2, Key('reports_tab_monthly'), Key('reports_monthly_strip_table')),
                 (3, Key('reports_tab_overdue'), null),
                 (4, Key('reports_tab_borrowers'), Key('reports_borrowers_table')),
                 (5, Key('reports_tab_lenders'), Key('reports_lenders_table')),
@@ -876,6 +927,8 @@ void main() {
                 await tester.tap(find.byKey(tabKey));
                 if (tabIdx == 1) {
                   await _settleProfitTab(tester, container);
+                } else if (tabIdx == 2) {
+                  await _settleMonthlyTab(tester, container);
                 } else {
                   await _pumpUntilSettled(tester);
                 }

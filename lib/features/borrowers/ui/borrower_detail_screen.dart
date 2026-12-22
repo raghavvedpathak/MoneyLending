@@ -506,6 +506,15 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
         ),
         const Gap(AppTokens.space4),
         AppStatusBadge(isActive: isActive),
+        if (!isActive && row.openLinkedLenderCount > 0) ...[
+          const Gap(AppTokens.space4),
+          AppBadge(
+            key: ValueKey('borrower_record_lender_open_${rec.id}'),
+            backgroundColor: semantic.amberContainer,
+            foregroundColor: semantic.amber,
+            child: const Text(AppText.badgeLenderOpen),
+          ),
+        ],
       ],
     );
 
@@ -541,7 +550,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                             isActive: isActive,
                             settledDate: rec.settledDate,
                             endDate: rec.endDate,
-                            principal: rec.principalAmount,
+                            principal: row.totalPrincipal,
                           ),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,

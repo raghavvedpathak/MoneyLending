@@ -16,6 +16,7 @@ import 'package:money_lending/core/domain/enums.dart';
 import 'package:money_lending/core/domain/exceptions.dart';
 import 'package:money_lending/core/domain/ledger_record.dart';
 import 'package:money_lending/core/domain/payment.dart';
+import 'package:money_lending/core/domain/period.dart';
 import 'package:money_lending/core/domain/record_draft.dart';
 import 'package:money_lending/core/domain/record_type.dart';
 import 'package:money_lending/core/domain/risk.dart';
@@ -1412,11 +1413,15 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.text('2 months (20 July 2026 → 20 September 2026)'),
+            find.text(AppText.formatPeriodLine(const ElapsedPeriod(months: 2, days: 0))),
+            findsOneWidget,
+          );
+          expect(
+            find.text(AppText.formatInterestChargedFor(4)),
             findsOneWidget,
           );
 
-          // 4b. Partial-month duration displays calendar months + days alongside billed half-month slab (Option A)
+          // 4b. Partial-month duration displays calendar months + days alongside billed half-month slab (D100)
           final partialRec = await rRepo.insertRecordWithSequence(
             RecordDraft(
               type: RecordType.lender,
@@ -1430,9 +1435,11 @@ void main() {
           router.go('/record/${partialRec.id}');
           await _pumpUntilSettled(tester);
           expect(
-            find.text(
-              '11 months 17 days · 12 months billed (3 October 2025 → 20 September 2026)',
-            ),
+            find.text(AppText.formatPeriodLine(const ElapsedPeriod(months: 11, days: 17))),
+            findsOneWidget,
+          );
+          expect(
+            find.text(AppText.formatInterestChargedFor(24)),
             findsOneWidget,
           );
 

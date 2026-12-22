@@ -341,7 +341,7 @@ void main() {
           await tester.tap(find.byKey(const Key('record_detail_edit_btn')));
           await _pumpUntilSettled(tester);
           expect(find.text(AppText.partyLockedHint), findsOneWidget);
-          expect(find.text(AppText.dateLockedHint), findsOneWidget);
+          expect(find.text(AppText.dateLockedWithAdvancesHint), findsOneWidget);
           // Saving without changing party succeeds!
           await tester.tap(find.byKey(const Key('record_save_btn')));
           await _pumpUntilSettled(tester);

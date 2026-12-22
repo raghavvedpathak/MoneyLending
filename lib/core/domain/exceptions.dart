@@ -4,6 +4,7 @@
 /// rendering — never user-facing copy duplicated from `AppText.messageTable`.
 library;
 
+import 'advance.dart';
 import 'date_only.dart';
 import 'money.dart';
 
@@ -94,21 +95,23 @@ class ImageValidationException implements Exception {
   String toString() => detail ?? code;
 }
 
-/// Thrown when a record cannot be deleted because it has payments or linked Lender records.
+/// Thrown when a record cannot be deleted because it has payments, advances, or linked Lender records.
 class RecordLinkedLenderRecordException implements Exception {
   const RecordLinkedLenderRecordException(
     this.linkedCount,
     this.paymentCount, {
     this.recordId = '',
+    this.advanceCount = 0,
   });
 
   final int linkedCount;
   final int paymentCount;
+  final int advanceCount;
   final String recordId;
 
   @override
   String toString() =>
-      'RecordLinkedLenderRecordException: Record $recordId ($linkedCount linked, $paymentCount payments)';
+      'RecordLinkedLenderRecordException: Record $recordId ($linkedCount linked, $paymentCount payments, $advanceCount advances)';
 }
 
 /// Thrown when optimistic concurrency fails: record changed since the screen loaded it.
@@ -416,4 +419,77 @@ class BackupEnvelopeVersionException implements Exception {
   @override
   String toString() =>
       'BackupEnvelopeVersionException: unsupported envelopeVersion $envelopeVersion';
+}
+
+/// Thrown by `updateRecord` when startDate changes on a record that has payments or advances (D92).
+class RecordDateLockedException implements Exception {
+  const RecordDateLockedException({
+    required this.recordId,
+    required this.paymentCount,
+    required this.advanceCount,
+  });
+
+  final String recordId;
+  final int paymentCount;
+  final int advanceCount;
+
+  @override
+  String toString() =>
+      'RecordDateLockedException($recordId, payments: $paymentCount, advances: $advanceCount)';
+}
+
+/// Thrown by `updateRecord` when endDate is set earlier than the latest advance date (D92).
+class EndDateBeforeAdvanceException implements Exception {
+  const EndDateBeforeAdvanceException({
+    required this.recordId,
+    required this.latestAdvanceDate,
+  });
+
+  final String recordId;
+  final DateOnly latestAdvanceDate;
+
+  @override
+  String toString() =>
+      'EndDateBeforeAdvanceException($recordId, latestAdvance: ${latestAdvanceDate.toIsoDateString()})';
+}
+
+/// Thrown by `updateRecord` when opening principal + advances exceeds ₹100 crore (D92).
+class PrincipalCapException implements Exception {
+  const PrincipalCapException({
+    required this.recordId,
+    required this.room,
+  });
+
+  final String recordId;
+  final Money room;
+
+  @override
+  String toString() => 'PrincipalCapException($recordId, room: ${room.paise})';
+}
+
+/// Thrown by `addAdvance` when `checkAdvanceInsert` fails inside the transaction (D92, D98).
+class InvalidAdvanceException implements Exception {
+  const InvalidAdvanceException(this.result);
+
+  final AdvanceCheckResult result;
+
+  AdvanceCheck get check => result.check;
+
+  @override
+  String toString() => 'InvalidAdvanceException(${result.check.name})';
+}
+
+/// Thrown by `BackupReader` when a legacy/non-streamed backup exceeds 32 MB (D107).
+class BackupFileTooLargeException implements Exception {
+  const BackupFileTooLargeException({
+    required this.fileSizeBytes,
+    required this.maxBytes,
+  });
+
+  final int fileSizeBytes;
+  final int maxBytes;
+
+  @override
+  String toString() =>
+      'BackupFileTooLargeException($fileSizeBytes > $maxBytes)';
 }

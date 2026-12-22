@@ -278,6 +278,7 @@ Future<T> guardSqliteConstraints<T>(Future<T> Function() action) async {
     LedgerItems,
     ItemImages,
     Payments,
+    Advances,
     Settings,
     ItemRates,
     RetiredIds,
@@ -331,6 +332,12 @@ class AppDatabase extends _$AppDatabase {
     if (rows.length != 1) return false;
     final val = rows.first.data.values.first?.toString().trim().toLowerCase();
     return val == 'ok';
+  }
+
+  /// Returns `SELECT sqlite_version()` for E-SPIKE-1 build verification (Rev 6.42).
+  Future<String> getSqliteVersion() async {
+    final rows = await customSelect('SELECT sqlite_version() AS v;').get();
+    return rows.isEmpty ? '' : (rows.first.readNullable<String>('v') ?? '');
   }
 
   /// Runs full `PRAGMA integrity_check` (D89 idle monthly, pre-restore, and Settings Check data).
@@ -395,8 +402,11 @@ class AppDatabase extends _$AppDatabase {
               lockTimeoutMinutes: const Value(5),
               notificationDetail: const Value(false),
               dbSuspect: const Value(false),
-              backupEncryptionEnabled: const Value(true),
+              backupEncryptionEnabled: const Value(false), // D106: Simple mode default
+              backupModeChosen: const Value(false), // D106
               lockPromptDismissed: const Value(false),
+              auditRetentionMonths: const Value(24), // D105
+              lastAuditPurgeMonth: const Value(null), // D105
             ),
           );
         },

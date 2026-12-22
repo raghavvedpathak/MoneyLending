@@ -532,7 +532,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                             isActive: isActive,
                             settledDate: rec.settledDate,
                             endDate: rec.endDate,
-                            principal: rec.principalAmount,
+                            principal: row.totalPrincipal,
                           ),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,

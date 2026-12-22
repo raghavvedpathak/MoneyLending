@@ -33,20 +33,58 @@ class ManifestHashCheckResult {
   final String? computedPayloadSha256;
 }
 
-/// Normative D84 backup manifest builder, payload hasher, and verifier.
+/// Reusable aggregate counts & paise sums for D84 / D95 manifest verification
+/// (shared by both in-memory recount and streamed `BackupReader` in D107).
+class ManifestCountsTally {
+  const ManifestCountsTally({
+    required this.borrowerCount,
+    required this.lenderCount,
+    required this.recordCount,
+    required this.itemCount,
+    required this.itemImageCount,
+    required this.paymentCount,
+    required this.advanceCount,
+    required this.auditCount,
+    required this.retiredIdCount,
+    required this.principalSumPaise,
+    required this.advanceAmountSumPaise,
+    required this.paymentAmountSumPaise,
+    required this.interestPaidSumPaise,
+  });
+
+  final int borrowerCount;
+  final int lenderCount;
+  final int recordCount;
+  final int itemCount;
+  final int itemImageCount;
+  final int paymentCount;
+  final int advanceCount;
+  final int auditCount;
+  final int retiredIdCount;
+  final int principalSumPaise;
+  final int advanceAmountSumPaise;
+  final int paymentAmountSumPaise;
+  final int interestPaidSumPaise;
+}
+
+/// Normative D84 / D95 backup manifest builder, payload hasher, and verifier.
 abstract final class BackupManifestCodec {
   static ({
     int itemCount,
     int itemImageCount,
     int paymentCount,
+    int advanceCount,
     int principalSumPaise,
+    int advanceAmountSumPaise,
     int paymentAmountSumPaise,
     int interestPaidSumPaise,
   }) _tallyRecords(Iterable<LedgerRecord> records) {
     var itemCount = 0;
     var imageCount = 0;
     var paymentCount = 0;
+    var advanceCount = 0;
     var principalSum = 0;
+    var advanceAmountSum = 0;
     var paymentAmountSum = 0;
     var interestPaidSum = 0;
 
@@ -61,19 +99,25 @@ abstract final class BackupManifestCodec {
         paymentAmountSum = safeAdd(paymentAmountSum, p.amount.paise);
         interestPaidSum = safeAdd(interestPaidSum, p.interestPaid.paise);
       }
+      advanceCount += r.advances.length;
+      for (final adv in r.advances) {
+        advanceAmountSum = safeAdd(advanceAmountSum, adv.amount.paise);
+      }
     }
 
     return (
       itemCount: itemCount,
       itemImageCount: imageCount,
       paymentCount: paymentCount,
+      advanceCount: advanceCount,
       principalSumPaise: principalSum,
+      advanceAmountSumPaise: advanceAmountSum,
       paymentAmountSumPaise: paymentAmountSum,
       interestPaidSumPaise: interestPaidSum,
     );
   }
 
-  /// Builds a [BackupManifest] from a live [DatabaseBackupSnapshot] and [payloadSha256].
+  /// Builds a 1.7 [BackupManifest] from a live [DatabaseBackupSnapshot] and [payloadSha256].
   static BackupManifest buildFromSnapshot(
     DatabaseBackupSnapshot snapshot, {
     required String payloadSha256,
@@ -86,9 +130,11 @@ abstract final class BackupManifestCodec {
       itemCount: t.itemCount,
       itemImageCount: t.itemImageCount,
       paymentCount: t.paymentCount,
+      advanceCount: t.advanceCount,
       auditCount: snapshot.auditEntries.length,
       retiredIdCount: snapshot.retiredIds.length,
       principalSumPaise: t.principalSumPaise,
+      advanceAmountSumPaise: t.advanceAmountSumPaise,
       paymentAmountSumPaise: t.paymentAmountSumPaise,
       interestPaidSumPaise: t.interestPaidSumPaise,
       dataRevision: snapshot.dataRevision,
@@ -180,30 +226,32 @@ abstract final class BackupManifestCodec {
     );
   }
 
-  /// Recounts [imported] against [manifest] counts and paise sums (D84).
-  /// When [expectedSnapshot] is supplied (export read-back), also checks exact equality
-  /// with live-database figures including `dataRevision`.
-  static void verifyImportMatchesManifest(
-    ValidatedBackupImport imported,
+  /// Verifies any [ManifestCountsTally] against [manifest] (supports 1.6 manifests
+  /// lacking `advanceCount`/`advanceAmountSumPaise` and 1.7 manifests carrying them).
+  static void verifyTallyMatchesManifest(
+    ManifestCountsTally tally,
     BackupManifest manifest, {
     DatabaseBackupSnapshot? expectedSnapshot,
   }) {
-    final t = _tallyRecords(imported.records);
-    final auditCount = imported.auditEntries?.length ?? 0;
+    final matchesBase = tally.borrowerCount == manifest.borrowerCount &&
+        tally.lenderCount == manifest.lenderCount &&
+        tally.recordCount == manifest.recordCount &&
+        tally.itemCount == manifest.itemCount &&
+        tally.itemImageCount == manifest.itemImageCount &&
+        tally.paymentCount == manifest.paymentCount &&
+        tally.auditCount == manifest.auditCount &&
+        tally.retiredIdCount == manifest.retiredIdCount &&
+        tally.principalSumPaise == manifest.principalSumPaise &&
+        tally.paymentAmountSumPaise == manifest.paymentAmountSumPaise &&
+        tally.interestPaidSumPaise == manifest.interestPaidSumPaise;
 
-    final matchesImport = imported.borrowers.length == manifest.borrowerCount &&
-        imported.lenders.length == manifest.lenderCount &&
-        imported.records.length == manifest.recordCount &&
-        t.itemCount == manifest.itemCount &&
-        t.itemImageCount == manifest.itemImageCount &&
-        t.paymentCount == manifest.paymentCount &&
-        auditCount == manifest.auditCount &&
-        imported.retiredIds.length == manifest.retiredIdCount &&
-        t.principalSumPaise == manifest.principalSumPaise &&
-        t.paymentAmountSumPaise == manifest.paymentAmountSumPaise &&
-        t.interestPaidSumPaise == manifest.interestPaidSumPaise;
+    final matchesAdvances =
+        (manifest.advanceCount == null ||
+            tally.advanceCount == manifest.advanceCount) &&
+        (manifest.advanceAmountSumPaise == null ||
+            tally.advanceAmountSumPaise == manifest.advanceAmountSumPaise);
 
-    if (!matchesImport) {
+    if (!matchesBase || !matchesAdvances) {
       throw const BackupDamagedException('manifest_recount_mismatch');
     }
 
@@ -216,5 +264,35 @@ abstract final class BackupManifestCodec {
         throw const BackupDamagedException('manifest_live_snapshot_mismatch');
       }
     }
+  }
+
+  /// Recounts [imported] against [manifest] counts and paise sums (D84, D95).
+  /// When [expectedSnapshot] is supplied (export read-back), also checks exact equality
+  /// with live-database figures including `dataRevision`.
+  static void verifyImportMatchesManifest(
+    ValidatedBackupImport imported,
+    BackupManifest manifest, {
+    DatabaseBackupSnapshot? expectedSnapshot,
+  }) {
+    final t = _tallyRecords(imported.records);
+    verifyTallyMatchesManifest(
+      ManifestCountsTally(
+        borrowerCount: imported.borrowers.length,
+        lenderCount: imported.lenders.length,
+        recordCount: imported.records.length,
+        itemCount: t.itemCount,
+        itemImageCount: t.itemImageCount,
+        paymentCount: t.paymentCount,
+        advanceCount: t.advanceCount,
+        auditCount: imported.auditEntries?.length ?? 0,
+        retiredIdCount: imported.retiredIds.length,
+        principalSumPaise: t.principalSumPaise,
+        advanceAmountSumPaise: t.advanceAmountSumPaise,
+        paymentAmountSumPaise: t.paymentAmountSumPaise,
+        interestPaidSumPaise: t.interestPaidSumPaise,
+      ),
+      manifest,
+      expectedSnapshot: expectedSnapshot,
+    );
   }
 }

@@ -915,6 +915,7 @@ class _DashboardRouteAdapter extends ConsumerWidget {
         shouldShow: reminder.shouldShow,
         hasFolder: reminder.hasFolder,
         hasError: reminder.hasError,
+        backupModeChosen: reminder.backupModeChosen,
         lastBackupError: reminder.lastBackupError,
         onOpenBackupSettings: () => context.go(AppRoute.settings.path),
       ),

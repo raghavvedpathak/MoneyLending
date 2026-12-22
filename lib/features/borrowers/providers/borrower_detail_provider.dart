@@ -22,17 +22,21 @@ class BorrowerRecordRowData {
   const BorrowerRecordRowData({
     required this.record,
     required this.financials,
+    required this.totalPrincipal,
     required this.monthlyInterest,
     required this.showRefundBanner,
     required this.showFullySettledBanner,
+    this.openLinkedLenderCount = 0,
     this.linkedLenderSummary,
   });
 
   final LedgerRecord record;
   final Financials financials;
+  final Money totalPrincipal;
   final Money monthlyInterest;
   final bool showRefundBanner;
   final bool showFullySettledBanner;
+  final int openLinkedLenderCount;
   final String? linkedLenderSummary;
 }
 
@@ -67,7 +71,10 @@ final borrowerDetailViewProvider = Provider.autoDispose
     .family<UiState<BorrowerDetailViewData>, String>((ref, borrowerId) {
   final borrowerAsync = ref.watch(borrowerByIdProvider(borrowerId));
   final recordsAsync = ref.watch(recordsByBorrowerProvider(borrowerId));
-  final allRecordsAsync = ref.watch(allRecordsProvider);
+  final activeRecordsAsync = ref.watch(allActiveRecordsProvider);
+  final openLenderCountsAsync = ref.watch(
+    openLinkedLenderCountsByBorrowerProvider(borrowerId),
+  );
   final lendersAsync = ref.watch(lendersProvider);
   final settingsAsync = ref.watch(appSettingsProvider);
   final today = ref.watch(todayProvider);
@@ -78,14 +85,20 @@ final borrowerDetailViewProvider = Provider.autoDispose
   if (recordsAsync.hasError) {
     return UiState.error(recordsAsync.error.toString());
   }
-  if (allRecordsAsync.hasError) {
-    return UiState.error(allRecordsAsync.error.toString());
+  if (activeRecordsAsync.hasError) {
+    return UiState.error(activeRecordsAsync.error.toString());
+  }
+  if (openLenderCountsAsync.hasError) {
+    return UiState.error(openLenderCountsAsync.error.toString());
   }
   if (borrowerAsync.isLoading ||
       recordsAsync.isLoading ||
-      allRecordsAsync.isLoading) {
+      activeRecordsAsync.isLoading ||
+      (openLenderCountsAsync.isLoading && !openLenderCountsAsync.hasValue)) {
     return const UiState.loading();
   }
+  final openLenderCounts =
+      openLenderCountsAsync.asData?.value ?? const <String, int>{};
 
   final borrower = borrowerAsync.asData?.value;
   final businessInfo =
@@ -95,7 +108,7 @@ final borrowerDetailViewProvider = Provider.autoDispose
   };
   final linkedLendersByBorrowerRecordId = <String, List<LedgerRecord>>{};
   for (final rec
-      in (allRecordsAsync.asData?.value ?? const <LedgerRecord>[])) {
+      in (activeRecordsAsync.asData?.value ?? const <LedgerRecord>[])) {
     if (rec.type.isLender && rec.linkedRecordId != null) {
       linkedLendersByBorrowerRecordId
           .putIfAbsent(rec.linkedRecordId!, () => <LedgerRecord>[])
@@ -125,7 +138,7 @@ final borrowerDetailViewProvider = Provider.autoDispose
 
     if (rec.status.isActive) {
       activeCount++;
-      activePrincipal += rec.principalAmount;
+      activePrincipal += summary.totalPrincipal;
       activeInterest += fin.totalInterest;
       activeTotalDue += fin.totalDue;
     }
@@ -144,9 +157,11 @@ final borrowerDetailViewProvider = Provider.autoDispose
       BorrowerRecordRowData(
         record: rec,
         financials: fin,
+        totalPrincipal: summary.totalPrincipal,
         monthlyInterest: summary.monthlyInterest,
         showRefundBanner: fin.overpaymentAmount > Money.zero,
         showFullySettledBanner: summary.isFullySettledByExistingPayments,
+        openLinkedLenderCount: openLenderCounts[rec.id] ?? 0,
         linkedLenderSummary: linkedSummary,
       ),
     );

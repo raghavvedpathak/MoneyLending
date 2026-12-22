@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:uuid/uuid.dart';
 
 import '../../clock/clock.dart';
+import '../../domain/advance.dart';
 import '../../domain/app_settings.dart';
 import '../../domain/audit_entry.dart';
 import '../../domain/backup_models.dart';
@@ -139,15 +140,23 @@ class ValidatedBackupImport {
     return count;
   }
 
+  int get totalAdvanceCount {
+    var count = 0;
+    for (final r in records) {
+      count += r.advances.length;
+    }
+    return count;
+  }
+
   int get totalPhotoEntryCount => expectedPhotoRelativePaths.length;
 
   bool get hasManifest => manifest != null;
 }
 
-/// Pure JSON Backup Serializer & Legacy/1.6 Importer (§Step 10, D5, D17, D18, D31).
+/// Pure JSON Backup Serializer & Legacy/1.7 Importer (§Step 10, D5, D17, D18, D31, D95).
 abstract final class BackupSerializer {
-  static const String currentVersion = '1.6';
-  static const BackupSemVer maxSupportedVersion = BackupSemVer(1, 6);
+  static const String currentVersion = '1.7';
+  static const BackupSemVer maxSupportedVersion = BackupSemVer(1, 7);
   static const BackupSemVer strictPrecisionMinVersion = BackupSemVer(1, 5);
   static const Uuid _uuid = Uuid();
 
@@ -211,6 +220,9 @@ abstract final class BackupSerializer {
       ..sort((a, b) => a.id.compareTo(b.id));
     final sortedRecords = List<LedgerRecord>.from(snapshot.records)
       ..sort((a, b) => a.id.compareTo(b.id));
+    final sortedAdvances = <Advance>[
+      for (final r in sortedRecords) ...r.advances,
+    ]..sort((a, b) => a.id.compareTo(b.id));
     final sortedRetired = List<RetiredId>.from(snapshot.retiredIds)
       ..sort((a, b) {
         final k = a.kind.value.compareTo(b.kind.value);
@@ -349,6 +361,18 @@ abstract final class BackupSerializer {
             );
           }(),
       ],
+      advances: [
+        for (final adv in sortedAdvances)
+          BackupAdvance(
+            id: adv.id,
+            recordId: adv.recordId,
+            advanceId: adv.advanceId,
+            amount: adv.amount.toExportNum(),
+            date: adv.date.toIsoDateString(),
+            notes: adv.notes,
+            createdAt: adv.createdAt,
+          ),
+      ],
       retiredIds: [
         for (final ret in sortedRetired)
           BackupRetiredId(
@@ -375,7 +399,7 @@ abstract final class BackupSerializer {
     );
   }
 
-  /// Emits exact 1.6 wire map in D84 fixed key order (`manifest` LAST when present).
+  /// Emits exact 1.7 wire map in D84 fixed key order (`manifest` LAST when present).
   static Map<String, Object?> wrapperToWireMap(BackupWrapper wrapper) {
     return <String, Object?>{
       if (wrapper.backupVersion != null) 'backupVersion': wrapper.backupVersion,
@@ -387,6 +411,7 @@ abstract final class BackupSerializer {
       if (wrapper.lenders != null)
         'lenders': [for (final l in wrapper.lenders!) l.toJson()],
       'records': [for (final r in wrapper.records) r.toJson()],
+      'advances': [for (final a in wrapper.advances) a.toJson()],
       'retiredIds': [for (final r in wrapper.retiredIds) r.toJson()],
       if (wrapper.auditLog != null)
         'auditLog': [for (final a in wrapper.auditLog!) a.toJson()],
@@ -624,11 +649,21 @@ abstract final class BackupSerializer {
       }
     }
 
+    final rawAdvances = rootMap['advances'] as List?;
+    final advancesList = <Map<String, Object?>>[
+      if (rawAdvances != null)
+        for (final a in rawAdvances)
+          if (a is Map) Map<String, Object?>.from(a),
+    ];
+
     final hasIds = borrowersList.every(
           (b) => b['id'] is String && (b['id'] as String).trim().isNotEmpty,
         ) &&
         recordsList.every(
           (r) => r['id'] is String && (r['id'] as String).trim().isNotEmpty,
+        ) &&
+        advancesList.every(
+          (a) => a['id'] is String && (a['id'] as String).trim().isNotEmpty,
         );
 
     final wrapperMap = <String, Object?>{
@@ -639,6 +674,7 @@ abstract final class BackupSerializer {
       'borrowers': borrowersList,
       if (lendersKeyPresent) 'lenders': rootMap['lenders'],
       'records': recordsList,
+      'advances': advancesList,
       'retiredIds': retiredList,
       'auditLog': rootMap['auditLog'] ??
           rootMap['recordAudit'] ??
@@ -823,6 +859,7 @@ abstract final class BackupSerializer {
     final allBorrowers = List<BackupBorrower>.from(wrapper.borrowers);
     final allLenders = List<BackupLender>.from(wrapper.lenders ?? const []);
     final allRecords = List<BackupRecord>.from(wrapper.records);
+    final allAdvances = List<BackupAdvance>.from(wrapper.advances);
 
     // 1. Seed per-prefix max sequence from valid existing IDs & retiredIds;
     // reject any malformed non-blank display ID (§1.2, Step 10 Gate).
@@ -856,6 +893,9 @@ abstract final class BackupSerializer {
       for (final p in r.payments) {
         recordExisting(p.paymentId.trim(), IdKind.payment);
       }
+    }
+    for (final a in allAdvances) {
+      recordExisting(a.advanceId.trim(), IdKind.advance);
     }
 
     String nextForPrefix(String prefix) {
@@ -970,16 +1010,35 @@ abstract final class BackupSerializer {
       allRecords[mp.recIdx] = rec.copyWith(payments: updatedPays);
     }
 
+    // 6. Advances with blank advanceId (ordered by advance date, then file order)
+    final missingAdvIdx = [
+      for (var i = 0; i < allAdvances.length; i++)
+        if (needsId(allAdvances[i].advanceId)) i,
+    ]..sort((a, b) {
+        final da = _dateTimeForPrefix(allAdvances[a].date);
+        final db = _dateTimeForPrefix(allAdvances[b].date);
+        final cmp = da.compareTo(db);
+        return cmp != 0 ? cmp : a.compareTo(b);
+      });
+    for (final idx in missingAdvIdx) {
+      final a = allAdvances[idx];
+      final dt = _dateTimeForPrefix(a.date);
+      allAdvances[idx] = a.copyWith(
+        advanceId: nextForPrefix(advanceIdPrefix(dt)),
+      );
+    }
+
     return wrapper.copyWith(
       borrowers: allBorrowers,
       lenders: allLenders,
       records: allRecords,
+      advances: allAdvances,
     );
   }
 
   static void _trackIdSequence(String id, Map<String, int> maxSeqByPrefix) {
     final match = RegExp(
-      r'^((?:CUST|LEND)\d{2}-\d{2}-|(?:TRAN|PAY)\d{4}|(?:CUST-|TXN-))(\d+)$',
+      r'^((?:CUST|LEND)\d{2}-\d{2}-|(?:TRAN|PAY|ADV)\d{4}|(?:CUST-|TXN-))(\d+)$',
     ).firstMatch(id);
     if (match == null) return;
     final prefix = match.group(1)!;
@@ -1108,10 +1167,21 @@ abstract final class BackupSerializer {
       );
     }).toList();
 
+    final updatedAdvances = [
+      for (final a in wrapper.advances)
+        a.copyWith(
+          id: (a.id != null && a.id!.trim().isNotEmpty)
+              ? a.id!.trim()
+              : _uuid.v4(),
+          createdAt: _parseEpochOrNull(a.createdAt) ?? importEpochMs,
+        ),
+    ];
+
     return wrapper.copyWith(
       borrowers: updatedBorrowers,
       lenders: updatedLenders,
       records: updatedRecords,
+      advances: updatedAdvances,
       itemRates: updatedRates,
       auditLog: updatedAudit,
     );
@@ -1319,6 +1389,78 @@ abstract final class BackupSerializer {
     int afterDuePaise = 0;
     int settledSplitMismatchCount = 0;
 
+    // Pre-index records so D95 advance validation can verify recordId & report transactionId.
+    final recordTxById = <String, String>{
+      for (final r in w.records)
+        if (r.id != null) r.id!: r.transactionId,
+    };
+    final seenAdvanceIds = <String>{};
+    final seenAdvanceDisplayIds = <String>{};
+    final advancesByRecordId = <String, List<Advance>>{};
+
+    for (final aDto in w.advances) {
+      final advTxId = recordTxById[aDto.recordId];
+      if (advTxId == null) {
+        throw BackupValidationException(
+          'Advance ${aDto.advanceId} references missing recordId ${aDto.recordId}',
+          transactionId: aDto.recordId,
+          field: 'advances.${aDto.advanceId}',
+        );
+      }
+      if (!seenAdvanceIds.add(aDto.id!)) {
+        throw BackupValidationException(
+          'Duplicate advance id: ${aDto.id}',
+          transactionId: advTxId,
+          field: 'advances.${aDto.advanceId}',
+        );
+      }
+      if (!isValidDisplayId(aDto.advanceId, IdKind.advance) ||
+          !seenAdvanceDisplayIds.add(aDto.advanceId)) {
+        throw BackupValidationException(
+          'Invalid or duplicate advanceId: ${aDto.advanceId}',
+          transactionId: advTxId,
+          field: 'advances.${aDto.advanceId}',
+        );
+      }
+
+      final advAmount = BackupDecode.decodeRupees(
+        aDto.amount,
+        strict: strict,
+        transactionId: advTxId,
+        field: 'advances.${aDto.advanceId}.amount',
+        onRounded: countRounded,
+      );
+      if (advAmount <= Money.zero ||
+          advAmount.paise > LedgerCaps.maxAdvancePaise) {
+        throw BackupValidationException(
+          'Advance amount out of range (must be > 0 and <= ₹100 crore)',
+          transactionId: advTxId,
+          field: 'advances.${aDto.advanceId}.amount',
+        );
+      }
+
+      final advNotes = _normalizeOptionalPhone(aDto.notes);
+      if (advNotes != null && advNotes.length > 200) {
+        throw BackupValidationException(
+          'Advance note exceeds 200 characters',
+          transactionId: advTxId,
+          field: 'advances.${aDto.advanceId}.notes',
+        );
+      }
+
+      advancesByRecordId.putIfAbsent(aDto.recordId, () => []).add(
+            Advance(
+              id: aDto.id!,
+              recordId: aDto.recordId,
+              advanceId: aDto.advanceId,
+              amount: advAmount,
+              date: _parseDateOnly(aDto.date),
+              notes: advNotes,
+              createdAt: _parseEpochOrNull(aDto.createdAt) ?? nowEpoch,
+            ),
+          );
+    }
+
     final records = <LedgerRecord>[];
     for (final rDto in w.records) {
       final txId = rDto.transactionId;
@@ -1444,6 +1586,50 @@ abstract final class BackupSerializer {
           transactionId: txId,
           field: 'calculatedInterest',
         );
+      }
+
+      // D95: Validate each advance's date bounds and cumulative ₹100 crore principal cap.
+      final recAdvances =
+          List<Advance>.from(advancesByRecordId[rDto.id!] ?? const <Advance>[])
+            ..sort((a, b) {
+              final c = a.date.compareTo(b.date);
+              if (c != 0) return c;
+              return parseNumericSequenceFromId(a.advanceId)
+                  .compareTo(parseNumericSequenceFromId(b.advanceId));
+            });
+
+      var cumulativePrincipalPaise = principal.paise;
+      for (final adv in recAdvances) {
+        if (adv.date < startDate) {
+          throw BackupValidationException(
+            'Advance ${adv.advanceId} dated before record startDate',
+            transactionId: txId,
+            field: 'advances.${adv.advanceId}.date',
+          );
+        }
+        if (endDate != null && adv.date > endDate) {
+          throw BackupValidationException(
+            'Advance ${adv.advanceId} dated after record endDate',
+            transactionId: txId,
+            field: 'advances.${adv.advanceId}.date',
+          );
+        }
+        if (status.isSettled && settledDate != null && adv.date > settledDate) {
+          throw BackupValidationException(
+            'Advance ${adv.advanceId} dated after record settledDate',
+            transactionId: txId,
+            field: 'advances.${adv.advanceId}.date',
+          );
+        }
+        cumulativePrincipalPaise =
+            safeAdd(cumulativePrincipalPaise, adv.amount.paise);
+        if (cumulativePrincipalPaise > LedgerCaps.maxPrincipalPaise) {
+          throw BackupValidationException(
+            'Opening principal plus advances exceeds ₹100 crore cap',
+            transactionId: txId,
+            field: 'advances.${adv.advanceId}.amount',
+          );
+        }
       }
 
       final items = <LedgerItem>[];
@@ -1697,6 +1883,7 @@ abstract final class BackupSerializer {
         updatedAt: updated,
         items: items,
         payments: storedPayments,
+        advances: recAdvances,
       );
 
       final reallocated = storedPayments.isEmpty
@@ -1714,7 +1901,10 @@ abstract final class BackupSerializer {
             (!strict || anySplitMismatch || anyBadSign);
         if (shouldResplit) {
           final beforeFin = calculateRecordFinancials(baseRec, effectiveToday);
-          final beforeDue = legacyRuleTotalDue(beforeFin, baseRec.principalAmount);
+          final beforeDue = legacyRuleTotalDue(
+            beforeFin,
+            principalAsOf(baseRec, effectiveToday),
+          );
 
           final afterRec = baseRec.copyWith(payments: reallocated);
           final afterFin = calculateRecordFinancials(afterRec, effectiveToday);

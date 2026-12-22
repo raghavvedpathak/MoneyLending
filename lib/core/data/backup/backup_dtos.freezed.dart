@@ -2036,6 +2036,292 @@ as String,
 
 
 /// @nodoc
+mixin _$BackupAdvance {
+
+ String? get id; String get recordId; String get advanceId; num get amount; String get date; String? get notes; Object? get createdAt;
+/// Create a copy of BackupAdvance
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$BackupAdvanceCopyWith<BackupAdvance> get copyWith => _$BackupAdvanceCopyWithImpl<BackupAdvance>(this as BackupAdvance, _$identity);
+
+  /// Serializes this BackupAdvance to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as BackupAdvance;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupAdvance&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.recordId, _this.recordId) || other.recordId == _this.recordId)&&(identical(other.advanceId, _this.advanceId) || other.advanceId == _this.advanceId)&&(identical(other.amount, _this.amount) || other.amount == _this.amount)&&(identical(other.date, _this.date) || other.date == _this.date)&&(identical(other.notes, _this.notes) || other.notes == _this.notes)&&const DeepCollectionEquality().equals(other.createdAt, _this.createdAt));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as BackupAdvance;
+  return Object.hash(runtimeType,_this.id,_this.recordId,_this.advanceId,_this.amount,_this.date,_this.notes,const DeepCollectionEquality().hash(_this.createdAt));
+}
+
+@override
+String toString() {
+  final _this = this as BackupAdvance;
+  return 'BackupAdvance(id: ${_this.id}, recordId: ${_this.recordId}, advanceId: ${_this.advanceId}, amount: ${_this.amount}, date: ${_this.date}, notes: ${_this.notes}, createdAt: ${_this.createdAt})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $BackupAdvanceCopyWith<$Res>  {
+  factory $BackupAdvanceCopyWith(BackupAdvance value, $Res Function(BackupAdvance) _then) = _$BackupAdvanceCopyWithImpl;
+@useResult
+$Res call({
+ String? id, String recordId, String advanceId, num amount, String date, String? notes, Object? createdAt
+});
+
+
+
+
+}
+/// @nodoc
+class _$BackupAdvanceCopyWithImpl<$Res>
+    implements $BackupAdvanceCopyWith<$Res> {
+  _$BackupAdvanceCopyWithImpl(this._self, this._then);
+
+  final BackupAdvance _self;
+  final $Res Function(BackupAdvance) _then;
+
+/// Create a copy of BackupAdvance
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? recordId = null,Object? advanceId = null,Object? amount = null,Object? date = null,Object? notes = freezed,Object? createdAt = freezed,}) {
+  return _then(BackupAdvance(
+id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String?,recordId: null == recordId ? _self.recordId : recordId // ignore: cast_nullable_to_non_nullable
+as String,advanceId: null == advanceId ? _self.advanceId : advanceId // ignore: cast_nullable_to_non_nullable
+as String,amount: null == amount ? _self.amount : amount // ignore: cast_nullable_to_non_nullable
+as num,date: null == date ? _self.date : date // ignore: cast_nullable_to_non_nullable
+as String,notes: freezed == notes ? _self.notes : notes // ignore: cast_nullable_to_non_nullable
+as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt ,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [BackupAdvance].
+extension BackupAdvancePatterns on BackupAdvance {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _BackupAdvance value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _BackupAdvance() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _BackupAdvance value)  $default,){
+final _that = this;
+switch (_that) {
+case _BackupAdvance():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _BackupAdvance value)?  $default,){
+final _that = this;
+switch (_that) {
+case _BackupAdvance() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? id,  String recordId,  String advanceId,  num amount,  String date,  String? notes,  Object? createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _BackupAdvance() when $default != null:
+return $default(_that.id,_that.recordId,_that.advanceId,_that.amount,_that.date,_that.notes,_that.createdAt);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? id,  String recordId,  String advanceId,  num amount,  String date,  String? notes,  Object? createdAt)  $default,) {final _that = this;
+switch (_that) {
+case _BackupAdvance():
+return $default(_that.id,_that.recordId,_that.advanceId,_that.amount,_that.date,_that.notes,_that.createdAt);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? id,  String recordId,  String advanceId,  num amount,  String date,  String? notes,  Object? createdAt)?  $default,) {final _that = this;
+switch (_that) {
+case _BackupAdvance() when $default != null:
+return $default(_that.id,_that.recordId,_that.advanceId,_that.amount,_that.date,_that.notes,_that.createdAt);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _BackupAdvance implements BackupAdvance {
+  const _BackupAdvance({this.id, required this.recordId, this.advanceId = '', required this.amount, required this.date, this.notes, this.createdAt});
+  factory _BackupAdvance.fromJson(Map<String, dynamic> json) => _$BackupAdvanceFromJson(json);
+
+@override final  String? id;
+@override final  String recordId;
+@override@JsonKey() final  String advanceId;
+@override final  num amount;
+@override final  String date;
+@override final  String? notes;
+@override final  Object? createdAt;
+
+/// Create a copy of BackupAdvance
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$BackupAdvanceCopyWith<_BackupAdvance> get copyWith => __$BackupAdvanceCopyWithImpl<_BackupAdvance>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$BackupAdvanceToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupAdvance&&(identical(other.id, id) || other.id == id)&&(identical(other.recordId, recordId) || other.recordId == recordId)&&(identical(other.advanceId, advanceId) || other.advanceId == advanceId)&&(identical(other.amount, amount) || other.amount == amount)&&(identical(other.date, date) || other.date == date)&&(identical(other.notes, notes) || other.notes == notes)&&const DeepCollectionEquality().equals(other.createdAt, createdAt));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,id,recordId,advanceId,amount,date,notes,const DeepCollectionEquality().hash(createdAt));
+}
+
+@override
+String toString() {
+    return 'BackupAdvance(id: $id, recordId: $recordId, advanceId: $advanceId, amount: $amount, date: $date, notes: $notes, createdAt: $createdAt)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$BackupAdvanceCopyWith<$Res> implements $BackupAdvanceCopyWith<$Res> {
+  factory _$BackupAdvanceCopyWith(_BackupAdvance value, $Res Function(_BackupAdvance) _then) = __$BackupAdvanceCopyWithImpl;
+@override @useResult
+$Res call({
+ String? id, String recordId, String advanceId, num amount, String date, String? notes, Object? createdAt
+});
+
+
+
+
+}
+/// @nodoc
+class __$BackupAdvanceCopyWithImpl<$Res>
+    implements _$BackupAdvanceCopyWith<$Res> {
+  __$BackupAdvanceCopyWithImpl(this._self, this._then);
+
+  final _BackupAdvance _self;
+  final $Res Function(_BackupAdvance) _then;
+
+/// Create a copy of BackupAdvance
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? id = freezed,Object? recordId = null,Object? advanceId = null,Object? amount = null,Object? date = null,Object? notes = freezed,Object? createdAt = freezed,}) {
+  return _then(_BackupAdvance(
+id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String?,recordId: null == recordId ? _self.recordId : recordId // ignore: cast_nullable_to_non_nullable
+as String,advanceId: null == advanceId ? _self.advanceId : advanceId // ignore: cast_nullable_to_non_nullable
+as String,amount: null == amount ? _self.amount : amount // ignore: cast_nullable_to_non_nullable
+as num,date: null == date ? _self.date : date // ignore: cast_nullable_to_non_nullable
+as String,notes: freezed == notes ? _self.notes : notes // ignore: cast_nullable_to_non_nullable
+as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt ,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$BackupRecord {
 
  String? get id; String get transactionId; String get type; String? get borrowerId; String? get lenderId; String? get customerId; String? get customerName; String get startDate; num get principalAmount; num get interestRate; String? get endDate; String get status; String? get settledDate; num? get calculatedInterest; String? get linkedRecordId; String get itemCategory; Object? get createdAt; Object? get updatedAt; List<BackupItem> get items; List<BackupPayment> get payments;
@@ -2942,7 +3228,7 @@ as String?,
 /// @nodoc
 mixin _$BackupManifest {
 
- int get borrowerCount; int get lenderCount; int get recordCount; int get itemCount; int get itemImageCount; int get paymentCount; int get auditCount; int get retiredIdCount; int get principalSumPaise; int get paymentAmountSumPaise; int get interestPaidSumPaise; int get dataRevision; String get payloadSha256;
+ int get borrowerCount; int get lenderCount; int get recordCount; int get itemCount; int get itemImageCount; int get paymentCount; int? get advanceCount; int get auditCount; int get retiredIdCount; int get principalSumPaise; int? get advanceAmountSumPaise; int get paymentAmountSumPaise; int get interestPaidSumPaise; int get dataRevision; String get payloadSha256;
 /// Create a copy of BackupManifest
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2956,20 +3242,20 @@ $BackupManifestCopyWith<BackupManifest> get copyWith => _$BackupManifestCopyWith
 @override
 bool operator ==(Object other) {
   final _this = this as BackupManifest;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupManifest&&(identical(other.borrowerCount, _this.borrowerCount) || other.borrowerCount == _this.borrowerCount)&&(identical(other.lenderCount, _this.lenderCount) || other.lenderCount == _this.lenderCount)&&(identical(other.recordCount, _this.recordCount) || other.recordCount == _this.recordCount)&&(identical(other.itemCount, _this.itemCount) || other.itemCount == _this.itemCount)&&(identical(other.itemImageCount, _this.itemImageCount) || other.itemImageCount == _this.itemImageCount)&&(identical(other.paymentCount, _this.paymentCount) || other.paymentCount == _this.paymentCount)&&(identical(other.auditCount, _this.auditCount) || other.auditCount == _this.auditCount)&&(identical(other.retiredIdCount, _this.retiredIdCount) || other.retiredIdCount == _this.retiredIdCount)&&(identical(other.principalSumPaise, _this.principalSumPaise) || other.principalSumPaise == _this.principalSumPaise)&&(identical(other.paymentAmountSumPaise, _this.paymentAmountSumPaise) || other.paymentAmountSumPaise == _this.paymentAmountSumPaise)&&(identical(other.interestPaidSumPaise, _this.interestPaidSumPaise) || other.interestPaidSumPaise == _this.interestPaidSumPaise)&&(identical(other.dataRevision, _this.dataRevision) || other.dataRevision == _this.dataRevision)&&(identical(other.payloadSha256, _this.payloadSha256) || other.payloadSha256 == _this.payloadSha256));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupManifest&&(identical(other.borrowerCount, _this.borrowerCount) || other.borrowerCount == _this.borrowerCount)&&(identical(other.lenderCount, _this.lenderCount) || other.lenderCount == _this.lenderCount)&&(identical(other.recordCount, _this.recordCount) || other.recordCount == _this.recordCount)&&(identical(other.itemCount, _this.itemCount) || other.itemCount == _this.itemCount)&&(identical(other.itemImageCount, _this.itemImageCount) || other.itemImageCount == _this.itemImageCount)&&(identical(other.paymentCount, _this.paymentCount) || other.paymentCount == _this.paymentCount)&&(identical(other.advanceCount, _this.advanceCount) || other.advanceCount == _this.advanceCount)&&(identical(other.auditCount, _this.auditCount) || other.auditCount == _this.auditCount)&&(identical(other.retiredIdCount, _this.retiredIdCount) || other.retiredIdCount == _this.retiredIdCount)&&(identical(other.principalSumPaise, _this.principalSumPaise) || other.principalSumPaise == _this.principalSumPaise)&&(identical(other.advanceAmountSumPaise, _this.advanceAmountSumPaise) || other.advanceAmountSumPaise == _this.advanceAmountSumPaise)&&(identical(other.paymentAmountSumPaise, _this.paymentAmountSumPaise) || other.paymentAmountSumPaise == _this.paymentAmountSumPaise)&&(identical(other.interestPaidSumPaise, _this.interestPaidSumPaise) || other.interestPaidSumPaise == _this.interestPaidSumPaise)&&(identical(other.dataRevision, _this.dataRevision) || other.dataRevision == _this.dataRevision)&&(identical(other.payloadSha256, _this.payloadSha256) || other.payloadSha256 == _this.payloadSha256));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as BackupManifest;
-  return Object.hash(runtimeType,_this.borrowerCount,_this.lenderCount,_this.recordCount,_this.itemCount,_this.itemImageCount,_this.paymentCount,_this.auditCount,_this.retiredIdCount,_this.principalSumPaise,_this.paymentAmountSumPaise,_this.interestPaidSumPaise,_this.dataRevision,_this.payloadSha256);
+  return Object.hash(runtimeType,_this.borrowerCount,_this.lenderCount,_this.recordCount,_this.itemCount,_this.itemImageCount,_this.paymentCount,_this.advanceCount,_this.auditCount,_this.retiredIdCount,_this.principalSumPaise,_this.advanceAmountSumPaise,_this.paymentAmountSumPaise,_this.interestPaidSumPaise,_this.dataRevision,_this.payloadSha256);
 }
 
 @override
 String toString() {
   final _this = this as BackupManifest;
-  return 'BackupManifest(borrowerCount: ${_this.borrowerCount}, lenderCount: ${_this.lenderCount}, recordCount: ${_this.recordCount}, itemCount: ${_this.itemCount}, itemImageCount: ${_this.itemImageCount}, paymentCount: ${_this.paymentCount}, auditCount: ${_this.auditCount}, retiredIdCount: ${_this.retiredIdCount}, principalSumPaise: ${_this.principalSumPaise}, paymentAmountSumPaise: ${_this.paymentAmountSumPaise}, interestPaidSumPaise: ${_this.interestPaidSumPaise}, dataRevision: ${_this.dataRevision}, payloadSha256: ${_this.payloadSha256})';
+  return 'BackupManifest(borrowerCount: ${_this.borrowerCount}, lenderCount: ${_this.lenderCount}, recordCount: ${_this.recordCount}, itemCount: ${_this.itemCount}, itemImageCount: ${_this.itemImageCount}, paymentCount: ${_this.paymentCount}, advanceCount: ${_this.advanceCount}, auditCount: ${_this.auditCount}, retiredIdCount: ${_this.retiredIdCount}, principalSumPaise: ${_this.principalSumPaise}, advanceAmountSumPaise: ${_this.advanceAmountSumPaise}, paymentAmountSumPaise: ${_this.paymentAmountSumPaise}, interestPaidSumPaise: ${_this.interestPaidSumPaise}, dataRevision: ${_this.dataRevision}, payloadSha256: ${_this.payloadSha256})';
 }
 
 
@@ -2980,7 +3266,7 @@ abstract mixin class $BackupManifestCopyWith<$Res>  {
   factory $BackupManifestCopyWith(BackupManifest value, $Res Function(BackupManifest) _then) = _$BackupManifestCopyWithImpl;
 @useResult
 $Res call({
- int borrowerCount, int lenderCount, int recordCount, int itemCount, int itemImageCount, int paymentCount, int auditCount, int retiredIdCount, int principalSumPaise, int paymentAmountSumPaise, int interestPaidSumPaise, int dataRevision, String payloadSha256
+ int borrowerCount, int lenderCount, int recordCount, int itemCount, int itemImageCount, int paymentCount, int? advanceCount, int auditCount, int retiredIdCount, int principalSumPaise, int? advanceAmountSumPaise, int paymentAmountSumPaise, int interestPaidSumPaise, int dataRevision, String payloadSha256
 });
 
 
@@ -2997,7 +3283,7 @@ class _$BackupManifestCopyWithImpl<$Res>
 
 /// Create a copy of BackupManifest
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? borrowerCount = null,Object? lenderCount = null,Object? recordCount = null,Object? itemCount = null,Object? itemImageCount = null,Object? paymentCount = null,Object? auditCount = null,Object? retiredIdCount = null,Object? principalSumPaise = null,Object? paymentAmountSumPaise = null,Object? interestPaidSumPaise = null,Object? dataRevision = null,Object? payloadSha256 = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? borrowerCount = null,Object? lenderCount = null,Object? recordCount = null,Object? itemCount = null,Object? itemImageCount = null,Object? paymentCount = null,Object? advanceCount = freezed,Object? auditCount = null,Object? retiredIdCount = null,Object? principalSumPaise = null,Object? advanceAmountSumPaise = freezed,Object? paymentAmountSumPaise = null,Object? interestPaidSumPaise = null,Object? dataRevision = null,Object? payloadSha256 = null,}) {
   return _then(BackupManifest(
 borrowerCount: null == borrowerCount ? _self.borrowerCount : borrowerCount // ignore: cast_nullable_to_non_nullable
 as int,lenderCount: null == lenderCount ? _self.lenderCount : lenderCount // ignore: cast_nullable_to_non_nullable
@@ -3005,10 +3291,12 @@ as int,recordCount: null == recordCount ? _self.recordCount : recordCount // ign
 as int,itemCount: null == itemCount ? _self.itemCount : itemCount // ignore: cast_nullable_to_non_nullable
 as int,itemImageCount: null == itemImageCount ? _self.itemImageCount : itemImageCount // ignore: cast_nullable_to_non_nullable
 as int,paymentCount: null == paymentCount ? _self.paymentCount : paymentCount // ignore: cast_nullable_to_non_nullable
-as int,auditCount: null == auditCount ? _self.auditCount : auditCount // ignore: cast_nullable_to_non_nullable
+as int,advanceCount: freezed == advanceCount ? _self.advanceCount : advanceCount // ignore: cast_nullable_to_non_nullable
+as int?,auditCount: null == auditCount ? _self.auditCount : auditCount // ignore: cast_nullable_to_non_nullable
 as int,retiredIdCount: null == retiredIdCount ? _self.retiredIdCount : retiredIdCount // ignore: cast_nullable_to_non_nullable
 as int,principalSumPaise: null == principalSumPaise ? _self.principalSumPaise : principalSumPaise // ignore: cast_nullable_to_non_nullable
-as int,paymentAmountSumPaise: null == paymentAmountSumPaise ? _self.paymentAmountSumPaise : paymentAmountSumPaise // ignore: cast_nullable_to_non_nullable
+as int,advanceAmountSumPaise: freezed == advanceAmountSumPaise ? _self.advanceAmountSumPaise : advanceAmountSumPaise // ignore: cast_nullable_to_non_nullable
+as int?,paymentAmountSumPaise: null == paymentAmountSumPaise ? _self.paymentAmountSumPaise : paymentAmountSumPaise // ignore: cast_nullable_to_non_nullable
 as int,interestPaidSumPaise: null == interestPaidSumPaise ? _self.interestPaidSumPaise : interestPaidSumPaise // ignore: cast_nullable_to_non_nullable
 as int,dataRevision: null == dataRevision ? _self.dataRevision : dataRevision // ignore: cast_nullable_to_non_nullable
 as int,payloadSha256: null == payloadSha256 ? _self.payloadSha256 : payloadSha256 // ignore: cast_nullable_to_non_nullable
@@ -3097,10 +3385,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int borrowerCount,  int lenderCount,  int recordCount,  int itemCount,  int itemImageCount,  int paymentCount,  int auditCount,  int retiredIdCount,  int principalSumPaise,  int paymentAmountSumPaise,  int interestPaidSumPaise,  int dataRevision,  String payloadSha256)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int borrowerCount,  int lenderCount,  int recordCount,  int itemCount,  int itemImageCount,  int paymentCount,  int? advanceCount,  int auditCount,  int retiredIdCount,  int principalSumPaise,  int? advanceAmountSumPaise,  int paymentAmountSumPaise,  int interestPaidSumPaise,  int dataRevision,  String payloadSha256)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BackupManifest() when $default != null:
-return $default(_that.borrowerCount,_that.lenderCount,_that.recordCount,_that.itemCount,_that.itemImageCount,_that.paymentCount,_that.auditCount,_that.retiredIdCount,_that.principalSumPaise,_that.paymentAmountSumPaise,_that.interestPaidSumPaise,_that.dataRevision,_that.payloadSha256);case _:
+return $default(_that.borrowerCount,_that.lenderCount,_that.recordCount,_that.itemCount,_that.itemImageCount,_that.paymentCount,_that.advanceCount,_that.auditCount,_that.retiredIdCount,_that.principalSumPaise,_that.advanceAmountSumPaise,_that.paymentAmountSumPaise,_that.interestPaidSumPaise,_that.dataRevision,_that.payloadSha256);case _:
   return orElse();
 
 }
@@ -3118,10 +3406,10 @@ return $default(_that.borrowerCount,_that.lenderCount,_that.recordCount,_that.it
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int borrowerCount,  int lenderCount,  int recordCount,  int itemCount,  int itemImageCount,  int paymentCount,  int auditCount,  int retiredIdCount,  int principalSumPaise,  int paymentAmountSumPaise,  int interestPaidSumPaise,  int dataRevision,  String payloadSha256)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int borrowerCount,  int lenderCount,  int recordCount,  int itemCount,  int itemImageCount,  int paymentCount,  int? advanceCount,  int auditCount,  int retiredIdCount,  int principalSumPaise,  int? advanceAmountSumPaise,  int paymentAmountSumPaise,  int interestPaidSumPaise,  int dataRevision,  String payloadSha256)  $default,) {final _that = this;
 switch (_that) {
 case _BackupManifest():
-return $default(_that.borrowerCount,_that.lenderCount,_that.recordCount,_that.itemCount,_that.itemImageCount,_that.paymentCount,_that.auditCount,_that.retiredIdCount,_that.principalSumPaise,_that.paymentAmountSumPaise,_that.interestPaidSumPaise,_that.dataRevision,_that.payloadSha256);case _:
+return $default(_that.borrowerCount,_that.lenderCount,_that.recordCount,_that.itemCount,_that.itemImageCount,_that.paymentCount,_that.advanceCount,_that.auditCount,_that.retiredIdCount,_that.principalSumPaise,_that.advanceAmountSumPaise,_that.paymentAmountSumPaise,_that.interestPaidSumPaise,_that.dataRevision,_that.payloadSha256);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -3138,10 +3426,10 @@ return $default(_that.borrowerCount,_that.lenderCount,_that.recordCount,_that.it
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int borrowerCount,  int lenderCount,  int recordCount,  int itemCount,  int itemImageCount,  int paymentCount,  int auditCount,  int retiredIdCount,  int principalSumPaise,  int paymentAmountSumPaise,  int interestPaidSumPaise,  int dataRevision,  String payloadSha256)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int borrowerCount,  int lenderCount,  int recordCount,  int itemCount,  int itemImageCount,  int paymentCount,  int? advanceCount,  int auditCount,  int retiredIdCount,  int principalSumPaise,  int? advanceAmountSumPaise,  int paymentAmountSumPaise,  int interestPaidSumPaise,  int dataRevision,  String payloadSha256)?  $default,) {final _that = this;
 switch (_that) {
 case _BackupManifest() when $default != null:
-return $default(_that.borrowerCount,_that.lenderCount,_that.recordCount,_that.itemCount,_that.itemImageCount,_that.paymentCount,_that.auditCount,_that.retiredIdCount,_that.principalSumPaise,_that.paymentAmountSumPaise,_that.interestPaidSumPaise,_that.dataRevision,_that.payloadSha256);case _:
+return $default(_that.borrowerCount,_that.lenderCount,_that.recordCount,_that.itemCount,_that.itemImageCount,_that.paymentCount,_that.advanceCount,_that.auditCount,_that.retiredIdCount,_that.principalSumPaise,_that.advanceAmountSumPaise,_that.paymentAmountSumPaise,_that.interestPaidSumPaise,_that.dataRevision,_that.payloadSha256);case _:
   return null;
 
 }
@@ -3153,7 +3441,7 @@ return $default(_that.borrowerCount,_that.lenderCount,_that.recordCount,_that.it
 @JsonSerializable()
 
 class _BackupManifest implements BackupManifest {
-  const _BackupManifest({required this.borrowerCount, required this.lenderCount, required this.recordCount, required this.itemCount, required this.itemImageCount, required this.paymentCount, required this.auditCount, required this.retiredIdCount, required this.principalSumPaise, required this.paymentAmountSumPaise, required this.interestPaidSumPaise, required this.dataRevision, required this.payloadSha256});
+  const _BackupManifest({required this.borrowerCount, required this.lenderCount, required this.recordCount, required this.itemCount, required this.itemImageCount, required this.paymentCount, this.advanceCount, required this.auditCount, required this.retiredIdCount, required this.principalSumPaise, this.advanceAmountSumPaise, required this.paymentAmountSumPaise, required this.interestPaidSumPaise, required this.dataRevision, required this.payloadSha256});
   factory _BackupManifest.fromJson(Map<String, dynamic> json) => _$BackupManifestFromJson(json);
 
 @override final  int borrowerCount;
@@ -3162,9 +3450,11 @@ class _BackupManifest implements BackupManifest {
 @override final  int itemCount;
 @override final  int itemImageCount;
 @override final  int paymentCount;
+@override final  int? advanceCount;
 @override final  int auditCount;
 @override final  int retiredIdCount;
 @override final  int principalSumPaise;
+@override final  int? advanceAmountSumPaise;
 @override final  int paymentAmountSumPaise;
 @override final  int interestPaidSumPaise;
 @override final  int dataRevision;
@@ -3183,18 +3473,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupManifest&&(identical(other.borrowerCount, borrowerCount) || other.borrowerCount == borrowerCount)&&(identical(other.lenderCount, lenderCount) || other.lenderCount == lenderCount)&&(identical(other.recordCount, recordCount) || other.recordCount == recordCount)&&(identical(other.itemCount, itemCount) || other.itemCount == itemCount)&&(identical(other.itemImageCount, itemImageCount) || other.itemImageCount == itemImageCount)&&(identical(other.paymentCount, paymentCount) || other.paymentCount == paymentCount)&&(identical(other.auditCount, auditCount) || other.auditCount == auditCount)&&(identical(other.retiredIdCount, retiredIdCount) || other.retiredIdCount == retiredIdCount)&&(identical(other.principalSumPaise, principalSumPaise) || other.principalSumPaise == principalSumPaise)&&(identical(other.paymentAmountSumPaise, paymentAmountSumPaise) || other.paymentAmountSumPaise == paymentAmountSumPaise)&&(identical(other.interestPaidSumPaise, interestPaidSumPaise) || other.interestPaidSumPaise == interestPaidSumPaise)&&(identical(other.dataRevision, dataRevision) || other.dataRevision == dataRevision)&&(identical(other.payloadSha256, payloadSha256) || other.payloadSha256 == payloadSha256));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupManifest&&(identical(other.borrowerCount, borrowerCount) || other.borrowerCount == borrowerCount)&&(identical(other.lenderCount, lenderCount) || other.lenderCount == lenderCount)&&(identical(other.recordCount, recordCount) || other.recordCount == recordCount)&&(identical(other.itemCount, itemCount) || other.itemCount == itemCount)&&(identical(other.itemImageCount, itemImageCount) || other.itemImageCount == itemImageCount)&&(identical(other.paymentCount, paymentCount) || other.paymentCount == paymentCount)&&(identical(other.advanceCount, advanceCount) || other.advanceCount == advanceCount)&&(identical(other.auditCount, auditCount) || other.auditCount == auditCount)&&(identical(other.retiredIdCount, retiredIdCount) || other.retiredIdCount == retiredIdCount)&&(identical(other.principalSumPaise, principalSumPaise) || other.principalSumPaise == principalSumPaise)&&(identical(other.advanceAmountSumPaise, advanceAmountSumPaise) || other.advanceAmountSumPaise == advanceAmountSumPaise)&&(identical(other.paymentAmountSumPaise, paymentAmountSumPaise) || other.paymentAmountSumPaise == paymentAmountSumPaise)&&(identical(other.interestPaidSumPaise, interestPaidSumPaise) || other.interestPaidSumPaise == interestPaidSumPaise)&&(identical(other.dataRevision, dataRevision) || other.dataRevision == dataRevision)&&(identical(other.payloadSha256, payloadSha256) || other.payloadSha256 == payloadSha256));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,borrowerCount,lenderCount,recordCount,itemCount,itemImageCount,paymentCount,auditCount,retiredIdCount,principalSumPaise,paymentAmountSumPaise,interestPaidSumPaise,dataRevision,payloadSha256);
+    return Object.hash(runtimeType,borrowerCount,lenderCount,recordCount,itemCount,itemImageCount,paymentCount,advanceCount,auditCount,retiredIdCount,principalSumPaise,advanceAmountSumPaise,paymentAmountSumPaise,interestPaidSumPaise,dataRevision,payloadSha256);
 }
 
 @override
 String toString() {
-    return 'BackupManifest(borrowerCount: $borrowerCount, lenderCount: $lenderCount, recordCount: $recordCount, itemCount: $itemCount, itemImageCount: $itemImageCount, paymentCount: $paymentCount, auditCount: $auditCount, retiredIdCount: $retiredIdCount, principalSumPaise: $principalSumPaise, paymentAmountSumPaise: $paymentAmountSumPaise, interestPaidSumPaise: $interestPaidSumPaise, dataRevision: $dataRevision, payloadSha256: $payloadSha256)';
+    return 'BackupManifest(borrowerCount: $borrowerCount, lenderCount: $lenderCount, recordCount: $recordCount, itemCount: $itemCount, itemImageCount: $itemImageCount, paymentCount: $paymentCount, advanceCount: $advanceCount, auditCount: $auditCount, retiredIdCount: $retiredIdCount, principalSumPaise: $principalSumPaise, advanceAmountSumPaise: $advanceAmountSumPaise, paymentAmountSumPaise: $paymentAmountSumPaise, interestPaidSumPaise: $interestPaidSumPaise, dataRevision: $dataRevision, payloadSha256: $payloadSha256)';
 }
 
 
@@ -3205,7 +3495,7 @@ abstract mixin class _$BackupManifestCopyWith<$Res> implements $BackupManifestCo
   factory _$BackupManifestCopyWith(_BackupManifest value, $Res Function(_BackupManifest) _then) = __$BackupManifestCopyWithImpl;
 @override @useResult
 $Res call({
- int borrowerCount, int lenderCount, int recordCount, int itemCount, int itemImageCount, int paymentCount, int auditCount, int retiredIdCount, int principalSumPaise, int paymentAmountSumPaise, int interestPaidSumPaise, int dataRevision, String payloadSha256
+ int borrowerCount, int lenderCount, int recordCount, int itemCount, int itemImageCount, int paymentCount, int? advanceCount, int auditCount, int retiredIdCount, int principalSumPaise, int? advanceAmountSumPaise, int paymentAmountSumPaise, int interestPaidSumPaise, int dataRevision, String payloadSha256
 });
 
 
@@ -3222,7 +3512,7 @@ class __$BackupManifestCopyWithImpl<$Res>
 
 /// Create a copy of BackupManifest
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? borrowerCount = null,Object? lenderCount = null,Object? recordCount = null,Object? itemCount = null,Object? itemImageCount = null,Object? paymentCount = null,Object? auditCount = null,Object? retiredIdCount = null,Object? principalSumPaise = null,Object? paymentAmountSumPaise = null,Object? interestPaidSumPaise = null,Object? dataRevision = null,Object? payloadSha256 = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? borrowerCount = null,Object? lenderCount = null,Object? recordCount = null,Object? itemCount = null,Object? itemImageCount = null,Object? paymentCount = null,Object? advanceCount = freezed,Object? auditCount = null,Object? retiredIdCount = null,Object? principalSumPaise = null,Object? advanceAmountSumPaise = freezed,Object? paymentAmountSumPaise = null,Object? interestPaidSumPaise = null,Object? dataRevision = null,Object? payloadSha256 = null,}) {
   return _then(_BackupManifest(
 borrowerCount: null == borrowerCount ? _self.borrowerCount : borrowerCount // ignore: cast_nullable_to_non_nullable
 as int,lenderCount: null == lenderCount ? _self.lenderCount : lenderCount // ignore: cast_nullable_to_non_nullable
@@ -3230,10 +3520,12 @@ as int,recordCount: null == recordCount ? _self.recordCount : recordCount // ign
 as int,itemCount: null == itemCount ? _self.itemCount : itemCount // ignore: cast_nullable_to_non_nullable
 as int,itemImageCount: null == itemImageCount ? _self.itemImageCount : itemImageCount // ignore: cast_nullable_to_non_nullable
 as int,paymentCount: null == paymentCount ? _self.paymentCount : paymentCount // ignore: cast_nullable_to_non_nullable
-as int,auditCount: null == auditCount ? _self.auditCount : auditCount // ignore: cast_nullable_to_non_nullable
+as int,advanceCount: freezed == advanceCount ? _self.advanceCount : advanceCount // ignore: cast_nullable_to_non_nullable
+as int?,auditCount: null == auditCount ? _self.auditCount : auditCount // ignore: cast_nullable_to_non_nullable
 as int,retiredIdCount: null == retiredIdCount ? _self.retiredIdCount : retiredIdCount // ignore: cast_nullable_to_non_nullable
 as int,principalSumPaise: null == principalSumPaise ? _self.principalSumPaise : principalSumPaise // ignore: cast_nullable_to_non_nullable
-as int,paymentAmountSumPaise: null == paymentAmountSumPaise ? _self.paymentAmountSumPaise : paymentAmountSumPaise // ignore: cast_nullable_to_non_nullable
+as int,advanceAmountSumPaise: freezed == advanceAmountSumPaise ? _self.advanceAmountSumPaise : advanceAmountSumPaise // ignore: cast_nullable_to_non_nullable
+as int?,paymentAmountSumPaise: null == paymentAmountSumPaise ? _self.paymentAmountSumPaise : paymentAmountSumPaise // ignore: cast_nullable_to_non_nullable
 as int,interestPaidSumPaise: null == interestPaidSumPaise ? _self.interestPaidSumPaise : interestPaidSumPaise // ignore: cast_nullable_to_non_nullable
 as int,dataRevision: null == dataRevision ? _self.dataRevision : dataRevision // ignore: cast_nullable_to_non_nullable
 as int,payloadSha256: null == payloadSha256 ? _self.payloadSha256 : payloadSha256 // ignore: cast_nullable_to_non_nullable
@@ -3248,7 +3540,7 @@ as String,
 /// @nodoc
 mixin _$BackupWrapper {
 
- String? get backupVersion; String? get exportedAt; BackupSettings? get settings; List<BackupItemRate>? get itemRates; List<BackupBorrower> get borrowers; List<BackupLender>? get lenders; List<BackupRecord> get records; List<BackupRetiredId> get retiredIds; List<BackupAuditEntry>? get auditLog; BackupManifest? get manifest;
+ String? get backupVersion; String? get exportedAt; BackupSettings? get settings; List<BackupItemRate>? get itemRates; List<BackupBorrower> get borrowers; List<BackupLender>? get lenders; List<BackupRecord> get records; List<BackupAdvance> get advances; List<BackupRetiredId> get retiredIds; List<BackupAuditEntry>? get auditLog; BackupManifest? get manifest;
 /// Create a copy of BackupWrapper
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -3262,20 +3554,20 @@ $BackupWrapperCopyWith<BackupWrapper> get copyWith => _$BackupWrapperCopyWithImp
 @override
 bool operator ==(Object other) {
   final _this = this as BackupWrapper;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupWrapper&&(identical(other.backupVersion, _this.backupVersion) || other.backupVersion == _this.backupVersion)&&(identical(other.exportedAt, _this.exportedAt) || other.exportedAt == _this.exportedAt)&&(identical(other.settings, _this.settings) || other.settings == _this.settings)&&const DeepCollectionEquality().equals(other.itemRates, _this.itemRates)&&const DeepCollectionEquality().equals(other.borrowers, _this.borrowers)&&const DeepCollectionEquality().equals(other.lenders, _this.lenders)&&const DeepCollectionEquality().equals(other.records, _this.records)&&const DeepCollectionEquality().equals(other.retiredIds, _this.retiredIds)&&const DeepCollectionEquality().equals(other.auditLog, _this.auditLog)&&(identical(other.manifest, _this.manifest) || other.manifest == _this.manifest));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackupWrapper&&(identical(other.backupVersion, _this.backupVersion) || other.backupVersion == _this.backupVersion)&&(identical(other.exportedAt, _this.exportedAt) || other.exportedAt == _this.exportedAt)&&(identical(other.settings, _this.settings) || other.settings == _this.settings)&&const DeepCollectionEquality().equals(other.itemRates, _this.itemRates)&&const DeepCollectionEquality().equals(other.borrowers, _this.borrowers)&&const DeepCollectionEquality().equals(other.lenders, _this.lenders)&&const DeepCollectionEquality().equals(other.records, _this.records)&&const DeepCollectionEquality().equals(other.advances, _this.advances)&&const DeepCollectionEquality().equals(other.retiredIds, _this.retiredIds)&&const DeepCollectionEquality().equals(other.auditLog, _this.auditLog)&&(identical(other.manifest, _this.manifest) || other.manifest == _this.manifest));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as BackupWrapper;
-  return Object.hash(runtimeType,_this.backupVersion,_this.exportedAt,_this.settings,const DeepCollectionEquality().hash(_this.itemRates),const DeepCollectionEquality().hash(_this.borrowers),const DeepCollectionEquality().hash(_this.lenders),const DeepCollectionEquality().hash(_this.records),const DeepCollectionEquality().hash(_this.retiredIds),const DeepCollectionEquality().hash(_this.auditLog),_this.manifest);
+  return Object.hash(runtimeType,_this.backupVersion,_this.exportedAt,_this.settings,const DeepCollectionEquality().hash(_this.itemRates),const DeepCollectionEquality().hash(_this.borrowers),const DeepCollectionEquality().hash(_this.lenders),const DeepCollectionEquality().hash(_this.records),const DeepCollectionEquality().hash(_this.advances),const DeepCollectionEquality().hash(_this.retiredIds),const DeepCollectionEquality().hash(_this.auditLog),_this.manifest);
 }
 
 @override
 String toString() {
   final _this = this as BackupWrapper;
-  return 'BackupWrapper(backupVersion: ${_this.backupVersion}, exportedAt: ${_this.exportedAt}, settings: ${_this.settings}, itemRates: ${_this.itemRates}, borrowers: ${_this.borrowers}, lenders: ${_this.lenders}, records: ${_this.records}, retiredIds: ${_this.retiredIds}, auditLog: ${_this.auditLog}, manifest: ${_this.manifest})';
+  return 'BackupWrapper(backupVersion: ${_this.backupVersion}, exportedAt: ${_this.exportedAt}, settings: ${_this.settings}, itemRates: ${_this.itemRates}, borrowers: ${_this.borrowers}, lenders: ${_this.lenders}, records: ${_this.records}, advances: ${_this.advances}, retiredIds: ${_this.retiredIds}, auditLog: ${_this.auditLog}, manifest: ${_this.manifest})';
 }
 
 
@@ -3286,7 +3578,7 @@ abstract mixin class $BackupWrapperCopyWith<$Res>  {
   factory $BackupWrapperCopyWith(BackupWrapper value, $Res Function(BackupWrapper) _then) = _$BackupWrapperCopyWithImpl;
 @useResult
 $Res call({
- String? backupVersion, String? exportedAt, BackupSettings? settings, List<BackupItemRate>? itemRates, List<BackupBorrower> borrowers, List<BackupLender>? lenders, List<BackupRecord> records, List<BackupRetiredId> retiredIds, List<BackupAuditEntry>? auditLog, BackupManifest? manifest
+ String? backupVersion, String? exportedAt, BackupSettings? settings, List<BackupItemRate>? itemRates, List<BackupBorrower> borrowers, List<BackupLender>? lenders, List<BackupRecord> records, List<BackupAdvance> advances, List<BackupRetiredId> retiredIds, List<BackupAuditEntry>? auditLog, BackupManifest? manifest
 });
 
 
@@ -3303,7 +3595,7 @@ class _$BackupWrapperCopyWithImpl<$Res>
 
 /// Create a copy of BackupWrapper
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? backupVersion = freezed,Object? exportedAt = freezed,Object? settings = freezed,Object? itemRates = freezed,Object? borrowers = null,Object? lenders = freezed,Object? records = null,Object? retiredIds = null,Object? auditLog = freezed,Object? manifest = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? backupVersion = freezed,Object? exportedAt = freezed,Object? settings = freezed,Object? itemRates = freezed,Object? borrowers = null,Object? lenders = freezed,Object? records = null,Object? advances = null,Object? retiredIds = null,Object? auditLog = freezed,Object? manifest = freezed,}) {
   return _then(BackupWrapper(
 backupVersion: freezed == backupVersion ? _self.backupVersion : backupVersion // ignore: cast_nullable_to_non_nullable
 as String?,exportedAt: freezed == exportedAt ? _self.exportedAt : exportedAt // ignore: cast_nullable_to_non_nullable
@@ -3312,7 +3604,8 @@ as BackupSettings?,itemRates: freezed == itemRates ? _self.itemRates : itemRates
 as List<BackupItemRate>?,borrowers: null == borrowers ? _self.borrowers : borrowers // ignore: cast_nullable_to_non_nullable
 as List<BackupBorrower>,lenders: freezed == lenders ? _self.lenders : lenders // ignore: cast_nullable_to_non_nullable
 as List<BackupLender>?,records: null == records ? _self.records : records // ignore: cast_nullable_to_non_nullable
-as List<BackupRecord>,retiredIds: null == retiredIds ? _self.retiredIds : retiredIds // ignore: cast_nullable_to_non_nullable
+as List<BackupRecord>,advances: null == advances ? _self.advances : advances // ignore: cast_nullable_to_non_nullable
+as List<BackupAdvance>,retiredIds: null == retiredIds ? _self.retiredIds : retiredIds // ignore: cast_nullable_to_non_nullable
 as List<BackupRetiredId>,auditLog: freezed == auditLog ? _self.auditLog : auditLog // ignore: cast_nullable_to_non_nullable
 as List<BackupAuditEntry>?,manifest: freezed == manifest ? _self.manifest : manifest // ignore: cast_nullable_to_non_nullable
 as BackupManifest?,
@@ -3424,10 +3717,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? backupVersion,  String? exportedAt,  BackupSettings? settings,  List<BackupItemRate>? itemRates,  List<BackupBorrower> borrowers,  List<BackupLender>? lenders,  List<BackupRecord> records,  List<BackupRetiredId> retiredIds,  List<BackupAuditEntry>? auditLog,  BackupManifest? manifest)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? backupVersion,  String? exportedAt,  BackupSettings? settings,  List<BackupItemRate>? itemRates,  List<BackupBorrower> borrowers,  List<BackupLender>? lenders,  List<BackupRecord> records,  List<BackupAdvance> advances,  List<BackupRetiredId> retiredIds,  List<BackupAuditEntry>? auditLog,  BackupManifest? manifest)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BackupWrapper() when $default != null:
-return $default(_that.backupVersion,_that.exportedAt,_that.settings,_that.itemRates,_that.borrowers,_that.lenders,_that.records,_that.retiredIds,_that.auditLog,_that.manifest);case _:
+return $default(_that.backupVersion,_that.exportedAt,_that.settings,_that.itemRates,_that.borrowers,_that.lenders,_that.records,_that.advances,_that.retiredIds,_that.auditLog,_that.manifest);case _:
   return orElse();
 
 }
@@ -3445,10 +3738,10 @@ return $default(_that.backupVersion,_that.exportedAt,_that.settings,_that.itemRa
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? backupVersion,  String? exportedAt,  BackupSettings? settings,  List<BackupItemRate>? itemRates,  List<BackupBorrower> borrowers,  List<BackupLender>? lenders,  List<BackupRecord> records,  List<BackupRetiredId> retiredIds,  List<BackupAuditEntry>? auditLog,  BackupManifest? manifest)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? backupVersion,  String? exportedAt,  BackupSettings? settings,  List<BackupItemRate>? itemRates,  List<BackupBorrower> borrowers,  List<BackupLender>? lenders,  List<BackupRecord> records,  List<BackupAdvance> advances,  List<BackupRetiredId> retiredIds,  List<BackupAuditEntry>? auditLog,  BackupManifest? manifest)  $default,) {final _that = this;
 switch (_that) {
 case _BackupWrapper():
-return $default(_that.backupVersion,_that.exportedAt,_that.settings,_that.itemRates,_that.borrowers,_that.lenders,_that.records,_that.retiredIds,_that.auditLog,_that.manifest);case _:
+return $default(_that.backupVersion,_that.exportedAt,_that.settings,_that.itemRates,_that.borrowers,_that.lenders,_that.records,_that.advances,_that.retiredIds,_that.auditLog,_that.manifest);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -3465,10 +3758,10 @@ return $default(_that.backupVersion,_that.exportedAt,_that.settings,_that.itemRa
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? backupVersion,  String? exportedAt,  BackupSettings? settings,  List<BackupItemRate>? itemRates,  List<BackupBorrower> borrowers,  List<BackupLender>? lenders,  List<BackupRecord> records,  List<BackupRetiredId> retiredIds,  List<BackupAuditEntry>? auditLog,  BackupManifest? manifest)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? backupVersion,  String? exportedAt,  BackupSettings? settings,  List<BackupItemRate>? itemRates,  List<BackupBorrower> borrowers,  List<BackupLender>? lenders,  List<BackupRecord> records,  List<BackupAdvance> advances,  List<BackupRetiredId> retiredIds,  List<BackupAuditEntry>? auditLog,  BackupManifest? manifest)?  $default,) {final _that = this;
 switch (_that) {
 case _BackupWrapper() when $default != null:
-return $default(_that.backupVersion,_that.exportedAt,_that.settings,_that.itemRates,_that.borrowers,_that.lenders,_that.records,_that.retiredIds,_that.auditLog,_that.manifest);case _:
+return $default(_that.backupVersion,_that.exportedAt,_that.settings,_that.itemRates,_that.borrowers,_that.lenders,_that.records,_that.advances,_that.retiredIds,_that.auditLog,_that.manifest);case _:
   return null;
 
 }
@@ -3480,7 +3773,7 @@ return $default(_that.backupVersion,_that.exportedAt,_that.settings,_that.itemRa
 @JsonSerializable()
 
 class _BackupWrapper implements BackupWrapper {
-  const _BackupWrapper({this.backupVersion, this.exportedAt, this.settings,  List<BackupItemRate>? itemRates,  List<BackupBorrower> borrowers = const <BackupBorrower>[],  List<BackupLender>? lenders,  List<BackupRecord> records = const <BackupRecord>[],  List<BackupRetiredId> retiredIds = const <BackupRetiredId>[],  List<BackupAuditEntry>? auditLog, this.manifest}): _itemRates = itemRates,_borrowers = borrowers,_lenders = lenders,_records = records,_retiredIds = retiredIds,_auditLog = auditLog;
+  const _BackupWrapper({this.backupVersion, this.exportedAt, this.settings,  List<BackupItemRate>? itemRates,  List<BackupBorrower> borrowers = const <BackupBorrower>[],  List<BackupLender>? lenders,  List<BackupRecord> records = const <BackupRecord>[],  List<BackupAdvance> advances = const <BackupAdvance>[],  List<BackupRetiredId> retiredIds = const <BackupRetiredId>[],  List<BackupAuditEntry>? auditLog, this.manifest}): _itemRates = itemRates,_borrowers = borrowers,_lenders = lenders,_records = records,_advances = advances,_retiredIds = retiredIds,_auditLog = auditLog;
   factory _BackupWrapper.fromJson(Map<String, dynamic> json) => _$BackupWrapperFromJson(json);
 
 @override final  String? backupVersion;
@@ -3518,6 +3811,13 @@ class _BackupWrapper implements BackupWrapper {
   return EqualUnmodifiableListView(_records);
 }
 
+ final  List<BackupAdvance> _advances;
+@override@JsonKey() List<BackupAdvance> get advances {
+  if (_advances is EqualUnmodifiableListView) return _advances;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_advances);
+}
+
  final  List<BackupRetiredId> _retiredIds;
 @override@JsonKey() List<BackupRetiredId> get retiredIds {
   if (_retiredIds is EqualUnmodifiableListView) return _retiredIds;
@@ -3549,18 +3849,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupWrapper&&(identical(other.backupVersion, backupVersion) || other.backupVersion == backupVersion)&&(identical(other.exportedAt, exportedAt) || other.exportedAt == exportedAt)&&(identical(other.settings, settings) || other.settings == settings)&&const DeepCollectionEquality().equals(other.itemRates, _itemRates)&&const DeepCollectionEquality().equals(other.borrowers, _borrowers)&&const DeepCollectionEquality().equals(other.lenders, _lenders)&&const DeepCollectionEquality().equals(other.records, _records)&&const DeepCollectionEquality().equals(other.retiredIds, _retiredIds)&&const DeepCollectionEquality().equals(other.auditLog, _auditLog)&&(identical(other.manifest, manifest) || other.manifest == manifest));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackupWrapper&&(identical(other.backupVersion, backupVersion) || other.backupVersion == backupVersion)&&(identical(other.exportedAt, exportedAt) || other.exportedAt == exportedAt)&&(identical(other.settings, settings) || other.settings == settings)&&const DeepCollectionEquality().equals(other.itemRates, _itemRates)&&const DeepCollectionEquality().equals(other.borrowers, _borrowers)&&const DeepCollectionEquality().equals(other.lenders, _lenders)&&const DeepCollectionEquality().equals(other.records, _records)&&const DeepCollectionEquality().equals(other.advances, _advances)&&const DeepCollectionEquality().equals(other.retiredIds, _retiredIds)&&const DeepCollectionEquality().equals(other.auditLog, _auditLog)&&(identical(other.manifest, manifest) || other.manifest == manifest));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,backupVersion,exportedAt,settings,const DeepCollectionEquality().hash(_itemRates),const DeepCollectionEquality().hash(_borrowers),const DeepCollectionEquality().hash(_lenders),const DeepCollectionEquality().hash(_records),const DeepCollectionEquality().hash(_retiredIds),const DeepCollectionEquality().hash(_auditLog),manifest);
+    return Object.hash(runtimeType,backupVersion,exportedAt,settings,const DeepCollectionEquality().hash(_itemRates),const DeepCollectionEquality().hash(_borrowers),const DeepCollectionEquality().hash(_lenders),const DeepCollectionEquality().hash(_records),const DeepCollectionEquality().hash(_advances),const DeepCollectionEquality().hash(_retiredIds),const DeepCollectionEquality().hash(_auditLog),manifest);
 }
 
 @override
 String toString() {
-    return 'BackupWrapper(backupVersion: $backupVersion, exportedAt: $exportedAt, settings: $settings, itemRates: $itemRates, borrowers: $borrowers, lenders: $lenders, records: $records, retiredIds: $retiredIds, auditLog: $auditLog, manifest: $manifest)';
+    return 'BackupWrapper(backupVersion: $backupVersion, exportedAt: $exportedAt, settings: $settings, itemRates: $itemRates, borrowers: $borrowers, lenders: $lenders, records: $records, advances: $advances, retiredIds: $retiredIds, auditLog: $auditLog, manifest: $manifest)';
 }
 
 
@@ -3571,7 +3871,7 @@ abstract mixin class _$BackupWrapperCopyWith<$Res> implements $BackupWrapperCopy
   factory _$BackupWrapperCopyWith(_BackupWrapper value, $Res Function(_BackupWrapper) _then) = __$BackupWrapperCopyWithImpl;
 @override @useResult
 $Res call({
- String? backupVersion, String? exportedAt, BackupSettings? settings, List<BackupItemRate>? itemRates, List<BackupBorrower> borrowers, List<BackupLender>? lenders, List<BackupRecord> records, List<BackupRetiredId> retiredIds, List<BackupAuditEntry>? auditLog, BackupManifest? manifest
+ String? backupVersion, String? exportedAt, BackupSettings? settings, List<BackupItemRate>? itemRates, List<BackupBorrower> borrowers, List<BackupLender>? lenders, List<BackupRecord> records, List<BackupAdvance> advances, List<BackupRetiredId> retiredIds, List<BackupAuditEntry>? auditLog, BackupManifest? manifest
 });
 
 
@@ -3588,7 +3888,7 @@ class __$BackupWrapperCopyWithImpl<$Res>
 
 /// Create a copy of BackupWrapper
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? backupVersion = freezed,Object? exportedAt = freezed,Object? settings = freezed,Object? itemRates = freezed,Object? borrowers = null,Object? lenders = freezed,Object? records = null,Object? retiredIds = null,Object? auditLog = freezed,Object? manifest = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? backupVersion = freezed,Object? exportedAt = freezed,Object? settings = freezed,Object? itemRates = freezed,Object? borrowers = null,Object? lenders = freezed,Object? records = null,Object? advances = null,Object? retiredIds = null,Object? auditLog = freezed,Object? manifest = freezed,}) {
   return _then(_BackupWrapper(
 backupVersion: freezed == backupVersion ? _self.backupVersion : backupVersion // ignore: cast_nullable_to_non_nullable
 as String?,exportedAt: freezed == exportedAt ? _self.exportedAt : exportedAt // ignore: cast_nullable_to_non_nullable
@@ -3597,7 +3897,8 @@ as BackupSettings?,itemRates: freezed == itemRates ? _self._itemRates : itemRate
 as List<BackupItemRate>?,borrowers: null == borrowers ? _self._borrowers : borrowers // ignore: cast_nullable_to_non_nullable
 as List<BackupBorrower>,lenders: freezed == lenders ? _self._lenders : lenders // ignore: cast_nullable_to_non_nullable
 as List<BackupLender>?,records: null == records ? _self._records : records // ignore: cast_nullable_to_non_nullable
-as List<BackupRecord>,retiredIds: null == retiredIds ? _self._retiredIds : retiredIds // ignore: cast_nullable_to_non_nullable
+as List<BackupRecord>,advances: null == advances ? _self._advances : advances // ignore: cast_nullable_to_non_nullable
+as List<BackupAdvance>,retiredIds: null == retiredIds ? _self._retiredIds : retiredIds // ignore: cast_nullable_to_non_nullable
 as List<BackupRetiredId>,auditLog: freezed == auditLog ? _self._auditLog : auditLog // ignore: cast_nullable_to_non_nullable
 as List<BackupAuditEntry>?,manifest: freezed == manifest ? _self.manifest : manifest // ignore: cast_nullable_to_non_nullable
 as BackupManifest?,

@@ -43,6 +43,23 @@ String _bytesToLowerHex(List<int> bytes) {
   return buf.toString();
 }
 
+/// Extracts `lastPurgedHash` from a verified `audit_purge` entry's `newValue` JSON (D105).
+String? extractLastPurgedHash(AuditEntry entry) {
+  if (entry.action != AuditAction.audit_purge) return null;
+  final raw = entry.newValue;
+  if (raw == null || raw.isEmpty) return null;
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is Map<String, Object?>) {
+      final hash = decoded['lastPurgedHash'];
+      if (hash is String && hash.isNotEmpty) return hash;
+    }
+  } on Object {
+    return null;
+  }
+  return null;
+}
+
 /// Computes the 64-char lowercase hex SHA-256 chain hash for an audit entry (D91).
 Future<String> computeAuditHash({
   required String id,
@@ -70,9 +87,8 @@ Future<String> computeAuditHash({
   return _bytesToLowerHex(digest.bytes);
 }
 
-/// Reads the current tip hash of `record_audit` (inside the caller's transaction)
-/// using SQLite `rowid DESC` so insertion order is deterministic even when two
-/// writes share a millisecond timestamp.
+/// Reads the current tip hash of `record_audit` inside the caller's transaction
+/// using SQLite `rowid DESC` so insertion order is deterministic even under a fixed clock.
 Future<String?> readLatestAuditHash(AppDatabase db) async {
   final rows = await db
       .customSelect(
@@ -140,7 +156,7 @@ Future<AuditEntry> appendChainedAuditEntry(
   );
 }
 
-/// Summary of verifying a `record_audit` hash chain (D90, D91).
+/// Summary of verifying a `record_audit` hash chain (D90, D91, D105).
 class AuditChainVerificationResult {
   const AuditChainVerificationResult({
     required this.totalEntries,
@@ -162,8 +178,103 @@ class AuditChainVerificationResult {
       issueCount == 0 && (unhashedCount == 0 || isUnhashedLegacy);
 }
 
-/// Verifies every row's SHA-256 hash and `prevHash -> hash` chain continuity (D90, D91).
-/// Works regardless of row ordering (e.g., primary-key order from a D84 backup file).
+/// O(1)-memory insertion-order (`rowid ASC`) streaming chain verifier (D91, D105, Rev 6.42).
+/// Supports post-purge starts whose oldest kept entry has a non-null `prevHash`
+/// matching a verified `audit_purge.lastPurgedHash`.
+class AuditChainStreamingVerifier {
+  int _totalEntries = 0;
+  int _unhashedCount = 0;
+  bool _seenAnyHashed = false;
+  String? _expectedPrevHash;
+  String? _firstHashedId;
+  String? _firstNonNullPrevHash;
+  final Set<String> _purgedAnchorHashes = <String>{};
+  final List<String> _modifiedIds = <String>[];
+  final List<String> _brokenLinkIds = <String>[];
+
+  Future<void> addBatch(List<AuditEntry> batch) async {
+    for (final e in batch) {
+      _totalEntries++;
+      if (e.hash.isEmpty) {
+        _unhashedCount++;
+        if (_seenAnyHashed) {
+          _brokenLinkIds.add(e.id);
+        }
+        continue;
+      }
+
+      final expected = await computeAuditHash(
+        id: e.id,
+        entityKind: e.entityKind,
+        entityId: e.entityId,
+        recordDisplayId: e.recordDisplayId,
+        action: e.action,
+        changedAt: e.changedAt,
+        oldValue: e.oldValue,
+        newValue: e.newValue,
+        prevHash: e.prevHash,
+      );
+
+      final isValidHash = expected == e.hash;
+      if (!isValidHash) {
+        _modifiedIds.add(e.id);
+      } else {
+        final anchor = extractLastPurgedHash(e);
+        if (anchor != null) {
+          _purgedAnchorHashes.add(anchor);
+        }
+      }
+
+      if (!_seenAnyHashed) {
+        _seenAnyHashed = true;
+        _firstHashedId = e.id;
+        if (e.prevHash != null && e.prevHash!.isNotEmpty) {
+          _firstNonNullPrevHash = e.prevHash;
+        }
+      } else {
+        final prev = e.prevHash;
+        if (_expectedPrevHash == null || prev != _expectedPrevHash) {
+          if (isValidHash) {
+            _brokenLinkIds.add(e.id);
+          }
+        }
+      }
+
+      _expectedPrevHash = isValidHash ? e.hash : null;
+    }
+  }
+
+  AuditChainVerificationResult finalize() {
+    if (_totalEntries == 0 || !_seenAnyHashed) {
+      return AuditChainVerificationResult(
+        totalEntries: _totalEntries,
+        unhashedCount: _unhashedCount,
+        modifiedIds: const [],
+        brokenLinkIds: const [],
+      );
+    }
+
+    // D105: A non-null prevHash on the oldest kept entry is valid ONLY when
+    // it matches a verified `audit_purge.lastPurgedHash`.
+    if (_firstNonNullPrevHash != null &&
+        _firstHashedId != null &&
+        !_purgedAnchorHashes.contains(_firstNonNullPrevHash) &&
+        !_modifiedIds.contains(_firstHashedId!) &&
+        !_brokenLinkIds.contains(_firstHashedId!)) {
+      _brokenLinkIds.add(_firstHashedId!);
+    }
+
+    return AuditChainVerificationResult(
+      totalEntries: _totalEntries,
+      unhashedCount: _unhashedCount,
+      modifiedIds: List.unmodifiable(_modifiedIds),
+      brokenLinkIds: List.unmodifiable(_brokenLinkIds),
+    );
+  }
+}
+
+/// Verifies every row's SHA-256 hash and `prevHash -> hash` continuity regardless of
+/// row order (e.g., PK-ordered backup files during restore preview; D90, D91, D105).
 Future<AuditChainVerificationResult> verifyAuditChain(
   List<AuditEntry> entries,
 ) async {
@@ -187,7 +298,6 @@ Future<AuditChainVerificationResult> verifyAuditChain(
     }
   }
 
-  // Entirely unhashed legacy backup (pre-Rev 6.31) — noted on restore, not broken.
   if (hashedEntries.isEmpty) {
     return AuditChainVerificationResult(
       totalEntries: entries.length,
@@ -199,6 +309,7 @@ Future<AuditChainVerificationResult> verifyAuditChain(
 
   final modifiedIds = <String>[];
   final validHashes = <String>{};
+  final purgedAnchorHashes = <String>{};
 
   for (final e in hashedEntries) {
     final expected = await computeAuditHash(
@@ -216,12 +327,17 @@ Future<AuditChainVerificationResult> verifyAuditChain(
       modifiedIds.add(e.id);
     } else {
       validHashes.add(e.hash);
+      final anchor = extractLastPurgedHash(e);
+      if (anchor != null) {
+        purgedAnchorHashes.add(anchor);
+      }
     }
   }
 
   final brokenLinkIds = <String>[];
   final seenPrevHashes = <String>{};
   var genesisCount = 0;
+  var postPurgeStartCount = 0;
 
   for (final e in hashedEntries) {
     final prev = e.prevHash;
@@ -232,17 +348,31 @@ Future<AuditChainVerificationResult> verifyAuditChain(
       }
       continue;
     }
-    // Every non-genesis entry's prevHash must point to a valid entry hash with no forks.
-    if (!validHashes.contains(prev) || !seenPrevHashes.add(prev)) {
+
+    final pointsToValidRow = validHashes.contains(prev);
+    final pointsToPurgeAnchor =
+        !pointsToValidRow && purgedAnchorHashes.contains(prev);
+
+    if (pointsToPurgeAnchor) {
+      postPurgeStartCount++;
+      if (postPurgeStartCount > 1 && !modifiedIds.contains(e.id)) {
+        brokenLinkIds.add(e.id);
+      }
+      if (!seenPrevHashes.add(prev) && !modifiedIds.contains(e.id)) {
+        brokenLinkIds.add(e.id);
+      }
+      continue;
+    }
+
+    if (!pointsToValidRow || !seenPrevHashes.add(prev)) {
       if (!modifiedIds.contains(e.id)) {
         brokenLinkIds.add(e.id);
       }
     }
   }
 
-  // If unhashed entries are mixed into an already-hashed chain (except pre-restore legacy
-  // rows preceding a single genesis restore entry), flag missing links cleanly.
-  if (genesisCount == 0 && hashedEntries.isNotEmpty) {
+  // Must have exactly one start (either null genesis or a verified post-purge anchor).
+  if (genesisCount == 0 && postPurgeStartCount == 0 && hashedEntries.isNotEmpty) {
     final firstId = hashedEntries.first.id;
     if (!modifiedIds.contains(firstId) && !brokenLinkIds.contains(firstId)) {
       brokenLinkIds.add(firstId);

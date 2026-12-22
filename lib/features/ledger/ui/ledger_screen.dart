@@ -359,6 +359,17 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                         ),
                         const Gap(AppTokens.space4),
                         AppStatusBadge(isActive: isActive),
+                        if (!isActive &&
+                            isBorrower &&
+                            rec.openLinkedLenderCount > 0) ...[
+                          const Gap(AppTokens.space4),
+                          AppBadge(
+                            key: ValueKey('ledger_row_lender_open_${rec.id}'),
+                            backgroundColor: semantic.amberContainer,
+                            foregroundColor: semantic.amber,
+                            child: const Text(AppText.badgeLenderOpen),
+                          ),
+                        ],
                         const Gap(AppTokens.space2),
                         Text(
                           endSpanText,
@@ -541,7 +552,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                                         ),
                                         Text(
                                           AppText.formatPrincipalSummary(
-                                            rec.principalAmount,
+                                            row.totalPrincipal,
                                           ),
                                           style: theme.textTheme.labelMedium
                                               ?.copyWith(

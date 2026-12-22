@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/domain/custody.dart';
 import '../../../core/domain/ledger_item.dart';
 import '../../../core/domain/ledger_record.dart';
+import '../../../core/domain/money.dart';
 import '../../../core/domain/party.dart';
 import '../../../core/domain/party_option.dart';
 import '../../../core/domain/record_type.dart';
@@ -185,6 +186,39 @@ class _AddEditRecordBottomSheetState
       final current = ref.read(addEditRecordNotifierProvider(_args));
       if (!current.canSave) return;
 
+      var overLendableBy = Money.zero;
+      if (!current.isEditMode) {
+        overLendableBy = notifier.computeNewRecordOverLendable();
+        if (overLendableBy > Money.zero) {
+          final confirmed = await showAppDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AppDialog.alert(
+              title: const Text(AppText.newRecordOverLendableTitle),
+              description: Text(
+                AppText.formatNewRecordOverLendableWarning(
+                  principal: current.principalMoney!,
+                  overBy: overLendableBy,
+                  totalLendable: notifier.computeTotalLendableAmount(),
+                ),
+              ),
+              actions: [
+                AppButton.ghost(
+                  key: const Key('over_lendable_cancel_btn'),
+                  onPressed: () => closeAppModal<bool>(dialogContext, false),
+                  child: const Text(AppText.actionCancel),
+                ),
+                AppButton(
+                  key: const Key('over_lendable_save_anyway_btn'),
+                  onPressed: () => closeAppModal<bool>(dialogContext, true),
+                  child: const Text(AppText.actionSaveAnyway),
+                ),
+              ],
+            ),
+          );
+          if (confirmed != true || !mounted) return;
+        }
+      }
+
       final preview = notifier.buildConfirmationPreview();
       if (preview != null) {
         final confirmed = await showAppDialog<bool>(
@@ -220,7 +254,7 @@ class _AddEditRecordBottomSheetState
         if (confirmed != true || !mounted) return;
       }
 
-      final saved = await notifier.save();
+      final saved = await notifier.save(overLendableBy: overLendableBy);
       if (saved != null && mounted) {
         Navigator.of(context).pop<LedgerRecord?>(saved);
       }
@@ -401,33 +435,68 @@ class _AddEditRecordBottomSheetState
           }
           return AppText.errorDateAfter(formatDate(max));
         },
-        helperText: state.dateLocked ? AppText.dateLockedHint : null,
+        helperText: state.dateLocked ? AppText.dateLockedWithAdvancesHint : null,
         errorText: state.startDateError,
         onChanged: notifier.setStartDate,
         onValidationError: notifier.setStartDateValidationError,
       );
+
+      final endMinDate = (state.latestAdvanceDate != null &&
+              (state.startDate == null ||
+                  state.latestAdvanceDate! > state.startDate!))
+          ? state.latestAdvanceDate
+          : state.startDate;
 
       final endDateField = DateInputField(
         key: _endDateFieldKey,
         value: state.noEndDate ? null : state.endDate,
         enabled: !state.noEndDate && !state.isSaving,
         label: AppText.pdfEndDateLabel,
-        minDate: state.startDate,
-        beforeMinErrorBuilder: (_) => AppText.errorEndDateBeforeStart,
+        minDate: endMinDate,
+        beforeMinErrorBuilder: (min) {
+          if (state.latestAdvanceDate != null && min == state.latestAdvanceDate) {
+            return AppText.formatEndDateBeforeAdvanceError(min);
+          }
+          return AppText.errorEndDateBeforeStart;
+        },
         errorText: state.endDateError,
         onChanged: notifier.setEndDate,
         onValidationError: notifier.setEndDateValidationError,
       );
 
-      final principalField = MoneyInputField(
-        key: const Key('record_principal_field'),
-        value: state.principalMoney,
-        rawValueText: state.principalText,
-        enabled: !state.isSaving,
-        allowUnformattedDecimalValidation: true,
-        label: AppText.formatRequiredLabel(labels.amountLabel),
-        errorText: state.principalError,
-        onRawChanged: notifier.onPrincipalRawChanged,
+      final principalField = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MoneyInputField(
+            key: const Key('record_principal_field'),
+            value: state.principalMoney,
+            rawValueText: state.principalText,
+            enabled: !state.isSaving,
+            allowUnformattedDecimalValidation: true,
+            label: AppText.formatRequiredLabel(
+              state.isEditMode && state.advanceCount > 0
+                  ? AppText.fieldOpeningAmount
+                  : labels.amountLabel,
+            ),
+            errorText: state.principalError,
+            onRawChanged: notifier.onPrincipalRawChanged,
+          ),
+          if (state.isEditMode && state.advanceCount > 0) ...[
+            const Gap(AppTokens.space4),
+            Text(
+              AppText.formatEditAdvancesSummary(
+                state.advancesTotal,
+                state.advanceCount,
+                state.totalPrincipalToday,
+              ),
+              key: const Key('edit_advances_summary_text'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: AppTokens.tabularFigures,
+              ),
+            ),
+          ],
+        ],
       );
 
       final rateField = AppFormField(

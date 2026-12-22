@@ -43,8 +43,11 @@ class DriftSettingsRepository implements SettingsRepository {
               lockTimeoutMinutes: const Value(5),
               notificationDetail: const Value(false),
               dbSuspect: const Value(false),
-              backupEncryptionEnabled: const Value(true),
+              backupEncryptionEnabled: const Value(false),
+              backupModeChosen: const Value(false),
               lockPromptDismissed: const Value(false),
+              auditRetentionMonths: const Value(24),
+              lastAuditPurgeMonth: const Value(null),
             ),
             mode: InsertMode.insertOrIgnore,
           );
@@ -170,7 +173,11 @@ class DriftSettingsRepository implements SettingsRepository {
     bool? notificationDetail,
     bool? dbSuspect,
     bool? backupEncryptionEnabled,
+    bool? backupModeChosen,
     bool? lockPromptDismissed,
+    int? auditRetentionMonths,
+    String? lastAuditPurgeMonth,
+    bool clearLastAuditPurgeMonth = false,
   }) async {
     await _ensureDefaultRow();
     // Device-local columns NEVER raise dataRevision (D48)
@@ -197,9 +204,20 @@ class DriftSettingsRepository implements SettingsRepository {
         backupEncryptionEnabled: backupEncryptionEnabled != null
             ? Value(backupEncryptionEnabled)
             : const Value.absent(),
+        backupModeChosen: backupModeChosen != null
+            ? Value(backupModeChosen)
+            : const Value.absent(),
         lockPromptDismissed: lockPromptDismissed != null
             ? Value(lockPromptDismissed)
             : const Value.absent(),
+        auditRetentionMonths: auditRetentionMonths != null
+            ? Value(auditRetentionMonths)
+            : const Value.absent(),
+        lastAuditPurgeMonth: clearLastAuditPurgeMonth
+            ? const Value(null)
+            : (lastAuditPurgeMonth != null
+                ? Value(lastAuditPurgeMonth)
+                : const Value.absent()),
       ),
     );
   }
@@ -329,8 +347,11 @@ class DriftSettingsRepository implements SettingsRepository {
               lockTimeoutMinutes: const Value(5),
               notificationDetail: const Value(false),
               dbSuspect: const Value(false),
-              backupEncryptionEnabled: const Value(true),
+              backupEncryptionEnabled: const Value(false),
+              backupModeChosen: const Value(false),
               lockPromptDismissed: const Value(false),
+              auditRetentionMonths: const Value(24),
+              lastAuditPurgeMonth: const Value(null),
             ),
           );
     });

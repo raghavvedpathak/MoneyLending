@@ -654,20 +654,21 @@ void main() {
         'LEFT JOIN lenders l ON l.id = r.lender_id '
         'LEFT JOIN records lr ON lr.id = r.linked_record_id '
         'LEFT JOIN borrowers lb ON lb.id = lr.borrower_id '
-        'WHERE r.status = ? AND (r.start_date, r.txn_seq) < (?, ?) '
-        'ORDER BY r.start_date DESC, r.txn_seq DESC LIMIT 50;',
+        'WHERE r.status = ? AND (r.start_date, r.txn_seq, r.id) < (?, ?, ?) '
+        'ORDER BY r.start_date DESC, r.txn_seq DESC, r.id DESC LIMIT 50;',
         [
           Variable.withString('active'),
           Variable.withString('2026-09-25'),
           Variable.withInt(99),
+          Variable.withString('z'),
         ],
       );
       expect(
         ledgerPlan.any(
-          (d) => d.contains('records_status_start_date_txn_seq_idx'),
+          (d) => d.contains('records_status_start_date_txn_seq_id_idx'),
         ),
         isTrue,
-        reason: 'Expected records_status_start_date_txn_seq_idx in $ledgerPlan',
+        reason: 'Expected records_status_start_date_txn_seq_id_idx in $ledgerPlan',
       );
       expect(
         ledgerPlan.any(

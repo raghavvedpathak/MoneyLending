@@ -13,6 +13,7 @@ class BackupReminderBanner extends StatelessWidget {
     required this.shouldShow,
     required this.hasFolder,
     required this.hasError,
+    this.backupModeChosen = true,
     this.lastBackupError,
     this.onOpenBackupSettings,
   });
@@ -20,6 +21,7 @@ class BackupReminderBanner extends StatelessWidget {
   final bool shouldShow;
   final bool hasFolder;
   final bool hasError;
+  final bool backupModeChosen;
   final String? lastBackupError;
   final VoidCallback? onOpenBackupSettings;
 
@@ -32,6 +34,8 @@ class BackupReminderBanner extends StatelessWidget {
     final String message;
     if (!hasFolder) {
       message = AppText.backupReminderNoFolderMessage;
+    } else if (!backupModeChosen) {
+      message = AppText.backupReminderChooseMode;
     } else if (hasError) {
       message = AppText.formatBackupReminderFailed(lastBackupError ?? '');
     } else {
@@ -70,7 +74,11 @@ class BackupReminderBanner extends StatelessWidget {
                 size: AppButtonSize.sm,
                 onPressed: onOpenBackupSettings,
                 child: Text(
-                  hasFolder ? AppText.actionBackUpNow : AppText.actionSetUp,
+                  !hasFolder
+                      ? AppText.actionSetUp
+                      : (!backupModeChosen
+                          ? AppText.backupReminderChooseMode
+                          : AppText.actionBackUpNow),
                 ),
               ),
             ],
