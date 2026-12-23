@@ -68,69 +68,79 @@ class _HorizontalReportTableCardState extends State<_HorizontalReportTableCard> 
       padding: EdgeInsets.zero,
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final isHorizontallyScrollable =
+              widget.minTableWidth > constraints.maxWidth;
           final tableWidth = math.max(constraints.maxWidth, widget.minTableWidth);
-          return Scrollbar(
-            controller: _horizontalController,
-            thumbVisibility: tableWidth > constraints.maxWidth,
-            child: SingleChildScrollView(
+          return MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            removeBottom: true,
+            child: Scrollbar(
               controller: _horizontalController,
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: tableWidth,
-                  maxWidth: tableWidth,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      color: headerBg,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppTokens.space16,
-                        vertical: AppTokens.space12,
-                      ),
-                      child: Row(
-                        children: [
-                          for (final col in widget.columns)
-                            Expanded(
-                              flex: col.flex,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppTokens.space4,
-                                ),
-                                child: Text(
-                                  col.title,
-                                  textAlign: col.align,
-                                  style: headerStyle,
+              thumbVisibility: isHorizontallyScrollable,
+              scrollbarOrientation: ScrollbarOrientation.bottom,
+              child: SingleChildScrollView(
+                controller: _horizontalController,
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: tableWidth,
+                    maxWidth: tableWidth,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        color: headerBg,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppTokens.space16,
+                          vertical: AppTokens.space12,
+                        ),
+                        child: Row(
+                          children: [
+                            for (final col in widget.columns)
+                              Expanded(
+                                flex: col.flex,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppTokens.space4,
+                                  ),
+                                  child: Text(
+                                    col.title,
+                                    textAlign: col.align,
+                                    style: headerStyle,
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Divider(
-                      height: AppTokens.elevation1,
-                      thickness: AppTokens.elevation1,
-                      color: colors.outlineVariant,
-                    ),
-                    for (var i = 0; i < widget.rows.length; i++) ...[
-                      if (i > 0)
-                        Divider(
-                          height: AppTokens.elevation1,
-                          thickness: AppTokens.elevation1,
-                          color: colors.outlineVariant,
+                          ],
                         ),
-                      if (i.isOdd)
-                        ColoredBox(
-                          color:
-                              colors.surfaceContainerLow.withValues(alpha: 0.45),
-                          child: widget.rows[i],
-                        )
-                      else
-                        widget.rows[i],
+                      ),
+                      Divider(
+                        height: AppTokens.elevation1,
+                        thickness: AppTokens.elevation1,
+                        color: colors.outlineVariant,
+                      ),
+                      for (var i = 0; i < widget.rows.length; i++) ...[
+                        if (i > 0)
+                          Divider(
+                            height: AppTokens.elevation1,
+                            thickness: AppTokens.elevation1,
+                            color: colors.outlineVariant,
+                          ),
+                        if (i.isOdd)
+                          ColoredBox(
+                            color: colors.surfaceContainerLow
+                                .withValues(alpha: 0.45),
+                            child: widget.rows[i],
+                          )
+                        else
+                          widget.rows[i],
+                      ],
+                      if (isHorizontallyScrollable && widget.rows.isNotEmpty)
+                        const Gap(AppTokens.space12),
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

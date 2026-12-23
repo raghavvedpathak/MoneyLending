@@ -926,9 +926,8 @@ Financials calculateRecordFinancials(LedgerRecord record, DateOnly targetDate) {
   );
 }
 
-/// Calculates financial figures for one paged [LedgerRow] without loading items (D88).
-Financials calculateLedgerRowFinancials(LedgerRow row, DateOnly targetDate) {
-  final synthetic = LedgerRecord(
+LedgerRecord _ledgerRecordFromRow(LedgerRow row) {
+  return LedgerRecord(
     id: row.id,
     transactionId: row.transactionId,
     txnSeq: row.txnSeq,
@@ -946,7 +945,16 @@ Financials calculateLedgerRowFinancials(LedgerRow row, DateOnly targetDate) {
     payments: row.payments,
     advances: row.advances,
   );
-  return calculateRecordFinancials(synthetic, targetDate);
+}
+
+/// Calculates financial figures for one paged [LedgerRow] without loading items (D88).
+Financials calculateLedgerRowFinancials(LedgerRow row, DateOnly targetDate) {
+  return calculateRecordFinancials(_ledgerRecordFromRow(row), targetDate);
+}
+
+/// Calculates display-only elapsed calendar period & billed half-months for a paged [LedgerRow] (D88, D100).
+RecordPeriod? calculateLedgerRowPeriod(LedgerRow row, DateOnly targetDate) {
+  return getRecordPeriod(_ledgerRecordFromRow(row), targetDate);
 }
 
 Financials _calculateActiveFinancialsWithSums(

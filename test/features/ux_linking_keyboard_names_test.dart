@@ -13,11 +13,14 @@ import 'package:money_lending/core/data/database/database.dart' show AppDatabase
 import 'package:money_lending/core/data/providers/repository_providers.dart';
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/domain/enums.dart';
+import 'package:money_lending/core/domain/money.dart';
+import 'package:money_lending/core/domain/period.dart';
 import 'package:money_lending/core/domain/record_draft.dart';
 import 'package:money_lending/core/domain/record_type.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:money_lending/features/ledger/ui/ledger_screen.dart';
 import 'package:money_lending/features/record_entry/ui/add_edit_record_sheet.dart';
@@ -606,6 +609,114 @@ void main() {
         await tester.enterText(principalField, '5000');
         await _pumpUntilSettled(tester);
         expect(stateAfter.textEditingValue.text, '5000');
+      } finally {
+        await cleanupApp(tester, container, router);
+      }
+    },
+  );
+
+  testWidgets(
+    'Ledger cards show elapsed & charged months, paid amount, past-end-date badge & clear filters CTA',
+    (tester) async {
+      final (container, router) = await pumpApp(
+        tester,
+        size: const Size(390, 844),
+      );
+      try {
+        final bRepo = container.read(borrowerRepositoryProvider);
+        final rRepo = container.read(recordRepositoryProvider);
+        final borrower = await bRepo.insertBorrowerWithSequence(
+          name: 'Kavita Deshmukh',
+        );
+        final bRec = await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: borrower.id,
+            startDate: const DateOnly(2026, 8, 3),
+            endDate: const DateOnly(2026, 9, 10),
+            principalAmount: const Money(1000000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+        final bRecOngoing = await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: borrower.id,
+            startDate: const DateOnly(2026, 8, 3),
+            principalAmount: const Money(500000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+        await rRepo.addPayment(
+          recordId: bRec.id,
+          amount: const Money(100000), // ₹1,000 paid
+          date: const DateOnly(2026, 9, 5),
+          loadedUpdatedAt: bRec.updatedAt,
+          today: const DateOnly(2026, 9, 20),
+        );
+        await _pumpUntilSettled(tester);
+
+        expect(
+          find.byKey(ValueKey('ledger_row_${bRec.id}')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ValueKey('ledger_row_period_${bRec.id}')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            AppText.formatLedgerPeriodSummary(
+              const RecordPeriod(
+                opening: ElapsedPeriod(months: 1, days: 7),
+                openingHalfMonths: 3,
+              ),
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            AppText.formatLedgerPeriodSummary(
+              const RecordPeriod(
+                opening: ElapsedPeriod(months: 1, days: 17),
+                openingHalfMonths: 4,
+              ),
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ValueKey('ledger_row_${bRecOngoing.id}')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ValueKey('ledger_row_overdue_${bRec.id}')),
+          findsOneWidget,
+        );
+        expect(find.text(AppText.badgePastEndDateShort), findsOneWidget);
+        expect(
+          find.byKey(ValueKey('ledger_row_paid_${bRec.id}')),
+          findsOneWidget,
+        );
+        expect(find.textContaining(AppText.reportColToCollect), findsWidgets);
+
+        // Search with no matches -> Clear filters CTA restores the list
+        await tester.enterText(
+          find.byKey(const Key('ledger_search_field')),
+          'NoSuchBorrower999',
+        );
+        await _pumpUntilSettled(tester);
+        expect(find.byKey(const Key('ledger_clear_filters_btn')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('ledger_clear_filters_btn')));
+        await _pumpUntilSettled(tester);
+        expect(
+          find.byKey(ValueKey('ledger_row_${bRec.id}')),
+          findsOneWidget,
+        );
       } finally {
         await cleanupApp(tester, container, router);
       }

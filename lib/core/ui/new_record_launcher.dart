@@ -15,52 +15,147 @@ Future<void> showNewRecordTypeMenuAndSheet(
     context: context,
     builder: (modalContext) {
       final theme = Theme.of(modalContext);
+      final colors = theme.colorScheme;
       final semantic = modalContext.appColors;
+      final showSubtitles =
+          MediaQuery.textScalerOf(modalContext).scale(AppTokens.space12) <=
+              AppTokens.space16 + AppTokens.space2;
+      final outerPad = showSubtitles ? AppTokens.space16 : AppTokens.space12;
+      final cardPad = showSubtitles ? AppTokens.space16 : AppTokens.space12;
+      final badgeSize = showSubtitles ? AppTokens.space48 : AppTokens.space40;
       return SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppTokens.space16),
+          padding: EdgeInsets.all(outerPad),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                AppText.actionNewRecord,
-                style: theme.textTheme.titleMedium,
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppText.actionNewRecord,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        if (showSubtitles) ...[
+                          const Gap(AppTokens.space2),
+                          Text(
+                            AppText.newRecordTypeChooserSubtitle,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  AppIconButton.ghost(
+                    onPressed: () => closeAppModal<RecordType?>(modalContext),
+                    icon: const Icon(AppIcons.close),
+                  ),
+                ],
               ),
-              const Gap(AppTokens.space12),
-              AppListTile(
-                leading: AppIconBadge(
-                  icon: AppIcons.borrowers,
-                  size: AppTokens.space40,
-                  backgroundColor: semantic.borrowerContainer,
-                  foregroundColor: semantic.borrowerAccent,
-                ),
-                title: const Text(AppText.lendToBorrower),
-                trailing: const Icon(
-                  AppIcons.arrowForward,
-                  size: AppTokens.iconSizeSmall,
-                ),
+              Gap(showSubtitles ? AppTokens.space16 : AppTokens.space8),
+              AppGlassCard(
+                tintColor: semantic.borrowerContainer.withValues(alpha: 0.45),
+                borderColor: semantic.borrowerAccent.withValues(alpha: 0.25),
+                padding: EdgeInsets.zero,
                 onTap: () => closeAppModal<RecordType>(
                   modalContext,
                   RecordType.borrower,
                 ),
+                child: Padding(
+                  padding: EdgeInsets.all(cardPad),
+                  child: Row(
+                    children: [
+                      AppIconBadge(
+                        icon: AppIcons.borrowers,
+                        size: badgeSize,
+                        backgroundColor: semantic.borrowerContainer,
+                        foregroundColor: semantic.borrowerAccent,
+                      ),
+                      const Gap(AppTokens.space12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              AppText.lendToBorrower,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            if (showSubtitles) ...[
+                              const Gap(AppTokens.space2),
+                              Text(
+                                AppText.lendToBorrowerSubtitle,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const Gap(AppTokens.space8),
+                      Icon(
+                        AppIcons.arrowForward,
+                        size: AppTokens.iconSizeSmall,
+                        color: semantic.borrowerAccent,
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const Gap(AppTokens.space4),
-              AppListTile(
-                leading: AppIconBadge(
-                  icon: AppIcons.lenders,
-                  size: AppTokens.space40,
-                  backgroundColor: semantic.lenderContainer,
-                  foregroundColor: semantic.lenderAccent,
-                ),
-                title: const Text(AppText.borrowFromLender),
-                trailing: const Icon(
-                  AppIcons.arrowForward,
-                  size: AppTokens.iconSizeSmall,
-                ),
+              Gap(showSubtitles ? AppTokens.space12 : AppTokens.space8),
+              AppGlassCard(
+                tintColor: semantic.lenderContainer.withValues(alpha: 0.45),
+                borderColor: semantic.lenderAccent.withValues(alpha: 0.25),
+                padding: EdgeInsets.zero,
                 onTap: () => closeAppModal<RecordType>(
                   modalContext,
                   RecordType.lender,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(cardPad),
+                  child: Row(
+                    children: [
+                      AppIconBadge(
+                        icon: AppIcons.lenders,
+                        size: badgeSize,
+                        backgroundColor: semantic.lenderContainer,
+                        foregroundColor: semantic.lenderAccent,
+                      ),
+                      const Gap(AppTokens.space12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              AppText.borrowFromLender,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            if (showSubtitles) ...[
+                              const Gap(AppTokens.space2),
+                              Text(
+                                AppText.borrowFromLenderSubtitle,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const Gap(AppTokens.space8),
+                      Icon(
+                        AppIcons.arrowForward,
+                        size: AppTokens.iconSizeSmall,
+                        color: semantic.lenderAccent,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],

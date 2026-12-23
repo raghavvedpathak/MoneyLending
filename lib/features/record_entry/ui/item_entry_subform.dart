@@ -168,8 +168,9 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
     final isEditingItem = sub.editingDraftKey != null;
     final canAddMorePhotos =
         sub.photos.length < PhotoCaps.maxPhotosPerCollateralItem;
-    final pairThreshold =
-        LayoutBreakpoints.cardWidth + AppTokens.space48 + AppTokens.space32;
+    final textScaleAllowsPair =
+        MediaQuery.textScalerOf(context).scale(AppTokens.space12) <=
+            AppTokens.space16 + AppTokens.space2;
 
     return Focus(
       focusNode: widget.subformFocusNode,
@@ -183,7 +184,8 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
             policy: OrderedTraversalPolicy(),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final canPair = constraints.maxWidth >= pairThreshold;
+                final canPair = textScaleAllowsPair &&
+                    constraints.maxWidth >= AppTokens.space48 * 5;
 
                 final weightField = FocusTraversalOrder(
                   order: const NumericFocusOrder(3),
@@ -392,27 +394,64 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                         vertical: AppTokens.space8,
                       ),
                       tintColor: colors.amberContainer.withValues(alpha: 0.45),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            AppText.formatItemValueDisplay(sub.itemValue),
-                            key: const Key('item_value_display'),
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontFeatures: AppTokens.tabularFigures,
+                      child: canPair
+                          ? Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    AppText.formatItemValueDisplay(
+                                      sub.itemValue,
+                                    ),
+                                    key: const Key('item_value_display'),
+                                    style:
+                                        theme.textTheme.labelMedium?.copyWith(
+                                      fontFeatures: AppTokens.tabularFigures,
+                                    ),
+                                  ),
+                                ),
+                                const Gap(AppTokens.space12),
+                                Expanded(
+                                  child: Text(
+                                    AppText.formatLendableDisplay(
+                                      sub.lendableAmount,
+                                    ),
+                                    key: const Key('item_lendable_display'),
+                                    textAlign: TextAlign.end,
+                                    style:
+                                        theme.textTheme.labelLarge?.copyWith(
+                                      color: colors.amber,
+                                      fontFeatures: AppTokens.tabularFigures,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  AppText.formatItemValueDisplay(
+                                    sub.itemValue,
+                                  ),
+                                  key: const Key('item_value_display'),
+                                  style:
+                                      theme.textTheme.labelMedium?.copyWith(
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                                const Gap(AppTokens.space2),
+                                Text(
+                                  AppText.formatLendableDisplay(
+                                    sub.lendableAmount,
+                                  ),
+                                  key: const Key('item_lendable_display'),
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: colors.amber,
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          const Gap(AppTokens.space2),
-                          Text(
-                            AppText.formatLendableDisplay(sub.lendableAmount),
-                            key: const Key('item_lendable_display'),
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: colors.amber,
-                              fontFeatures: AppTokens.tabularFigures,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                     const Gap(AppTokens.space12),
 
@@ -545,20 +584,36 @@ class _ItemEntrySubFormState extends ConsumerState<ItemEntrySubForm> {
                                   : AppText.actionClear,
                             ),
                           ),
-                        AppButton.tonal(
-                          key: const Key('item_subform_commit_btn'),
-                          size: AppButtonSize.sm,
-                          onPressed: notifier.commitSubFormItem,
-                          leading: const Icon(
-                            AppIcons.add,
-                            size: AppTokens.iconSizeSmall,
+                        if (sub.isValid)
+                          AppButton(
+                            key: const Key('item_subform_commit_btn'),
+                            size: AppButtonSize.sm,
+                            onPressed: notifier.commitSubFormItem,
+                            leading: Icon(
+                              isEditingItem ? AppIcons.check : AppIcons.add,
+                              size: AppTokens.iconSizeSmall,
+                            ),
+                            child: Text(
+                              isEditingItem
+                                  ? AppText.actionUpdateItem
+                                  : AppText.actionAddItem,
+                            ),
+                          )
+                        else
+                          AppButton.tonal(
+                            key: const Key('item_subform_commit_btn'),
+                            size: AppButtonSize.sm,
+                            onPressed: notifier.commitSubFormItem,
+                            leading: const Icon(
+                              AppIcons.add,
+                              size: AppTokens.iconSizeSmall,
+                            ),
+                            child: Text(
+                              isEditingItem
+                                  ? AppText.actionUpdateItem
+                                  : AppText.actionAddItem,
+                            ),
                           ),
-                          child: Text(
-                            isEditingItem
-                                ? AppText.actionUpdateItem
-                                : AppText.actionAddItem,
-                          ),
-                        ),
                       ],
                     ),
                   ],

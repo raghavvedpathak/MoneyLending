@@ -362,38 +362,80 @@ class _AddEditRecordBottomSheetState
       ),
     );
 
+    final footerStatus = _resolveFooterStatus(state);
+    final compactFooter =
+        MediaQuery.sizeOf(context).width < LayoutBreakpoints.compactLimit ||
+            MediaQuery.textScalerOf(context).scale(AppTokens.space12) >
+                AppTokens.space16 + AppTokens.space2;
+    final statusTextWidget = footerStatus == null
+        ? null
+        : Text(
+            footerStatus.text,
+            key: const Key('record_footer_status_text'),
+            maxLines: compactFooter ? 3 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: footerStatus.isWarning
+                  ? colors.amber
+                  : (footerStatus.isReady
+                      ? colors.green
+                      : theme.colorScheme.onSurfaceVariant),
+            ),
+          );
+    final cancelButton = AppButton.ghost(
+      key: const Key('record_cancel_btn'),
+      enabled: !state.isSaving,
+      onPressed: () => _requestClose(state, notifier),
+      child: const Text(AppText.actionCancel),
+    );
+    final saveButton = AppButton(
+      key: const Key('record_save_btn'),
+      enabled: state.canSave,
+      onPressed: () => _handleSave(notifier),
+      child: state.isSaving
+          ? const SizedBox(
+              width: AppTokens.iconSizeSmall,
+              height: AppTokens.iconSizeSmall,
+              child: CircularProgressIndicator(
+                strokeWidth: AppTokens.space2,
+              ),
+            )
+          : const Text(AppText.actionSave),
+    );
     final footerWidget = AppGlassBar(
       padding: const EdgeInsets.symmetric(
         horizontal: AppTokens.space16,
         vertical: AppTokens.space12,
       ),
-      child: Wrap(
-        alignment: WrapAlignment.end,
-        spacing: AppTokens.space8,
-        runSpacing: AppTokens.space8,
-        children: [
-          AppButton.ghost(
-            key: const Key('record_cancel_btn'),
-            enabled: !state.isSaving,
-            onPressed: () => _requestClose(state, notifier),
-            child: const Text(AppText.actionCancel),
-          ),
-          AppButton(
-            key: const Key('record_save_btn'),
-            enabled: state.canSave,
-            onPressed: () => _handleSave(notifier),
-            child: state.isSaving
-                ? const SizedBox(
-                    width: AppTokens.iconSizeSmall,
-                    height: AppTokens.iconSizeSmall,
-                    child: CircularProgressIndicator(
-                      strokeWidth: AppTokens.space2,
-                    ),
-                  )
-                : const Text(AppText.actionSave),
-          ),
-        ],
-      ),
+      child: compactFooter
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (statusTextWidget != null) ...[
+                  statusTextWidget,
+                  const Gap(AppTokens.space8),
+                ],
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: AppTokens.space8,
+                  runSpacing: AppTokens.space8,
+                  children: [cancelButton, saveButton],
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                if (statusTextWidget != null)
+                  Expanded(child: statusTextWidget)
+                else
+                  const Spacer(),
+                const Gap(AppTokens.space8),
+                cancelButton,
+                const Gap(AppTokens.space8),
+                saveButton,
+              ],
+            ),
     );
 
     final Widget formBodyContent;
@@ -543,12 +585,15 @@ class _AddEditRecordBottomSheetState
                 icon: state.type.isBorrower
                     ? AppIcons.borrowers
                     : AppIcons.lenders,
-                iconBackgroundColor: state.type.isBorrower
-                    ? theme.colorScheme.primaryContainer
-                    : colors.amberContainer,
-                iconForegroundColor: state.type.isBorrower
-                    ? theme.colorScheme.onPrimaryContainer
-                    : colors.amber,
+                iconBackgroundColor: colors.partyContainer(
+                  isBorrower: state.type.isBorrower,
+                ),
+                iconForegroundColor: colors.partyAccent(
+                  isBorrower: state.type.isBorrower,
+                ),
+                trailing: AppBadge.secondary(
+                  child: Text(AppText.formatStepBadge(1)),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -615,6 +660,9 @@ class _AddEditRecordBottomSheetState
                 icon: AppIcons.calendar,
                 iconBackgroundColor: colors.amberContainer,
                 iconForegroundColor: colors.amber,
+                trailing: AppBadge.secondary(
+                  child: Text(AppText.formatStepBadge(2)),
+                ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final canPair = constraints.maxWidth >= 460;
@@ -689,9 +737,22 @@ class _AddEditRecordBottomSheetState
                     ? AppText.sectionCollateralEmptySubtitle
                     : AppText.formatItemsAddedSubtitle(state.items.length),
                 icon: AppIcons.category,
-                trailing: state.items.isNotEmpty
-                    ? AppBadge(child: Text(state.items.length.toString()))
-                    : null,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (state.items.isNotEmpty) ...[
+                      AppBadge(child: Text(state.items.length.toString())),
+                      const Gap(AppTokens.space4),
+                    ],
+                    AppBadge.secondary(
+                      child: Text(
+                        state.items.isEmpty
+                            ? AppText.badgeOptional
+                            : AppText.formatStepBadge(3),
+                      ),
+                    ),
+                  ],
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -804,6 +865,66 @@ class _AddEditRecordBottomSheetState
                 ),
         ),
       ),
+    );
+  }
+
+  ({String text, bool isWarning, bool isReady})? _resolveFooterStatus(
+    AddEditRecordState state,
+  ) {
+    if (state.isLoading || state.loadError != null) return null;
+    if (!state.subForm.isUntouched) {
+      return (
+        text: AppText.recordFooterUncommittedItem,
+        isWarning: true,
+        isReady: false,
+      );
+    }
+    if (state.selectedPartyId == null || state.selectedPartyId!.isEmpty) {
+      return (
+        text: state.type.isBorrower
+            ? AppText.recordFooterMissingBorrower
+            : AppText.recordFooterMissingLender,
+        isWarning: false,
+        isReady: false,
+      );
+    }
+    if (state.startDate == null || state.startDateError != null) {
+      return (
+        text: AppText.recordFooterMissingDate,
+        isWarning: false,
+        isReady: false,
+      );
+    }
+    if (!state.noEndDate &&
+        (state.endDate == null || state.endDateError != null)) {
+      return (
+        text: AppText.recordFooterMissingEndDate,
+        isWarning: false,
+        isReady: false,
+      );
+    }
+    if (state.principalMoney == null || state.principalError != null) {
+      return (
+        text: AppText.recordFooterMissingAmount,
+        isWarning: false,
+        isReady: false,
+      );
+    }
+    if (state.interestRateBp == null || state.interestRateError != null) {
+      return (
+        text: AppText.recordFooterMissingRate,
+        isWarning: false,
+        isReady: false,
+      );
+    }
+    return (
+      text: AppText.formatRecordFooterReady(
+        principal: state.principalMoney!,
+        rateBp: state.interestRateBp!,
+        itemCount: state.items.length,
+      ),
+      isWarning: false,
+      isReady: true,
     );
   }
 
@@ -977,7 +1098,7 @@ class _LinkedBorrowerRecordSection extends ConsumerWidget {
             : linkedSummaryFor(selectedOtherLinked),
       );
     } else {
-      helperText = null;
+      helperText = AppText.linkedRecordHelperHint;
     }
 
     return Column(

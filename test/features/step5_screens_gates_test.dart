@@ -360,6 +360,13 @@ void main() {
         expect(find.byKey(const Key('dash_manage_rates_btn')), findsOneWidget);
         expect(find.byKey(const ValueKey('dash_rate_Gold')), findsOneWidget);
         expect(find.byKey(const ValueKey('dash_rate_Silver')), findsNothing);
+        // Rate Management sits below the Borrowers/Lenders/Net summary cards.
+        expect(
+          tester.getTopLeft(find.byKey(const Key('dash_manage_rates_btn'))).dy,
+          greaterThan(
+            tester.getBottomLeft(find.byKey(const Key('dashboard_borrowers_card'))).dy,
+          ),
+        );
 
         await container
             .read(settingsRepositoryProvider)
@@ -1023,6 +1030,42 @@ void main() {
           router.go(AppRoute.lenderSelection(l.id).path);
           await _pumpUntilSettled(tester);
           expect(find.textContaining('₹3,000.00'), findsWidgets);
+        } finally {
+          await cleanupApp(tester, container, router);
+        }
+      },
+    );
+
+    testWidgets(
+      'Compact Dashboard FAB floats strictly above floating_nav_dock (no overlap) and opens New Record menu',
+      (tester) async {
+        tester.view.viewPadding = const FakeViewPadding(bottom: 24);
+        addTearDown(tester.view.resetViewPadding);
+
+        final (container, router) = await pumpApp(
+          tester,
+          initialLocation: '/dashboard',
+          size: const Size(360, 800),
+        );
+        try {
+          final fabFinder = find.byKey(const Key('new_record_fab'));
+          final dockFinder = find.byKey(const Key('floating_nav_dock'));
+          expect(fabFinder, findsOneWidget);
+          expect(dockFinder, findsOneWidget);
+
+          final fabRect = tester.getRect(fabFinder);
+          final dockRect = tester.getRect(dockFinder);
+          expect(
+            fabRect.bottom,
+            lessThanOrEqualTo(dockRect.top - kFloatingActionButtonMargin + 0.5),
+          );
+
+          await tester.tap(fabFinder);
+          await _pumpUntilSettled(tester);
+          expect(find.text(AppText.lendToBorrower), findsOneWidget);
+          expect(find.text(AppText.borrowFromLender), findsOneWidget);
+          await tester.tapAt(const Offset(10, 10));
+          await _pumpUntilSettled(tester);
         } finally {
           await cleanupApp(tester, container, router);
         }

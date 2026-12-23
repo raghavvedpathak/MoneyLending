@@ -12,6 +12,7 @@ import '../app_ui.dart';
 /// dialog callbacks are supplied by the caller.
 class PartyPickerField extends StatefulWidget {
   final String label;
+  final String? selectPrompt;
   final String searchHint;
   final String emptyText;
   final String newActionLabel;
@@ -29,6 +30,7 @@ class PartyPickerField extends StatefulWidget {
   const PartyPickerField({
     super.key,
     required this.label,
+    this.selectPrompt,
     required this.searchHint,
     required this.emptyText,
     required this.newActionLabel,
@@ -102,6 +104,152 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
     }).toList();
   }
 
+  String _initialsOf(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return AppText.emptyValueDash;
+    if (parts.length == 1) {
+      return parts.first.substring(0, 1).toUpperCase();
+    }
+    return '${parts.first.substring(0, 1)}${parts.last.substring(0, 1)}'
+        .toUpperCase();
+  }
+
+  String _metaLine(PartyOption opt) {
+    final parts = <String>[opt.displayId];
+    if (opt.lenderType != null) {
+      parts.add(
+        opt.lenderType == LenderType.institution
+            ? AppText.lenderTypeInstitution
+            : AppText.lenderTypeIndividual,
+      );
+    }
+    if (opt.subtitle.trim().isNotEmpty) {
+      parts.add(opt.subtitle.trim());
+    }
+    return parts.join(' · ');
+  }
+
+  Widget _buildAvatar(
+    BuildContext context,
+    PartyOption opt, {
+    required bool isSelected,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = context.appColors;
+    final isBorrower = opt.partyType == PartyType.borrower;
+    final bg = isSelected
+        ? colors.primary
+        : semantic.partyContainer(isBorrower: isBorrower);
+    final fg = isSelected
+        ? colors.onPrimary
+        : semantic.partyAccent(isBorrower: isBorrower);
+
+    if (opt.lenderType == LenderType.institution) {
+      return CircleAvatar(
+        radius: AppTokens.space20 - AppTokens.space2,
+        backgroundColor: bg,
+        foregroundColor: fg,
+        child: const Icon(
+          AppIcons.lenders,
+          size: AppTokens.iconSizeSmall,
+        ),
+      );
+    }
+    return CircleAvatar(
+      radius: AppTokens.space20 - AppTokens.space2,
+      backgroundColor: bg,
+      foregroundColor: fg,
+      child: Text(
+        _initialsOf(opt.name),
+        style: theme.textTheme.labelMedium?.copyWith(color: fg),
+      ),
+    );
+  }
+
+  Widget _buildOptionTile(BuildContext context, PartyOption opt) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isSelected = opt.id == widget.selectedId;
+
+    return Material(
+      color: isSelected
+          ? colors.primaryContainer.withValues(alpha: 0.45)
+          : colors.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        side: BorderSide(
+          color: isSelected
+              ? colors.primary
+              : colors.outlineVariant.withValues(alpha: 0.8),
+        ),
+      ),
+      child: InkWell(
+        key: ValueKey('party_option_${opt.id}'),
+        borderRadius: BorderRadius.circular(AppTokens.radius12),
+        onTap: () {
+          widget.onSelected(opt);
+          setState(() => _isExpanded = false);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTokens.space12,
+            vertical: AppTokens.space10,
+          ),
+          child: Row(
+            children: [
+              _buildAvatar(context, opt, isSelected: isSelected),
+              const Gap(AppTokens.space12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      opt.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const Gap(AppTokens.space2),
+                    Text(
+                      _metaLine(opt),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (opt.activeRecordCount > 0) ...[
+                const Gap(AppTokens.space8),
+                AppBadge.secondary(
+                  child: Text(
+                    AppText.formatActiveCountShort(opt.activeRecordCount),
+                  ),
+                ),
+              ],
+              if (isSelected) ...[
+                const Gap(AppTokens.space8),
+                Icon(
+                  AppIcons.check,
+                  size: AppTokens.iconSizeSmall,
+                  color: colors.primary,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final selected = _findSelected();
@@ -109,12 +257,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
-    final listHeight = filtered.length == 1
-        ? AppTokens.space48 + AppTokens.space32
-        : AppTokens.space48 +
-            AppTokens.space48 +
-            AppTokens.space48 +
-            AppTokens.space40;
+    final hasQuery = widget.searchQuery.trim().isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -125,9 +268,26 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
           crossAxisAlignment: WrapCrossAlignment.center,
           alignment: WrapAlignment.spaceBetween,
           children: [
-            Text(
-              widget.label,
-              style: theme.textTheme.labelMedium,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.label,
+                  style: theme.textTheme.labelMedium,
+                ),
+                if (widget.options.isNotEmpty) ...[
+                  const Gap(AppTokens.space8),
+                  Text(
+                    AppText.formatPartyOptionCount(
+                      filtered.length,
+                      widget.options.length,
+                    ),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
             ),
             if (widget.onCreateNew != null)
               AppButton.tonal(
@@ -159,7 +319,7 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                 color: hasError
                     ? colors.error
                     : (selected != null
-                        ? colors.secondary.withValues(alpha: 0.45)
+                        ? colors.primary.withValues(alpha: 0.55)
                         : colors.outline),
               ),
             ),
@@ -174,18 +334,15 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                 ),
                 child: Row(
                   children: [
-                    AppIconBadge(
-                      icon: selected?.lenderType == LenderType.institution
-                          ? AppIcons.lenders
-                          : AppIcons.person,
-                      size: AppTokens.space32,
-                      backgroundColor: selected != null
-                          ? colors.primaryContainer
-                          : colors.surfaceContainer,
-                      foregroundColor: selected != null
-                          ? colors.onPrimaryContainer
-                          : colors.onSurfaceVariant,
-                    ),
+                    if (selected != null)
+                      _buildAvatar(context, selected, isSelected: true)
+                    else
+                      AppIconBadge(
+                        icon: AppIcons.person,
+                        size: AppTokens.space32,
+                        backgroundColor: colors.surfaceContainer,
+                        foregroundColor: colors.onSurfaceVariant,
+                      ),
                     const Gap(AppTokens.space12),
                     Expanded(
                       child: selected != null
@@ -198,13 +355,17 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
                                   style: theme.textTheme.titleSmall,
                                 ),
                                 Text(
-                                  _subtitleLine(selected),
-                                  style: theme.textTheme.bodySmall,
+                                  selected.activeRecordCount > 0
+                                      ? '${_metaLine(selected)} · ${AppText.formatActiveCountShort(selected.activeRecordCount)}'
+                                      : _metaLine(selected),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
                                 ),
                               ],
                             )
                           : Text(
-                              widget.searchHint,
+                              widget.selectPrompt ?? widget.searchHint,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: colors.onSurfaceVariant,
                               ),
@@ -244,78 +405,101 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
           const Gap(AppTokens.space8),
           AppGlassCard(
             tonal: true,
-            padding: const EdgeInsets.all(AppTokens.space8),
+            padding: const EdgeInsets.all(AppTokens.space10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppTextField(
-                  key: widget.searchFieldKey ??
-                      const Key('party_picker_search'),
-                  controller: _searchController,
-                  hintText: widget.searchHint,
-                  isLastField: true,
-                  leading: const Icon(
-                    AppIcons.search,
-                    size: AppTokens.iconSizeSmall,
-                  ),
-                  trailing: widget.searchQuery.isNotEmpty
-                      ? ExcludeFocus(
-                          child: AppIconButton.ghost(
-                            width: AppTokens.space32,
-                            height: AppTokens.space32,
-                            padding: EdgeInsets.zero,
-                            icon: const Icon(
-                              AppIcons.close,
-                              size: AppTokens.iconSizeSmall,
+                if (widget.options.isNotEmpty || hasQuery) ...[
+                  AppTextField(
+                    key: widget.searchFieldKey ??
+                        const Key('party_picker_search'),
+                    controller: _searchController,
+                    hintText: widget.searchHint,
+                    isLastField: true,
+                    leading: const Icon(
+                      AppIcons.search,
+                      size: AppTokens.iconSizeSmall,
+                    ),
+                    trailing: hasQuery
+                        ? ExcludeFocus(
+                            child: AppIconButton.ghost(
+                              width: AppTokens.space32,
+                              height: AppTokens.space32,
+                              padding: EdgeInsets.zero,
+                              icon: const Icon(
+                                AppIcons.close,
+                                size: AppTokens.iconSizeSmall,
+                              ),
+                              onPressed: () {
+                                _searchController.clear();
+                                widget.onSearchChanged('');
+                              },
                             ),
-                            onPressed: () {
-                              _searchController.clear();
-                              widget.onSearchChanged('');
-                            },
-                          ),
-                        )
-                      : null,
-                  onChanged: (v) {
-                    if (_syncingSearchController) return;
-                    widget.onSearchChanged(v);
-                  },
-                ),
-                const Gap(AppTokens.space8),
+                          )
+                        : null,
+                    onChanged: (v) {
+                      if (_syncingSearchController) return;
+                      widget.onSearchChanged(v);
+                    },
+                  ),
+                  const Gap(AppTokens.space8),
+                ],
                 if (filtered.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.all(AppTokens.space12),
-                    child: Text(
-                      widget.emptyText,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTokens.space12,
+                      vertical: AppTokens.space12,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          hasQuery
+                              ? AppText.pickerNoMatchingParties
+                              : widget.emptyText,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        if (widget.onCreateNew != null && hasQuery) ...[
+                          const Gap(AppTokens.space8),
+                          AppButton.tonal(
+                            size: AppButtonSize.sm,
+                            leading: const Icon(
+                              AppIcons.add,
+                              size: AppTokens.iconSizeSmall,
+                            ),
+                            onPressed: widget.onCreateNew,
+                            child: const Text(AppText.actionCreateNew),
+                          ),
+                        ],
+                      ],
                     ),
                   )
+                else if (filtered.length <= 4)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < filtered.length; i++) ...[
+                        if (i > 0) const Gap(AppTokens.space6),
+                        _buildOptionTile(context, filtered[i]),
+                      ],
+                    ],
+                  )
                 else
-                  SizedBox(
-                    height: listHeight,
-                    child: ListView.builder(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxHeight: AppTokens.space48 * 5 + AppTokens.space16,
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
                       itemCount: filtered.length,
-                      itemBuilder: (context, index) {
-                        final opt = filtered[index];
-                        final isSelected = opt.id == widget.selectedId;
-                        return AppListTile(
-                          key: ValueKey('party_option_${opt.id}'),
-                          selected: isSelected,
-                          title: Text(opt.name),
-                          subtitle: Text(_subtitleLine(opt)),
-                          trailing: isSelected
-                              ? const Icon(
-                                  AppIcons.check,
-                                  size: AppTokens.iconSizeSmall,
-                                )
-                              : null,
-                          onTap: () {
-                            widget.onSelected(opt);
-                            setState(() => _isExpanded = false);
-                          },
-                        );
-                      },
+                      separatorBuilder: (_, _) => const Gap(AppTokens.space6),
+                      itemBuilder: (context, index) =>
+                          _buildOptionTile(context, filtered[index]),
                     ),
                   ),
               ],
@@ -324,23 +508,5 @@ class _PartyPickerFieldState extends State<PartyPickerField> {
         ],
       ],
     );
-  }
-
-  String _subtitleLine(PartyOption opt) {
-    final parts = <String>[opt.displayId];
-    if (opt.lenderType != null) {
-      parts.add(
-        opt.lenderType == LenderType.institution
-            ? AppText.lenderTypeInstitution
-            : AppText.lenderTypeIndividual,
-      );
-    }
-    if (opt.subtitle.trim().isNotEmpty) {
-      parts.add(opt.subtitle.trim());
-    }
-    if (opt.activeRecordCount > 0) {
-      parts.add(AppText.formatActiveCountShort(opt.activeRecordCount));
-    }
-    return parts.join(' · ');
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -76,6 +78,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final liveCategories = ref.watch(dashboardLiveCategoriesProvider);
     final semantic = context.appColors;
     final isCompact = windowClassOf(context).isCompact;
+    final outerBottomPadding = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       appBar: AppBar(
@@ -123,6 +126,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               icon: const Icon(AppIcons.add),
               label: const Text(AppText.actionNewRecord),
             )
+          : null,
+      floatingActionButtonLocation: isCompact
+          ? _DockedAboveOuterNavFabLocation(outerBottomPadding)
           : null,
       body: AppCanvasBackdrop(
         child: SafeArea(
@@ -272,14 +278,8 @@ class _DashboardBody extends StatelessWidget {
               const Gap(AppTokens.space12),
             ],
 
-            // 6. Rate Management Card (Gold & Silver first, no Add category row; D81)
-            _RateManagementCard(
-              key: rateCardKey,
-              categories: categories,
-            ),
-            const Gap(AppTokens.space12),
-
-            // 7. Stale-rate banner: directly after Rate Management Card, before Borrowers card
+            // 6. Stale-rate banner (D99): visible above summary cards; tapping scrolls
+            // down to Rate Management Card when default category is stale.
             if (data.oldestStaleRateDate != null) ...[
               _StaleRateBanner(
                 oldestDate: data.oldestStaleRateDate!,
@@ -288,8 +288,15 @@ class _DashboardBody extends StatelessWidget {
               const Gap(AppTokens.space12),
             ],
 
-            // 8. Borrowers, Lenders, Net interest (accrued) summary cards
+            // 7. Borrowers, Lenders, Net interest (accrued) summary cards
             _SummaryCardsGrid(stats: data.stats),
+            const Gap(AppTokens.space12),
+
+            // 8. Rate Management Card (bottom of Dashboard; Gold & Silver first, no Add category row; D81)
+            _RateManagementCard(
+              key: rateCardKey,
+              categories: categories,
+            ),
           ],
         ),
       ),
@@ -1097,5 +1104,36 @@ class _SummaryCardsGrid extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// Positions the compact Dashboard FAB `kFloatingActionButtonMargin` above the
+/// outer shell's frosted bottom nav dock (`extendBody: true`), using
+/// `MediaQuery.padding.bottom` when `DashboardScreen` has no `bottomNavigationBar`
+/// of its own.
+class _DockedAboveOuterNavFabLocation extends StandardFabLocation
+    with FabEndOffsetX {
+  const _DockedAboveOuterNavFabLocation(this.outerBottomPadding);
+
+  final double outerBottomPadding;
+
+  @override
+  double getOffsetY(
+    ScaffoldPrelayoutGeometry scaffoldGeometry,
+    double adjustment,
+  ) {
+    final safeBottom = math.max(
+      outerBottomPadding,
+      scaffoldGeometry.minViewPadding.bottom,
+    );
+    final fabHeight = scaffoldGeometry.floatingActionButtonSize.height;
+    final baseMaxY = scaffoldGeometry.contentBottom -
+        fabHeight -
+        kFloatingActionButtonMargin;
+    final aboveDockY = scaffoldGeometry.scaffoldSize.height -
+        fabHeight -
+        safeBottom -
+        kFloatingActionButtonMargin;
+    return math.min(baseMaxY, aboveDockY);
   }
 }

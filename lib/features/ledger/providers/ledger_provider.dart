@@ -2,9 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock/today_provider.dart';
 import '../../../core/data/providers/repository_providers.dart';
+import '../../../core/domain/date_only.dart';
 import '../../../core/domain/enums.dart';
 import '../../../core/domain/financials.dart';
 import '../../../core/domain/ledger_row.dart';
+import '../../../core/domain/money.dart';
+import '../../../core/domain/period.dart';
 import '../../../core/domain/record_type.dart';
 import '../../../core/engine/ledger_engine.dart';
 import '../../../core/ui/app_text.dart';
@@ -39,6 +42,11 @@ class LedgerFilterState {
         LedgerStatusFilter.settled => RecordStatus.settled,
       };
 
+  bool get hasActiveFilters =>
+      typeFilter != LedgerTypeFilter.all ||
+      statusFilter != LedgerStatusFilter.all ||
+      searchQuery.trim().isNotEmpty;
+
   LedgerFilterState copyWith({
     LedgerTypeFilter? typeFilter,
     LedgerStatusFilter? statusFilter,
@@ -69,6 +77,10 @@ class LedgerFilterNotifier extends Notifier<LedgerFilterState> {
 
   void setSearchQuery(String query) =>
       state = state.copyWith(searchQuery: query);
+
+  void clearFilters() => state = LedgerFilterState(
+        newestFirst: state.newestFirst,
+      );
 }
 
 final ledgerFilterProvider =
@@ -76,17 +88,27 @@ final ledgerFilterProvider =
   LedgerFilterNotifier.new,
 );
 
-/// Pre-resolved immutable row view data delivered to `LedgerScreen` (D56, D88).
+/// Pre-resolved immutable row view data delivered to `LedgerScreen` (D56, D88, D100).
 class LedgerRowViewData {
   const LedgerRowViewData({
     required this.row,
     required this.financials,
+    this.period,
+    this.isPastEndDate = false,
   });
 
   final LedgerRow row;
   final Financials financials;
+  final RecordPeriod? period;
+  final bool isPastEndDate;
 
   Money get totalPrincipal => row.principalAmount + row.advancesTotal;
+  bool get hasPaid => financials.totalPaid > Money.zero;
+  bool get hasRefundDue => financials.overpaymentAmount > Money.zero;
+  bool get hasAdvances => row.advances.isNotEmpty;
+  int get advanceCount => row.advances.length;
+  Money get primaryHeadlineAmount =>
+      hasRefundDue ? financials.overpaymentAmount : financials.totalDue;
   String get id => row.id;
   String get transactionId => row.transactionId;
   String get partyName =>
@@ -95,6 +117,18 @@ class LedgerRowViewData {
       row.partyDisplayId.isEmpty ? AppText.emptyValueDash : row.partyDisplayId;
   String? get linkedBorrowerName => row.linkedBorrowerName;
   String? get linkedBorrowerTransactionId => row.linkedBorrowerTransactionId;
+}
+
+LedgerRowViewData _toRowViewData(LedgerRow r, DateOnly today) {
+  final isPastEndDate = r.status == RecordStatus.active &&
+      r.endDate != null &&
+      today > r.endDate!;
+  return LedgerRowViewData(
+    row: r,
+    financials: calculateLedgerRowFinancials(r, today),
+    period: calculateLedgerRowPeriod(r, today),
+    isPastEndDate: isPastEndDate,
+  );
 }
 
 class LedgerPageViewData {
@@ -156,13 +190,7 @@ class LedgerPageNotifier extends Notifier<UiState<LedgerPageViewData>> {
     _hasMore = firstPage.length >= ledgerPageSize;
     return UiState.success(
       LedgerPageViewData(
-        rows: [
-          for (final r in firstPage)
-            LedgerRowViewData(
-              row: r,
-              financials: calculateLedgerRowFinancials(r, today),
-            ),
-        ],
+        rows: [for (final r in firstPage) _toRowViewData(r, today)],
         hasMore: _hasMore,
         isLoadingMore: false,
         isRefreshing: firstPageAsync.isLoading,
@@ -214,11 +242,7 @@ class LedgerPageNotifier extends Notifier<UiState<LedgerPageViewData>> {
 
       final combined = <LedgerRowViewData>[
         ...current.rows,
-        for (final r in nextBatch)
-          LedgerRowViewData(
-            row: r,
-            financials: calculateLedgerRowFinancials(r, today),
-          ),
+        for (final r in nextBatch) _toRowViewData(r, today),
       ];
 
       state = UiState.success(

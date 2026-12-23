@@ -648,5 +648,132 @@ void main() {
       expect(stmtBytes.length, greaterThan(500));
       expect(receiptBytes.length, greaterThan(500));
     });
+
+  });
+
+  group('New Record Chooser, Picker Create New & Footer Status Gates', () {
+    testWidgets(
+      'New record chooser, unmatched party Create new flow, and sticky footer uncommitted item status',
+      (tester) async {
+        final (container, router) = await pumpApp(
+          tester,
+          initialLocation: '/dashboard',
+        );
+        try {
+          await container
+              .read(borrowerRepositoryProvider)
+              .insertBorrowerWithSequence(name: 'Suresh Verma');
+          await _pumpUntilSettled(tester);
+
+          // Open chooser -> Lend to a Borrower
+          await tester.tap(find.byKey(const Key('new_record_fab')));
+          await _pumpUntilSettled(tester);
+          expect(find.text(AppText.lendToBorrower), findsOneWidget);
+          expect(find.text(AppText.borrowFromLender), findsOneWidget);
+
+          await tester.tap(find.text(AppText.lendToBorrower));
+          await _pumpUntilSettled(tester);
+
+          // Initially prompts to select a borrower with Save disabled
+          expect(
+            find.byKey(const Key('record_footer_status_text')),
+            findsOneWidget,
+          );
+          expect(find.text(AppText.recordFooterMissingBorrower), findsOneWidget);
+          expect(
+            tester.widget<AppButton>(find.byKey(const Key('record_save_btn'))).enabled,
+            isFalse,
+          );
+
+          // Picker starts expanded when no party is selected; search unmatched name -> Create new CTA
+          expect(find.text(AppText.pickerSelectBorrowerPrompt), findsOneWidget);
+          await tester.ensureVisible(
+            find.byKey(const Key('borrower_picker_search')),
+          );
+          await tester.enterText(
+            find.byKey(const Key('borrower_picker_search')),
+            'Rohan Patil',
+          );
+          await _pumpUntilSettled(tester);
+          expect(find.text(AppText.pickerNoMatchingParties), findsOneWidget);
+          expect(find.text(AppText.actionCreateNew), findsOneWidget);
+
+          // Create & auto-select new borrower via inline Create new CTA
+          await tester.ensureVisible(find.text(AppText.actionCreateNew));
+          await tester.tap(find.text(AppText.actionCreateNew));
+          await _pumpUntilSettled(tester);
+          await tester.enterText(
+            find.byKey(const Key('borrower_name_field')),
+            'Rohan Patil',
+          );
+          await _pumpUntilSettled(tester);
+          await tester.tap(find.byKey(const Key('borrower_save_btn')));
+          await _pumpUntilSettled(tester);
+
+          expect(find.textContaining('Rohan Patil'), findsWidgets);
+          expect(find.text(AppText.recordFooterMissingAmount), findsOneWidget);
+
+          // Enter principal & rate -> ready summary
+          await tester.ensureVisible(
+            find.byKey(const Key('record_principal_field')),
+          );
+          await tester.enterText(
+            find.byKey(const Key('record_principal_field')),
+            '10000',
+          );
+          await tester.ensureVisible(
+            find.byKey(const Key('record_interest_rate_field')),
+          );
+          await tester.enterText(
+            find.byKey(const Key('record_interest_rate_field')),
+            '2',
+          );
+          await _pumpUntilSettled(tester);
+          final expectedReadyText = AppText.formatRecordFooterReady(
+            principal: const Money(1000000),
+            rateBp: 200,
+            itemCount: 0,
+          );
+          expect(find.text(expectedReadyText), findsOneWidget);
+          expect(
+            tester.widget<AppButton>(find.byKey(const Key('record_save_btn'))).enabled,
+            isTrue,
+          );
+
+          // Start typing an item draft -> uncommitted draft blocker disables Save
+          await tester.ensureVisible(find.byKey(const Key('item_name_field')));
+          await tester.enterText(
+            find.byKey(const Key('item_name_field')),
+            'Gold Ring',
+          );
+          await _pumpUntilSettled(tester);
+          expect(find.text(AppText.recordFooterUncommittedItem), findsOneWidget);
+          expect(
+            tester.widget<AppButton>(find.byKey(const Key('record_save_btn'))).enabled,
+            isFalse,
+          );
+
+          // Clear draft -> ready again
+          await tester.ensureVisible(find.byKey(const Key('item_subform_clear_btn')));
+          await tester.tap(find.byKey(const Key('item_subform_clear_btn')));
+          await _pumpUntilSettled(tester);
+          expect(find.text(expectedReadyText), findsOneWidget);
+          expect(
+            tester.widget<AppButton>(find.byKey(const Key('record_save_btn'))).enabled,
+            isTrue,
+          );
+
+          await tester.tap(find.byKey(const Key('record_cancel_btn')));
+          await _pumpUntilSettled(tester);
+          final discardConfirm = find.text(AppText.actionDiscard);
+          if (discardConfirm.evaluate().isNotEmpty) {
+            await tester.tap(discardConfirm);
+            await _pumpUntilSettled(tester);
+          }
+        } finally {
+          await cleanupApp(tester, container, router);
+        }
+      },
+    );
   });
 }

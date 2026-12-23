@@ -952,6 +952,16 @@ void main() {
                           .first,
                     );
                     expect(hScroll.scrollDirection, Axis.horizontal);
+                    final scrollbarCtx = tester.element(
+                      find.descendant(
+                        of: find.byKey(tableKey),
+                        matching: find.byType(Scrollbar),
+                      ),
+                    );
+                    expect(
+                      MediaQuery.paddingOf(scrollbarCtx).bottom,
+                      equals(0.0),
+                    );
                   }
                   if (size.width == 1920 && textScale == 1.0) {
                     // Centered and constrained to at most 1,200 dp wide at 1920 dp

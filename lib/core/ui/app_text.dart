@@ -197,9 +197,16 @@ abstract final class AppText {
   static const String ledgerTagBorrowed = 'Borrowed';
   static const String ledgerSpanOngoing = '→ Ongoing';
   static const String ledgerSpanSettled = '→ Settled';
+  static const String actionClearFilters = 'Clear filters';
+  static const String badgePastEndDateShort = 'Past end date';
+  static const String ledgerDueRefundLabel = 'Refund due';
+  static const String ledgerEmptyNoRecordsSubtitle =
+      'Tap New to create your first lending or borrowing record.';
 
   static String formatRecordCount(int count) =>
       '$count ${count == 1 ? 'record' : 'records'}';
+  static String formatRecordCountLoaded(int count, {bool hasMore = false}) =>
+      hasMore ? '$count+ records' : formatRecordCount(count);
   static String formatLedgerSpanDate(DateOnly date) => '→ ${formatDate(date)}';
   static String formatLedgerSpanEnds(DateOnly date) =>
       '→ Ends ${formatDate(date)}';
@@ -207,6 +214,16 @@ abstract final class AppText {
       'Linked borrower: $name · $transactionId';
   static String formatPrincipalSummary(Money amount) =>
       'Principal: ${formatCurrency(amount)}';
+  static String formatPaidSummary(Money amount) =>
+      'Paid: ${formatCurrency(amount)}';
+  static String formatAdvanceCountBadge(int count) =>
+      '+$count ${count == 1 ? 'advance' : 'advances'}';
+  static String formatLedgerPeriodSummary(RecordPeriod period) {
+    final base =
+        '${periodText(period.opening)} · Charged ${chargedMonthsText(period.openingHalfMonths)}';
+    if (!period.hasAdvances) return base;
+    return '$base · ${formatAdvanceCountBadge(period.advances.length)}';
+  }
   static String formatLedgerInterestLine({
     required int interestRateBp,
     required bool isBorrower,
@@ -424,6 +441,49 @@ abstract final class AppText {
           : '$category ($rateNotSet)';
 
   static String formatActiveCountShort(int count) => '$count active';
+
+  // Step 5/6 Modern New Record Chooser & Party Picker UX
+  static const String newRecordTypeChooserSubtitle =
+      'Choose what kind of ledger entry you want to add';
+  static const String lendToBorrowerSubtitle =
+      'Give money and record pledged collateral items';
+  static const String borrowFromLenderSubtitle =
+      'Record money borrowed from a person or institution';
+  static const String pickerSelectBorrowerPrompt =
+      'Tap to choose an existing borrower';
+  static const String pickerSelectLenderPrompt =
+      'Tap to choose an existing lender';
+  static const String pickerNoMatchingParties = 'No matching results';
+  static const String actionCreateNew = 'Create new';
+  static const String badgeOptional = 'Optional';
+  static const String recordFooterMissingBorrower =
+      'Choose or add a borrower to save';
+  static const String recordFooterMissingLender =
+      'Choose or add a lender to save';
+  static const String recordFooterUncommittedItem =
+      'Tap "Add item" or "Clear" in Collateral first';
+  static const String recordFooterMissingDate = 'Enter a valid date';
+  static const String recordFooterMissingEndDate = 'Enter a valid end date';
+  static const String recordFooterMissingAmount = 'Enter amount to continue';
+  static const String recordFooterMissingRate =
+      'Enter monthly interest rate to continue';
+  static const String linkedRecordHelperHint =
+      'Optional: link to an active borrower record whose items you re-pledged';
+
+  static String formatStepBadge(int step) => 'Step $step';
+
+  static String formatPartyOptionCount(int shown, int total) =>
+      shown == total ? '$total saved' : '$shown of $total';
+
+  static String formatRecordFooterReady({
+    required Money principal,
+    required int rateBp,
+    required int itemCount,
+  }) {
+    final base = '${formatCurrency(principal)} · ${formatRate(rateBp)}%/mo';
+    if (itemCount <= 0) return base;
+    return '$base · $itemCount ${itemCount == 1 ? 'item' : 'items'}';
+  }
 
   static String formatLinkedRecordStatusError(
     String recordId,
@@ -1966,6 +2026,26 @@ abstract final class AppText {
     backupModeSimpleWarning,
     actionUseSimpleMode,
     backupLegacyTooLargeError,
+    newRecordTypeChooserSubtitle,
+    lendToBorrowerSubtitle,
+    borrowFromLenderSubtitle,
+    pickerSelectBorrowerPrompt,
+    pickerSelectLenderPrompt,
+    pickerNoMatchingParties,
+    actionCreateNew,
+    badgeOptional,
+    recordFooterMissingBorrower,
+    recordFooterMissingLender,
+    recordFooterUncommittedItem,
+    recordFooterMissingDate,
+    recordFooterMissingEndDate,
+    recordFooterMissingAmount,
+    recordFooterMissingRate,
+    linkedRecordHelperHint,
+    actionClearFilters,
+    badgePastEndDateShort,
+    ledgerDueRefundLabel,
+    ledgerEmptyNoRecordsSubtitle,
   ];
 }
 

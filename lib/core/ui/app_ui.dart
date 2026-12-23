@@ -309,6 +309,8 @@ abstract final class AppIcons {
   static const IconData security = Icons.verified_user_rounded;
   static const IconData moreVert = Icons.more_vert_rounded;
   static const IconData chevronDown = Icons.keyboard_arrow_down_rounded;
+  static const IconData schedule = Icons.schedule_rounded;
+  static const IconData sort = Icons.swap_vert_rounded;
 }
 
 // ============================================================================
@@ -758,6 +760,19 @@ abstract final class AppTheme {
         unselectedLabelTextStyle: textTheme.labelSmall?.copyWith(
           color: colorScheme.onSurfaceVariant,
         ),
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: const WidgetStatePropertyAll(4.0),
+        radius: const Radius.circular(AppTokens.radiusFull),
+        crossAxisMargin: 4.0,
+        mainAxisMargin: 12.0,
+        thumbColor: WidgetStatePropertyAll(
+          colorScheme.onSurfaceVariant.withValues(alpha: 0.38),
+        ),
+        trackColor: WidgetStatePropertyAll(
+          colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        ),
+        trackBorderColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
     );
   }

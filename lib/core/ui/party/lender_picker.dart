@@ -30,6 +30,7 @@ class LenderPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     return PartyPickerField(
       label: AppText.pickerLenderLabel,
+      selectPrompt: AppText.pickerSelectLenderPrompt,
       searchHint: AppText.pickerLenderSearchHint,
       emptyText: AppText.emptyLenders,
       newActionLabel: AppText.actionNewLender,
