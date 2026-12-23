@@ -17,18 +17,25 @@ class BorrowerListFilterState {
   const BorrowerListFilterState({
     this.searchQuery = '',
     this.newestFirst = true,
+    this.activeOnly = false,
   });
 
   final String searchQuery;
   final bool newestFirst;
+  final bool activeOnly;
+
+  bool get hasActiveFilters =>
+      activeOnly || searchQuery.trim().isNotEmpty;
 
   BorrowerListFilterState copyWith({
     String? searchQuery,
     bool? newestFirst,
+    bool? activeOnly,
   }) {
     return BorrowerListFilterState(
       searchQuery: searchQuery ?? this.searchQuery,
       newestFirst: newestFirst ?? this.newestFirst,
+      activeOnly: activeOnly ?? this.activeOnly,
     );
   }
 }
@@ -42,6 +49,12 @@ class BorrowerListFilterNotifier extends Notifier<BorrowerListFilterState> {
 
   void toggleSortOrder() =>
       state = state.copyWith(newestFirst: !state.newestFirst);
+
+  void toggleActiveOnly() =>
+      state = state.copyWith(activeOnly: !state.activeOnly);
+
+  void clearFilters() =>
+      state = BorrowerListFilterState(newestFirst: state.newestFirst);
 }
 
 final borrowerListFilterProvider =
@@ -162,16 +175,16 @@ final borrowerListProvider = Provider<UiState<BorrowerListViewData>>((ref) {
     UiError<List<BorrowerRowViewData>>(:final message) => UiState.error(message),
     UiSuccess<List<BorrowerRowViewData>>(data: final allRows) => () {
         final query = filter.searchQuery.trim().toLowerCase();
-        final filtered = query.isEmpty
-            ? List<BorrowerRowViewData>.from(allRows)
-            : [
-                for (final row in allRows)
-                  if (row.borrower.name.toLowerCase().contains(query) ||
-                      row.borrower.displayId.toLowerCase().contains(query) ||
-                      (row.borrower.phone?.toLowerCase().contains(query) ??
-                          false))
-                    row,
-              ];
+        final filtered = [
+          for (final row in allRows)
+            if ((!filter.activeOnly || row.activeCount > 0) &&
+                (query.isEmpty ||
+                    row.borrower.name.toLowerCase().contains(query) ||
+                    row.borrower.displayId.toLowerCase().contains(query) ||
+                    (row.borrower.phone?.toLowerCase().contains(query) ??
+                        false)))
+              row,
+        ];
 
         DateOnly activityDateFor(BorrowerRowViewData r) =>
             r.latestDate ?? r.createdDate;

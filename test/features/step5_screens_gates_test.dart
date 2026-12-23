@@ -25,6 +25,7 @@ import 'package:money_lending/core/engine/ledger_engine.dart';
 import 'package:money_lending/core/navigation/app_route.dart';
 import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
+import 'package:money_lending/core/security/app_lock_controller.dart';
 import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
 import 'package:path/path.dart' as p;
@@ -581,21 +582,24 @@ void main() {
         expect(r2Top, lessThan(r1Top));
         expect(r1Top, lessThan(r3Top));
 
+        expect(find.text(AppText.filterAllTypes), findsNothing);
+        expect(find.text(AppText.filterAllStatuses), findsNothing);
+
         // Filter Lenders
-        await tester.tap(find.text(AppText.tabLenders));
+        await tester.tap(find.byKey(const Key('ledger_filter_lenders')));
         await _pumpUntilSettled(tester);
         expect(find.byKey(ValueKey('ledger_row_${r3.id}')), findsOneWidget);
         expect(find.byKey(ValueKey('ledger_row_${r2.id}')), findsNothing);
 
-        // Filter All types + Settled
-        await tester.tap(find.text('All types'));
-        await tester.tap(find.text('Settled'));
+        // Toggle Lenders off -> all types + Settled
+        await tester.tap(find.byKey(const Key('ledger_filter_lenders')));
+        await tester.tap(find.byKey(const Key('ledger_filter_settled')));
         await _pumpUntilSettled(tester);
         expect(find.byKey(ValueKey('ledger_row_${r1.id}')), findsOneWidget);
         expect(find.byKey(ValueKey('ledger_row_${r2.id}')), findsNothing);
 
-        // Search by party name
-        await tester.tap(find.text('All statuses'));
+        // Toggle Settled off -> Search by party name across all statuses
+        await tester.tap(find.byKey(const Key('ledger_filter_settled')));
         await tester.enterText(
             find.byKey(const Key('ledger_search_field')), 'Bank Corp');
         await _pumpUntilSettled(tester);
@@ -1059,6 +1063,23 @@ void main() {
             fabRect.bottom,
             lessThanOrEqualTo(dockRect.top - kFloatingActionButtonMargin + 0.5),
           );
+
+          // Verify FAB location equality & zero blink animation when Dashboard rebuilds
+          // and when AppLockController records pointer-down user activity.
+          final fabScaffoldFinder = find.byWidgetPredicate(
+            (w) => w is Scaffold && w.floatingActionButton != null,
+          );
+          final locBefore =
+              tester.widget<Scaffold>(fabScaffoldFinder).floatingActionButtonLocation;
+          container.read(appLockControllerProvider.notifier).recordUserActivity();
+          container.invalidate(todayProvider);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.pump(const Duration(milliseconds: 100));
+          final locAfter =
+              tester.widget<Scaffold>(fabScaffoldFinder).floatingActionButtonLocation;
+          expect(locAfter, equals(locBefore));
+          expect(tester.getRect(fabFinder), equals(fabRect));
 
           await tester.tap(fabFinder);
           await _pumpUntilSettled(tester);

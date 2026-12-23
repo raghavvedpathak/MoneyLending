@@ -31,10 +31,12 @@ export '../../../core/security/app_lock_controller.dart'
 class AddEditRecordArgs {
   final String? recordId;
   final RecordType? initialType;
+  final String? initialPartyId;
 
   const AddEditRecordArgs({
     this.recordId,
     this.initialType,
+    this.initialPartyId,
   }) : assert(recordId != null || initialType != null);
 
   @override
@@ -42,10 +44,11 @@ class AddEditRecordArgs {
       identical(this, other) ||
       other is AddEditRecordArgs &&
           other.recordId == recordId &&
-          other.initialType == initialType;
+          other.initialType == initialType &&
+          other.initialPartyId == initialPartyId;
 
   @override
-  int get hashCode => Object.hash(recordId, initialType);
+  int get hashCode => Object.hash(recordId, initialType, initialPartyId);
 }
 
 /// Summary shown in confirmation dialog when an edit changes principal, rate, or end date
@@ -94,6 +97,7 @@ class AddEditRecordState {
   final String? lockedPartyName;
   final String? lockedPartyDisplayId;
   final int paymentCount;
+  final String? initialPartyId;
   final String? selectedPartyId;
   final String partySearchQuery;
 
@@ -169,6 +173,7 @@ class AddEditRecordState {
     this.lockedPartyName,
     this.lockedPartyDisplayId,
     this.paymentCount = 0,
+    this.initialPartyId,
     this.selectedPartyId,
     this.partySearchQuery = '',
     this.linkedRecordId,
@@ -310,7 +315,7 @@ class AddEditRecordState {
     }
     final loaded = loadedRecord;
     if (!isEditMode || loaded == null) {
-      return selectedPartyId != null ||
+      return selectedPartyId != initialPartyId ||
           linkedRecordId != null ||
           principalText.trim().isNotEmpty ||
           userEditedInterestRate ||
@@ -420,6 +425,7 @@ class AddEditRecordState {
       lockedPartyName: lockedPartyName ?? this.lockedPartyName,
       lockedPartyDisplayId: lockedPartyDisplayId ?? this.lockedPartyDisplayId,
       paymentCount: paymentCount ?? this.paymentCount,
+      initialPartyId: initialPartyId,
       selectedPartyId: clearSelectedPartyId
           ? null
           : (selectedPartyId ?? this.selectedPartyId),
@@ -512,6 +518,8 @@ class AddEditRecordNotifier extends Notifier<AddEditRecordState> {
       isLoading: true,
       recordId: arg.recordId,
       type: initialType,
+      initialPartyId: arg.initialPartyId,
+      selectedPartyId: arg.recordId == null ? arg.initialPartyId : null,
       today: today,
       startDate: today,
       noEndDate: true,

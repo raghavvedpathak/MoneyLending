@@ -9,6 +9,7 @@ import '../../../core/domain/exceptions.dart';
 import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/money.dart';
 import '../../../core/domain/party.dart';
+import '../../../core/domain/record_type.dart';
 import '../../../core/domain/risk.dart';
 import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
@@ -38,6 +39,7 @@ class LenderDetailScreen extends ConsumerStatefulWidget {
 class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
   bool _isExportingPdf = false;
   bool _newestFirst = true;
+  bool _activeOnly = false;
 
   Future<void> _exportStatementPdf(
     BuildContext context, {
@@ -195,8 +197,11 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
       final typeLabel = l.lenderType == LenderType.institution
           ? AppText.lenderTypeInstitution
           : AppText.lenderTypeIndividual;
-      final orderedRows =
+      final baseRows =
           _newestFirst ? data.rows : data.rows.reversed.toList();
+      final visibleRows = _activeOnly
+          ? [for (final r in baseRows) if (r.record.status.isActive) r]
+          : baseRows;
 
       return SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -246,18 +251,65 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                               ),
                               Text(
                                 l.displayId,
-                                style: theme.textTheme.bodySmall,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
                               if (l.institutionDetails != null &&
-                                  l.institutionDetails!.trim().isNotEmpty)
-                                Text(l.institutionDetails!),
-                              if (l.phone != null && l.phone!.trim().isNotEmpty)
-                                Text(l.phone!),
+                                  l.institutionDetails!.trim().isNotEmpty) ...[
+                                const Gap(AppTokens.space4),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      AppIcons.business,
+                                      size: AppTokens.iconSizeSmall,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    const Gap(AppTokens.space6),
+                                    Flexible(
+                                      child: Text(l.institutionDetails!),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              if (l.phone != null &&
+                                  l.phone!.trim().isNotEmpty) ...[
+                                const Gap(AppTokens.space2),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      AppIcons.phone,
+                                      size: AppTokens.iconSizeSmall,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    const Gap(AppTokens.space6),
+                                    Flexible(child: Text(l.phone!)),
+                                  ],
+                                ),
+                              ],
                             ],
                           ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
+                          Wrap(
+                            spacing: AppTokens.space8,
+                            runSpacing: AppTokens.space8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
+                              AppButton(
+                                key: const Key('lender_detail_new_record_btn'),
+                                size: AppButtonSize.sm,
+                                leading: const Icon(
+                                  AppIcons.add,
+                                  size: AppTokens.iconSizeSmall,
+                                ),
+                                onPressed: () => showNewRecordFixedTypeSheet(
+                                  context,
+                                  fixedType: RecordType.lender,
+                                  initialPartyId: l.id,
+                                ),
+                                child: const Text(AppText.actionBorrowMoney),
+                              ),
                               AppButton.tonal(
                                 key: ValueKey('lender_detail_edit_${l.id}'),
                                 size: AppButtonSize.sm,
@@ -340,42 +392,88 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    AppText.formatRecordsHeading(data.rows.length),
+                    AppText.formatRecordsHeading(visibleRows.length),
                     style: theme.textTheme.titleMedium,
                   ),
-                  if (data.rows.length > 1)
-                    FilterChip(
-                      key: const Key('lender_detail_sort_chip'),
-                      avatar: const Icon(
-                        AppIcons.history,
-                        size: AppTokens.iconSizeSmall,
-                      ),
-                      label: Text(
-                        _newestFirst
-                            ? AppText.sortNewestToOldest
-                            : AppText.sortOldestToNewest,
-                      ),
-                      selected: false,
-                      onSelected: (_) =>
-                          setState(() => _newestFirst = !_newestFirst),
-                      showCheckmark: false,
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppTokens.space6,
-                        vertical: AppTokens.space2,
-                      ),
-                      labelPadding: const EdgeInsets.symmetric(
-                        horizontal: AppTokens.space4,
-                      ),
-                    ),
+                  Wrap(
+                    spacing: AppTokens.space6,
+                    runSpacing: AppTokens.space4,
+                    children: [
+                      if (data.rows.length > 1)
+                        FilterChip(
+                          key: const Key('lender_detail_sort_chip'),
+                          avatar: const Icon(
+                            AppIcons.sort,
+                            size: AppTokens.iconSizeSmall,
+                          ),
+                          label: Text(
+                            _newestFirst
+                                ? AppText.sortNewestToOldest
+                                : AppText.sortOldestToNewest,
+                          ),
+                          selected: false,
+                          onSelected: (_) =>
+                              setState(() => _newestFirst = !_newestFirst),
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space6,
+                            vertical: AppTokens.space2,
+                          ),
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space4,
+                          ),
+                        ),
+                      if (data.rows.isNotEmpty)
+                        FilterChip(
+                          key: const Key('lender_detail_active_only_chip'),
+                          label: const Text(AppText.filterActiveOnly),
+                          selected: _activeOnly,
+                          onSelected: (_) =>
+                              setState(() => _activeOnly = !_activeOnly),
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space6,
+                            vertical: AppTokens.space2,
+                          ),
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space4,
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
               const Gap(AppTokens.space8),
-              if (orderedRows.isEmpty)
-                const Text(AppText.emptyLedger)
+              if (visibleRows.isEmpty)
+                AppGlassCard(
+                  tonal: true,
+                  padding: const EdgeInsets.all(AppTokens.space16),
+                  child: Column(
+                    children: [
+                      Text(
+                        _activeOnly
+                            ? AppText.emptyDashboard
+                            : AppText.emptyLedger,
+                      ),
+                      if (_activeOnly) ...[
+                        const Gap(AppTokens.space8),
+                        AppButton.tonal(
+                          size: AppButtonSize.sm,
+                          onPressed: () => setState(() => _activeOnly = false),
+                          child: const Text(AppText.actionClearFilters),
+                        ),
+                      ],
+                    ],
+                  ),
+                )
               else
-                for (final row in orderedRows) ...[
+                for (final row in visibleRows) ...[
                   _buildRecordRowCard(
                     context,
                     lender: l,
@@ -433,7 +531,21 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
     final fin = row.financials;
     final labels = RecordLabels.forType(rec.type);
     final isActive = rec.status == RecordStatus.active;
-    final highScale = MediaQuery.textScalerOf(context).scale(14.0) >= 18.0;
+    final colors = theme.colorScheme;
+    final highScale =
+        MediaQuery.textScalerOf(context).scale(AppTokens.space12) >
+            AppTokens.space16 + AppTokens.space2;
+
+    final String endSpanText;
+    if (!isActive) {
+      endSpanText = rec.settledDate != null && rec.settledDate != rec.startDate
+          ? AppText.formatLedgerSpanDate(rec.settledDate!)
+          : AppText.ledgerSpanSettled;
+    } else if (rec.endDate != null) {
+      endSpanText = AppText.formatLedgerSpanEnds(rec.endDate!);
+    } else {
+      endSpanText = AppText.ledgerSpanOngoing;
+    }
 
     final dueColumn = Column(
       crossAxisAlignment:
@@ -447,8 +559,6 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
           value: formatCurrency(fin.totalDue),
           valueColor: semantic.lenderAccent,
         ),
-        const Gap(AppTokens.space4),
-        AppStatusBadge(isActive: isActive),
       ],
     );
 
@@ -503,7 +613,12 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
     return RepaintBoundary(
       child: AppGlassCard(
         padding: EdgeInsets.zero,
-        borderColor: semantic.amber.withValues(alpha: 0.22),
+        borderColor: row.isPastEndDate
+            ? colors.error.withValues(alpha: 0.4)
+            : semantic.partyBorder(
+                isBorrower: false,
+                alpha: isActive ? 0.28 : 0.16,
+              ),
         onTap: () => openPush(context, AppRoute.recordDetail(rec.id)),
         child: Padding(
           key: ValueKey('lender_record_row_${rec.id}'),
@@ -525,19 +640,25 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                           ),
                           style: theme.textTheme.titleSmall,
                         ),
-                        const Gap(AppTokens.space2),
-                        Text(
-                          AppText.formatRecordDateSpanPrincipal(
-                            startDate: rec.startDate,
-                            isActive: isActive,
-                            settledDate: rec.settledDate,
-                            endDate: rec.endDate,
-                            principal: row.totalPrincipal,
-                          ),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontFeatures: AppTokens.tabularFigures,
-                          ),
+                        const Gap(AppTokens.space4),
+                        Wrap(
+                          spacing: AppTokens.space6,
+                          runSpacing: AppTokens.space4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            AppStatusBadge(isActive: isActive),
+                            if (row.isPastEndDate)
+                              AppBadge(
+                                key: ValueKey(
+                                  'lender_record_overdue_${rec.id}',
+                                ),
+                                backgroundColor: colors.errorContainer,
+                                foregroundColor: colors.error,
+                                child: const Text(
+                                  AppText.badgePastEndDateShort,
+                                ),
+                              ),
+                          ],
                         ),
                       ],
                     ),
@@ -555,8 +676,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
               if (row.linkedBorrowerLabel != null) ...[
                 const Gap(AppTokens.space8),
                 Material(
-                  color: theme.colorScheme.primaryContainer
-                      .withValues(alpha: 0.45),
+                  color: colors.primaryContainer.withValues(alpha: 0.45),
                   borderRadius: BorderRadius.circular(AppTokens.radius8),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(AppTokens.radius8),
@@ -568,7 +688,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                             ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: AppTokens.space8,
+                        horizontal: AppTokens.space10,
                         vertical: AppTokens.space6,
                       ),
                       child: Row(
@@ -576,7 +696,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                           Icon(
                             AppIcons.link,
                             size: AppTokens.iconSizeSmall,
-                            color: theme.colorScheme.onPrimaryContainer,
+                            color: colors.onPrimaryContainer,
                           ),
                           const Gap(AppTokens.space6),
                           Expanded(
@@ -588,7 +708,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                                 'lender_record_linked_borrower_${rec.id}',
                               ),
                               style: theme.textTheme.labelMedium?.copyWith(
-                                color: theme.colorScheme.onPrimaryContainer,
+                                color: colors.onPrimaryContainer,
                               ),
                             ),
                           ),
@@ -597,7 +717,7 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
                             Icon(
                               AppIcons.openInNew,
                               size: AppTokens.iconSizeSmall,
-                              color: theme.colorScheme.onPrimaryContainer,
+                              color: colors.onPrimaryContainer,
                             ),
                           ],
                         ],
@@ -610,34 +730,126 @@ class _LenderDetailScreenState extends ConsumerState<LenderDetailScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppTokens.space12,
-                  vertical: AppTokens.space8,
+                  vertical: AppTokens.space10,
                 ),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerLow,
+                  color: colors.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(AppTokens.radius12),
+                  border: Border.all(
+                    color: colors.outlineVariant.withValues(alpha: 0.45),
+                  ),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        AppText.formatRecordInterestSummary(
-                          interestRateBp: rec.interestRate,
-                          monthlyInterest: row.monthlyInterest,
-                          interestLabel: labels.interestLabel,
-                          totalInterest: fin.totalInterest,
+                    Wrap(
+                      spacing: AppTokens.space12,
+                      runSpacing: AppTokens.space4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              AppIcons.calendar,
+                              size: AppTokens.iconSizeSmall,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            const Gap(AppTokens.space4),
+                            Flexible(
+                              child: Text(
+                                formatDate(rec.startDate),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        key: ValueKey('lender_record_interest_${rec.id}'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          fontFeatures: AppTokens.tabularFigures,
+                        Text(
+                          endSpanText,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: row.isPastEndDate
+                                ? colors.error
+                                : colors.onSurfaceVariant,
+                          ),
                         ),
-                      ),
+                        if (row.period != null)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                AppIcons.schedule,
+                                size: AppTokens.iconSizeSmall,
+                                color: colors.primary,
+                              ),
+                              const Gap(AppTokens.space4),
+                              Flexible(
+                                child: Text(
+                                  AppText.formatLedgerPeriodSummary(
+                                    row.period!,
+                                  ),
+                                  key: ValueKey(
+                                    'lender_record_period_${rec.id}',
+                                  ),
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: colors.primary,
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
                     ),
-                    const Gap(AppTokens.space8),
-                    Icon(
-                      AppIcons.arrowForward,
-                      size: AppTokens.iconSizeSmall,
-                      color: theme.colorScheme.onSurfaceVariant,
+                    const Gap(AppTokens.space6),
+                    Wrap(
+                      spacing: AppTokens.space16,
+                      runSpacing: AppTokens.space4,
+                      children: [
+                        Text(
+                          AppText.formatPrincipalSummary(row.totalPrincipal),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurface,
+                            fontFeatures: AppTokens.tabularFigures,
+                          ),
+                        ),
+                        if (row.hasPaid)
+                          Text(
+                            AppText.formatPaidSummary(row.totalPaid),
+                            key: ValueKey('lender_record_paid_${rec.id}'),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: semantic.green,
+                              fontFeatures: AppTokens.tabularFigures,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const Gap(AppTokens.space4),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            AppText.formatRecordInterestSummary(
+                              interestRateBp: rec.interestRate,
+                              monthlyInterest: row.monthlyInterest,
+                              interestLabel: labels.interestLabel,
+                              totalInterest: fin.totalInterest,
+                            ),
+                            key: ValueKey('lender_record_interest_${rec.id}'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontFeatures: AppTokens.tabularFigures,
+                            ),
+                          ),
+                        ),
+                        const Gap(AppTokens.space8),
+                        Icon(
+                          AppIcons.arrowForward,
+                          size: AppTokens.iconSizeSmall,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ],
                     ),
                   ],
                 ),

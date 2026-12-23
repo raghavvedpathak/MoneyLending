@@ -22,6 +22,7 @@ import 'item_entry_subform.dart';
 class AddEditRecordBottomSheet extends ConsumerStatefulWidget {
   final String? recordId;
   final RecordType? initialType;
+  final String? initialPartyId;
   final Future<PartyOption?> Function(BuildContext context)? onCreateBorrower;
   final Future<PartyOption?> Function(BuildContext context)? onCreateLender;
 
@@ -29,6 +30,7 @@ class AddEditRecordBottomSheet extends ConsumerStatefulWidget {
     super.key,
     this.recordId,
     this.initialType,
+    this.initialPartyId,
     this.onCreateBorrower,
     this.onCreateLender,
   }) : assert(recordId != null || initialType != null);
@@ -39,6 +41,7 @@ class AddEditRecordBottomSheet extends ConsumerStatefulWidget {
     BuildContext context, {
     String? recordId,
     RecordType? initialType,
+    String? initialPartyId,
     Future<PartyOption?> Function(BuildContext context)? onCreateBorrower,
     Future<PartyOption?> Function(BuildContext context)? onCreateLender,
   }) {
@@ -48,6 +51,7 @@ class AddEditRecordBottomSheet extends ConsumerStatefulWidget {
       builder: (_) => AddEditRecordBottomSheet(
         recordId: recordId,
         initialType: initialType,
+        initialPartyId: initialPartyId,
         onCreateBorrower: onCreateBorrower,
         onCreateLender: onCreateLender,
       ),
@@ -76,6 +80,7 @@ class _AddEditRecordBottomSheetState
     _args = AddEditRecordArgs(
       recordId: widget.recordId,
       initialType: widget.initialType,
+      initialPartyId: widget.initialPartyId,
     );
     _rateController = TextEditingController();
     _subformFocusNode = FocusNode();

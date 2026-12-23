@@ -132,6 +132,71 @@ void main() {
   );
 
   testWidgets(
+    'Modern parallax route transition and dialog scale-fade transition work cleanly',
+    (tester) async {
+      final controller = AnimationController(
+        vsync: const TestVSync(),
+        duration: AppTokens.durationRouteEnter,
+        value: 0.5,
+      );
+      final secondary = AnimationController(
+        vsync: const TestVSync(),
+        duration: AppTokens.durationRouteEnter,
+        value: 0.4,
+      );
+      addTearDown(controller.dispose);
+      addTearDown(secondary.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Builder(
+            builder: (context) => Column(
+              children: [
+                KeyedSubtree(
+                  key: const Key('route_transition_probe'),
+                  child: buildSmoothRouteTransition(
+                    context,
+                    controller,
+                    secondary,
+                    const Text('TransitionChild'),
+                  ),
+                ),
+                ElevatedButton(
+                  key: const Key('open_modern_dialog_btn'),
+                  onPressed: () => showAppDialog<void>(
+                    context: context,
+                    builder: (_) => const AlertDialog(
+                      title: Text('Modern Dialog'),
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final probe = find.byKey(const Key('route_transition_probe'));
+      expect(
+        find.descendant(of: probe, matching: find.byType(SlideTransition)),
+        findsNWidgets(2),
+      );
+      expect(
+        find.descendant(of: probe, matching: find.byType(FadeTransition)),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const Key('open_modern_dialog_btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(find.text('Modern Dialog'), findsOneWidget);
+      expect(find.byType(ScaleTransition), findsWidgets);
+    },
+  );
+
+  testWidgets(
     'Borrow from Lender linked picker shows Linked badge + searchable filter',
     (tester) async {
       final (container, router) = await pumpApp(tester);
@@ -662,6 +727,10 @@ void main() {
           find.byKey(ValueKey('ledger_row_${bRec.id}')),
           findsOneWidget,
         );
+        expect(find.text(AppText.filterAllTypes), findsNothing);
+        expect(find.text(AppText.filterAllStatuses), findsNothing);
+        expect(find.textContaining(bRec.transactionId), findsNothing);
+        expect(find.textContaining(borrower.displayId), findsNothing);
         expect(
           find.byKey(ValueKey('ledger_row_period_${bRec.id}')),
           findsOneWidget,
@@ -717,6 +786,109 @@ void main() {
           find.byKey(ValueKey('ledger_row_${bRec.id}')),
           findsOneWidget,
         );
+        expect(find.text(AppText.filterAllTypes), findsNothing);
+        expect(find.text(AppText.filterAllStatuses), findsNothing);
+        expect(find.textContaining(bRec.transactionId), findsNothing);
+        expect(find.textContaining(borrower.displayId), findsNothing);
+      } finally {
+        await cleanupApp(tester, container, router);
+      }
+    },
+  );
+
+  testWidgets(
+    'Parties Active-only filter, Party Detail period & pre-selected Lend CTA, and RecordDetail inline Advance CTA',
+    (tester) async {
+      final (container, router) = await pumpApp(
+        tester,
+        initialLocation: '/borrowers',
+        size: const Size(390, 844),
+      );
+      try {
+        final bRepo = container.read(borrowerRepositoryProvider);
+        final rRepo = container.read(recordRepositoryProvider);
+        final activeBorrower = await bRepo.insertBorrowerWithSequence(
+          name: 'Meena Joshi',
+        );
+        final idleBorrower = await bRepo.insertBorrowerWithSequence(
+          name: 'Settled Only Party',
+        );
+        final bRec = await rRepo.insertRecordWithSequence(
+          RecordDraft(
+            type: RecordType.borrower,
+            borrowerId: activeBorrower.id,
+            startDate: const DateOnly(2026, 8, 3),
+            principalAmount: const Money(1000000),
+            interestRate: 200,
+          ),
+          const [],
+        );
+        await _pumpUntilSettled(tester);
+
+        // Both borrowers visible, "+ Borrower" button shown
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('borrowers_new_btn')),
+            matching: find.text(AppText.reportColBorrower),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ValueKey('borrower_row_${activeBorrower.id}')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ValueKey('borrower_row_${idleBorrower.id}')),
+          findsOneWidget,
+        );
+
+        // Toggle Active only hides idleBorrower
+        await tester.tap(find.byKey(const Key('borrowers_active_only_chip')));
+        await _pumpUntilSettled(tester);
+        expect(
+          find.byKey(ValueKey('borrower_row_${activeBorrower.id}')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ValueKey('borrower_row_${idleBorrower.id}')),
+          findsNothing,
+        );
+
+        // Navigate to Borrower Detail: shows period badge on record card + Lend money CTA
+        router.go('/borrower/${activeBorrower.id}');
+        await _pumpUntilSettled(tester);
+        expect(
+          find.byKey(ValueKey('borrower_record_period_${bRec.id}')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            AppText.formatLedgerPeriodSummary(
+              const RecordPeriod(
+                opening: ElapsedPeriod(months: 1, days: 17),
+                openingHalfMonths: 4,
+              ),
+            ),
+          ),
+          findsOneWidget,
+        );
+
+        // Tapping Lend money pre-selects activeBorrower in New Record Sheet
+        await tester.tap(find.byKey(const Key('borrower_detail_new_record_btn')));
+        await _pumpUntilSettled(tester);
+        expect(find.textContaining('Meena Joshi'), findsWidgets);
+        expect(find.text(AppText.recordFooterMissingAmount), findsOneWidget);
+        await tester.tap(find.byKey(const Key('record_cancel_btn')));
+        await _pumpUntilSettled(tester);
+
+        // Navigate to Record Detail: shows inline Add advance button + empty hint
+        router.go('/record/${bRec.id}');
+        await _pumpUntilSettled(tester);
+        expect(
+          find.byKey(const Key('record_detail_inline_add_advance_btn')),
+          findsOneWidget,
+        );
+        expect(find.text(AppText.noAdvancesYet), findsOneWidget);
       } finally {
         await cleanupApp(tester, container, router);
       }

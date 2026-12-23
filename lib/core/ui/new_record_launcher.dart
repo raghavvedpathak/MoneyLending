@@ -177,10 +177,15 @@ Future<void> showNewRecordTypeMenuAndSheet(
 Future<void> showNewRecordFixedTypeSheet(
   BuildContext context, {
   required RecordType fixedType,
+  String? initialPartyId,
 }) {
   final registered = AppEntryCallbacks.openRecordSheet;
   if (registered != null) {
-    return registered(context, initialType: fixedType);
+    return registered(
+      context,
+      initialType: fixedType,
+      initialPartyId: initialPartyId,
+    );
   }
   final labels = RecordLabels.forType(fixedType);
   return showAdaptiveModal<void>(

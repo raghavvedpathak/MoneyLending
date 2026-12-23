@@ -69,8 +69,18 @@ class LedgerFilterNotifier extends Notifier<LedgerFilterState> {
   void setTypeFilter(LedgerTypeFilter filter) =>
       state = state.copyWith(typeFilter: filter);
 
+  void toggleTypeFilter(LedgerTypeFilter filter) => state = state.copyWith(
+        typeFilter:
+            state.typeFilter == filter ? LedgerTypeFilter.all : filter,
+      );
+
   void setStatusFilter(LedgerStatusFilter filter) =>
       state = state.copyWith(statusFilter: filter);
+
+  void toggleStatusFilter(LedgerStatusFilter filter) => state = state.copyWith(
+        statusFilter:
+            state.statusFilter == filter ? LedgerStatusFilter.all : filter,
+      );
 
   void toggleSortOrder() =>
       state = state.copyWith(newestFirst: !state.newestFirst);

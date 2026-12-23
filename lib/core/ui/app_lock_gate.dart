@@ -146,12 +146,18 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
 
   @override
   Widget build(BuildContext context) {
-    final lockState = ref.watch(appLockControllerProvider);
+    ref.watch(
+      appLockControllerProvider.select(
+        (s) => (
+          s.isLocked,
+          s.lockoutUntilUtcMs,
+          s.failedAttempts,
+          s.biometricAvailable,
+        ),
+      ),
+    );
+    final lockState = ref.read(appLockControllerProvider);
     _syncCountdownTimer(lockState);
-
-    if (!lockState.isLocked) {
-      return widget.child;
-    }
 
     final remainingSec =
         lockState.remainingLockoutSeconds(Clock.nowUtcEpoch());
@@ -165,13 +171,29 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
     return Stack(
       children: [
         Visibility(
-          visible: false,
+          visible: !lockState.isLocked,
           maintainState: true,
           child: widget.child,
         ),
         Positioned.fill(
-          child: HeroControllerScope.none(
-            child: Navigator(
+          child: IgnorePointer(
+            ignoring: !lockState.isLocked,
+            child: AnimatedSwitcher(
+              duration: AppTokens.durationFast,
+              switchInCurve: AppTokens.easeExpressive,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.98, end: 1.0).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: !lockState.isLocked
+                  ? const SizedBox.shrink(key: ValueKey('app_lock_unlocked'))
+                  : HeroControllerScope.none(
+                      key: const ValueKey('app_lock_locked'),
+                      child: Navigator(
               onDidRemovePage: (_) {},
               pages: [
                 MaterialPage<void>(
@@ -340,6 +362,8 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
               ],
             ),
           ),
+          ),
+        ),
         ),
       ],
     );

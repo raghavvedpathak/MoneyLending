@@ -162,12 +162,16 @@ abstract final class AppTokens {
   static const double iconSizeMedium = 24.0;
   static const double iconSizeLarge = 32.0;
 
-  // Motion Durations
+  // Motion Durations & Curves
   static const Duration durationShort = Duration(milliseconds: 150);
   static const Duration durationFast = Duration(milliseconds: 200);
+  static const Duration durationDialog = Duration(milliseconds: 220);
   static const Duration durationMedium = Duration(milliseconds: 250);
+  static const Duration durationRouteEnter = Duration(milliseconds: 280);
+  static const Duration durationRouteExit = Duration(milliseconds: 220);
   static const Duration durationLong = Duration(milliseconds: 350);
   static const Duration durationOneSecond = Duration(seconds: 1);
+  static const Curve easeExpressive = Cubic(0.22, 1.0, 0.36, 1.0);
 
   // Fonts & Brand Assets
   static const String brandLogoAsset = 'assets/branding/app_logo.png';
@@ -311,6 +315,9 @@ abstract final class AppIcons {
   static const IconData chevronDown = Icons.keyboard_arrow_down_rounded;
   static const IconData schedule = Icons.schedule_rounded;
   static const IconData sort = Icons.swap_vert_rounded;
+  static const IconData phone = Icons.phone_rounded;
+  static const IconData location = Icons.location_on_outlined;
+  static const IconData business = Icons.apartment_rounded;
 }
 
 // ============================================================================
@@ -2387,12 +2394,31 @@ Future<T?> showAppDialog<T>({
   bool barrierDismissible = true,
   bool useRootNavigator = true,
 }) {
-  return showDialog<T>(
+  final colors = Theme.of(context).colorScheme;
+  final barrierLabel =
+      MaterialLocalizations.of(context).modalBarrierDismissLabel;
+  return showGeneralDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
+    barrierLabel: barrierLabel,
+    barrierColor: colors.scrim,
     useRootNavigator: useRootNavigator,
-    barrierColor: Theme.of(context).colorScheme.scrim,
-    builder: builder,
+    transitionDuration: AppTokens.durationDialog,
+    pageBuilder: (dialogContext, _, _) => builder(dialogContext),
+    transitionBuilder: (dialogContext, animation, _, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: AppTokens.easeExpressive,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+          child: child,
+        ),
+      );
+    },
   );
 }
 
@@ -2421,8 +2447,8 @@ Future<T?> showAdaptiveModal<T>({
       enableDrag: enableDrag,
       showDragHandle: true,
       sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 240),
-        reverseDuration: Duration(milliseconds: 180),
+        duration: Duration(milliseconds: 260),
+        reverseDuration: AppTokens.durationFast,
       ),
       backgroundColor: backgroundColor,
       barrierColor: Theme.of(context).colorScheme.scrim,
@@ -3576,18 +3602,67 @@ class AppSlideFadePageTransitionsBuilder extends PageTransitionsBuilder {
 final Animatable<Offset> _smoothSlideTween = Tween<Offset>(
   begin: const Offset(1.0, 0.0),
   end: Offset.zero,
-).chain(CurveTween(curve: Curves.easeOutCubic));
+).chain(CurveTween(curve: AppTokens.easeExpressive));
 
-/// Shared GPU horizontal slide transition builder for routes and pages (zero saveLayer overhead).
+final Animatable<Offset> _parallaxOutTween = Tween<Offset>(
+  begin: Offset.zero,
+  end: const Offset(-0.22, 0.0),
+).chain(CurveTween(curve: AppTokens.easeExpressive));
+
+/// Shared GPU parallax depth slide transition for routes and pages (zero saveLayer overhead).
 Widget buildSmoothRouteTransition(
   BuildContext context,
   Animation<double> animation,
   Animation<double> secondaryAnimation,
   Widget child,
 ) {
+  final outgoingParallax = SlideTransition(
+    position: secondaryAnimation.drive(_parallaxOutTween),
+    child: AnimatedBuilder(
+      animation: secondaryAnimation,
+      builder: (ctx, inner) {
+        final dimAlpha = (secondaryAnimation.value * 0.12).clamp(0.0, 0.12);
+        if (dimAlpha <= 0.0) return inner!;
+        return Stack(
+          fit: StackFit.passthrough,
+          children: [
+            inner!,
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: dimAlpha),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      child: child,
+    ),
+  );
+
   return SlideTransition(
     position: animation.drive(_smoothSlideTween),
-    child: child,
+    child: AnimatedBuilder(
+      animation: animation,
+      builder: (ctx, inner) {
+        final edgeActive = animation.value > 0.0 && animation.value < 1.0;
+        if (!edgeActive) return inner!;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.14 * animation.value),
+                blurRadius: AppTokens.space16,
+                offset: const Offset(-AppTokens.space4, 0),
+              ),
+            ],
+          ),
+          child: inner,
+        );
+      },
+      child: outgoingParallax,
+    ),
   );
 }
 

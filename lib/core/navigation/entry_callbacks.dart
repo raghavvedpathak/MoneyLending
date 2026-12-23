@@ -11,6 +11,7 @@ abstract final class AppEntryCallbacks {
     BuildContext context, {
     String? recordId,
     RecordType? initialType,
+    String? initialPartyId,
   })? openRecordSheet;
 
   static Future<PartyOption?> Function(BuildContext context)? createBorrower;

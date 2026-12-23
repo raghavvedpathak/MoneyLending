@@ -97,11 +97,13 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
   }
 
   Widget _buildFilterChip({
+    Key? key,
     required String label,
     required bool selected,
     required VoidCallback onPressed,
   }) {
     return FilterChip(
+      key: key,
       label: Text(label),
       selected: selected,
       onSelected: (_) => onPressed(),
@@ -181,7 +183,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     );
 
     return AppGlassCard(
-      padding: const EdgeInsets.all(AppTokens.space8),
+      padding: const EdgeInsets.all(AppTokens.space12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -195,54 +197,49 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                 sortChip,
               ],
             ),
-          const Gap(AppTokens.space6),
-          AppTabs<LedgerTypeFilter>(
-            value: filter.typeFilter,
-            scrollable: highScale,
-            onChanged: filterNotifier.setTypeFilter,
-            tabs: const [
-              AppTab(
-                value: LedgerTypeFilter.all,
-                child: Text(AppText.filterAllTypes),
-              ),
-              AppTab(
-                value: LedgerTypeFilter.borrower,
-                child: Text(AppText.tabBorrowers),
-              ),
-              AppTab(
-                value: LedgerTypeFilter.lender,
-                child: Text(AppText.tabLenders),
-              ),
-            ],
-          ),
-          const Gap(AppTokens.space6),
+          const Gap(AppTokens.space8),
           Wrap(
             spacing: AppTokens.space6,
-            runSpacing: AppTokens.space4,
+            runSpacing: AppTokens.space6,
             crossAxisAlignment: WrapCrossAlignment.center,
             alignment: WrapAlignment.spaceBetween,
             children: [
               Wrap(
                 spacing: AppTokens.space6,
-                runSpacing: AppTokens.space4,
+                runSpacing: AppTokens.space6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   _buildFilterChip(
-                    label: AppText.filterAllStatuses,
-                    selected: filter.statusFilter == LedgerStatusFilter.all,
-                    onPressed: () =>
-                        filterNotifier.setStatusFilter(LedgerStatusFilter.all),
+                    key: const Key('ledger_filter_borrowers'),
+                    label: AppText.tabBorrowers,
+                    selected: filter.typeFilter == LedgerTypeFilter.borrower,
+                    onPressed: () => filterNotifier
+                        .toggleTypeFilter(LedgerTypeFilter.borrower),
                   ),
                   _buildFilterChip(
+                    key: const Key('ledger_filter_lenders'),
+                    label: AppText.tabLenders,
+                    selected: filter.typeFilter == LedgerTypeFilter.lender,
+                    onPressed: () =>
+                        filterNotifier.toggleTypeFilter(LedgerTypeFilter.lender),
+                  ),
+                  const SizedBox(
+                    height: AppTokens.space16,
+                    child: VerticalDivider(width: AppTokens.space8),
+                  ),
+                  _buildFilterChip(
+                    key: const Key('ledger_filter_active'),
                     label: AppText.statusActive,
                     selected: filter.statusFilter == LedgerStatusFilter.active,
                     onPressed: () => filterNotifier
-                        .setStatusFilter(LedgerStatusFilter.active),
+                        .toggleStatusFilter(LedgerStatusFilter.active),
                   ),
                   _buildFilterChip(
+                    key: const Key('ledger_filter_settled'),
                     label: AppText.statusSettled,
                     selected: filter.statusFilter == LedgerStatusFilter.settled,
                     onPressed: () => filterNotifier
-                        .setStatusFilter(LedgerStatusFilter.settled),
+                        .toggleStatusFilter(LedgerStatusFilter.settled),
                   ),
                   if (highScale) sortChip,
                 ],
@@ -350,7 +347,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                   ),
                   sliver: SliverList.separated(
                     itemCount: rows.length,
-                    separatorBuilder: (_, _) => const Gap(AppTokens.space4),
+                    separatorBuilder: (_, _) => const Gap(AppTokens.space8),
                     itemBuilder: (context, index) {
                       final row = rows[index];
                       return RepaintBoundary(
@@ -459,24 +456,14 @@ class _LedgerRecordCard extends StatelessWidget {
                 row.hasRefundDue ? semantic.amber : colors.onSurfaceVariant,
           ),
         ),
+        const Gap(AppTokens.space2),
         Text(
           formatCurrency(row.primaryHeadlineAmount),
-          style: theme.textTheme.titleSmall?.copyWith(
+          style: theme.textTheme.titleMedium?.copyWith(
             color: amountColor,
             fontFeatures: AppTokens.tabularFigures,
           ),
         ),
-        const Gap(AppTokens.space2),
-        AppStatusBadge(isActive: isActive),
-        if (!isActive && isBorrower && rec.openLinkedLenderCount > 0) ...[
-          const Gap(AppTokens.space2),
-          AppBadge(
-            key: ValueKey('ledger_row_lender_open_${rec.id}'),
-            backgroundColor: semantic.amberContainer,
-            foregroundColor: semantic.amber,
-            child: const Text(AppText.badgeLenderOpen),
-          ),
-        ],
       ],
     );
 
@@ -493,7 +480,7 @@ class _LedgerRecordCard extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         key: ValueKey('ledger_row_${rec.id}'),
-        padding: const EdgeInsets.all(AppTokens.space8),
+        padding: const EdgeInsets.all(AppTokens.space12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -509,7 +496,7 @@ class _LedgerRecordCard extends StatelessWidget {
                     isBorrower: isBorrower,
                   ),
                 ),
-                const Gap(AppTokens.space10),
+                const Gap(AppTokens.space12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -520,10 +507,10 @@ class _LedgerRecordCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall,
                       ),
-                      const Gap(AppTokens.space2),
+                      const Gap(AppTokens.space4),
                       Wrap(
                         spacing: AppTokens.space6,
-                        runSpacing: AppTokens.space2,
+                        runSpacing: AppTokens.space4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           AppBadge(
@@ -539,32 +526,40 @@ class _LedgerRecordCard extends StatelessWidget {
                                   : AppText.ledgerTagBorrowed,
                             ),
                           ),
-                          Text(
-                            AppText.formatPartyAndTransactionId(
-                              rec.transactionId,
-                              row.partyDisplayId,
+                          AppStatusBadge(isActive: isActive),
+                          if (row.isPastEndDate)
+                            AppBadge(
+                              key: ValueKey('ledger_row_overdue_${rec.id}'),
+                              backgroundColor: colors.errorContainer,
+                              foregroundColor: colors.error,
+                              child: const Text(AppText.badgePastEndDateShort),
                             ),
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
+                          if (!isActive &&
+                              isBorrower &&
+                              rec.openLinkedLenderCount > 0)
+                            AppBadge(
+                              key: ValueKey('ledger_row_lender_open_${rec.id}'),
+                              backgroundColor: semantic.amberContainer,
+                              foregroundColor: semantic.amber,
+                              child: const Text(AppText.badgeLenderOpen),
                             ),
-                          ),
                         ],
                       ),
                     ],
                   ),
                 ),
                 if (!highScale) ...[
-                  const Gap(AppTokens.space8),
+                  const Gap(AppTokens.space12),
                   dueWidget,
                 ],
               ],
             ),
             if (row.linkedBorrowerTransactionId != null) ...[
-              const Gap(AppTokens.space6),
+              const Gap(AppTokens.space8),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: AppTokens.space8,
-                  vertical: AppTokens.space4,
+                  horizontal: AppTokens.space10,
+                  vertical: AppTokens.space6,
                 ),
                 decoration: BoxDecoration(
                   color: colors.primaryContainer.withValues(alpha: 0.45),
@@ -594,11 +589,11 @@ class _LedgerRecordCard extends StatelessWidget {
                 ),
               ),
             ],
-            const Gap(AppTokens.space4),
+            const Gap(AppTokens.space8),
             Container(
               padding: const EdgeInsets.symmetric(
-                horizontal: AppTokens.space10,
-                vertical: AppTokens.space6,
+                horizontal: AppTokens.space12,
+                vertical: AppTokens.space10,
               ),
               decoration: BoxDecoration(
                 color: colors.surfaceContainerLow,
@@ -611,8 +606,8 @@ class _LedgerRecordCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Wrap(
-                    spacing: AppTokens.space8,
-                    runSpacing: AppTokens.space2,
+                    spacing: AppTokens.space12,
+                    runSpacing: AppTokens.space4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Row(
@@ -642,13 +637,6 @@ class _LedgerRecordCard extends StatelessWidget {
                               : colors.onSurfaceVariant,
                         ),
                       ),
-                      if (row.isPastEndDate)
-                        AppBadge(
-                          key: ValueKey('ledger_row_overdue_${rec.id}'),
-                          backgroundColor: colors.errorContainer,
-                          foregroundColor: colors.error,
-                          child: const Text(AppText.badgePastEndDateShort),
-                        ),
                       if (row.period != null)
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -663,7 +651,7 @@ class _LedgerRecordCard extends StatelessWidget {
                               child: Text(
                                 AppText.formatLedgerPeriodSummary(row.period!),
                                 key: ValueKey('ledger_row_period_${rec.id}'),
-                                style: theme.textTheme.labelSmall?.copyWith(
+                                style: theme.textTheme.labelMedium?.copyWith(
                                   color: colors.primary,
                                   fontFeatures: AppTokens.tabularFigures,
                                 ),
@@ -673,10 +661,10 @@ class _LedgerRecordCard extends StatelessWidget {
                         ),
                     ],
                   ),
-                  const Gap(AppTokens.space2),
+                  const Gap(AppTokens.space6),
                   Wrap(
-                    spacing: AppTokens.space12,
-                    runSpacing: AppTokens.space2,
+                    spacing: AppTokens.space16,
+                    runSpacing: AppTokens.space4,
                     children: [
                       Text(
                         AppText.formatPrincipalSummary(row.totalPrincipal),
@@ -696,7 +684,7 @@ class _LedgerRecordCard extends StatelessWidget {
                         ),
                     ],
                   ),
-                  const Gap(AppTokens.space2),
+                  const Gap(AppTokens.space4),
                   Text(
                     AppText.formatLedgerInterestLine(
                       interestRateBp: rec.interestRate,
@@ -713,7 +701,7 @@ class _LedgerRecordCard extends StatelessWidget {
               ),
             ),
             if (highScale) ...[
-              const Gap(AppTokens.space6),
+              const Gap(AppTokens.space8),
               dueWidget,
             ],
           ],

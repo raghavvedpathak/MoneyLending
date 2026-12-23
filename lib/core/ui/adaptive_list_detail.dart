@@ -79,16 +79,35 @@ class _AdaptiveListDetailState extends State<AdaptiveListDetail> {
           color: theme.colorScheme.outlineVariant,
         ),
         Expanded(
-          child: selectedId == null
-              ? Center(
-                  child: Text(
-                    widget.emptyDetailMessage,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+          child: AnimatedSwitcher(
+            duration: AppTokens.durationFast,
+            switchInCurve: AppTokens.easeExpressive,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0.03, 0.0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: selectedId == null
+                ? Center(
+                    key: const ValueKey('adaptive_empty_detail'),
+                    child: Text(
+                      widget.emptyDetailMessage,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
+                  )
+                : KeyedSubtree(
+                    key: ValueKey('adaptive_detail_$selectedId'),
+                    child: widget.detailBuilder(context, selectedId),
                   ),
-                )
-              : widget.detailBuilder(context, selectedId),
+          ),
         ),
       ],
     );

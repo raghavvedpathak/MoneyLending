@@ -496,8 +496,10 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
     };
     final record = viewData?.record;
     final canEdit = record != null && record.status == RecordStatus.active;
-    final useStickyBottomActions =
-        widget.showAppBar && record != null && record.status.isActive;
+    final useStickyBottomActions = widget.showAppBar && record != null;
+    final highScale =
+        MediaQuery.textScalerOf(context).scale(AppTokens.space12) >
+            AppTokens.space16 + AppTokens.space2;
 
     Widget buildBody() {
       switch (viewState) {
@@ -811,71 +813,121 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                       value: formatCurrency(record.principalAmount),
                     ),
                     if (record.advances.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppTokens.space2),
-                        child: Text(
-                          AppText.formatAdvancesSummaryLine(
-                            summary.advancesTotal,
-                            record.advances.length,
-                          ),
-                          key: const Key('record_detail_advances_summary'),
-                          style: theme.textTheme.bodySmall,
+                      const Gap(AppTokens.space4),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppTokens.space10,
+                          vertical: AppTokens.space8,
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppTokens.space2,
+                        decoration: BoxDecoration(
+                          color: colors.partyContainer(
+                            isBorrower: record.type.isBorrower,
+                          ).withValues(alpha: 0.35),
+                          borderRadius:
+                              BorderRadius.circular(AppTokens.radius8),
                         ),
-                        child: Text(
-                          AppText.formatTotalPrincipalLine(
-                            summary.totalPrincipal,
-                          ),
-                          key: const Key('record_detail_total_principal'),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontFeatures: AppTokens.tabularFigures,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              AppText.formatAdvancesSummaryLine(
+                                summary.advancesTotal,
+                                record.advances.length,
+                              ),
+                              key: const Key('record_detail_advances_summary'),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            const Gap(AppTokens.space2),
+                            Text(
+                              AppText.formatTotalPrincipalLine(
+                                summary.totalPrincipal,
+                              ),
+                              key: const Key('record_detail_total_principal'),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontFeatures: AppTokens.tabularFigures,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
-                    Padding(
+                    const Gap(AppTokens.space6),
+                    Container(
+                      width: double.infinity,
                       padding: const EdgeInsets.symmetric(
-                        vertical: AppTokens.space2,
+                        horizontal: AppTokens.space10,
+                        vertical: AppTokens.space8,
                       ),
-                      child: Text(
-                        AppText.formatInterestPerMonth(
-                          record.interestRate,
-                          monthlyInterest,
-                        ),
-                        style: theme.textTheme.bodySmall,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(AppTokens.radius8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (data.recordPeriod case final rp?) ...[
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  AppIcons.schedule,
+                                  size: AppTokens.iconSizeSmall,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                const Gap(AppTokens.space6),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        AppText.formatPeriodLine(
+                                          rp.opening,
+                                          hasAdvances: rp.hasAdvances,
+                                        ),
+                                        key: const Key(
+                                          'record_detail_period_line',
+                                        ),
+                                        style:
+                                            theme.textTheme.labelMedium?.copyWith(
+                                          color: theme.colorScheme.primary,
+                                          fontFeatures:
+                                              AppTokens.tabularFigures,
+                                        ),
+                                      ),
+                                      const Gap(AppTokens.space2),
+                                      Text(
+                                        AppText.formatInterestChargedFor(
+                                          rp.openingHalfMonths,
+                                        ),
+                                        key: const Key(
+                                          'record_detail_charged_months_line',
+                                        ),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                          color: theme
+                                              .colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Gap(AppTokens.space4),
+                          ],
+                          Text(
+                            AppText.formatInterestPerMonth(
+                              record.interestRate,
+                              monthlyInterest,
+                            ),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                     ),
-                    if (data.recordPeriod case final rp?) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppTokens.space2),
-                        child: Text(
-                          AppText.formatPeriodLine(
-                            rp.opening,
-                            hasAdvances: rp.hasAdvances,
-                          ),
-                          key: const Key('record_detail_period_line'),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppTokens.space2,
-                        ),
-                        child: Text(
-                          AppText.formatInterestChargedFor(
-                            rp.openingHalfMonths,
-                          ),
-                          key: const Key('record_detail_charged_months_line'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
+                    const Gap(AppTokens.space4),
                     _SummaryRow(
                       label: labels.interestLabel,
                       value: formatCurrency(fin.totalInterest),
@@ -1307,67 +1359,117 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
               ],
 
               // Advances List (D92, D100)
-              if (data.sortedAdvancesDesc.isNotEmpty) ...[
-                Text(
-                  AppText.formatAdvancesHeading(data.sortedAdvancesDesc.length),
-                  style: theme.textTheme.titleSmall,
+              if (isActive || data.sortedAdvancesDesc.isNotEmpty) ...[
+                Wrap(
+                  spacing: AppTokens.space8,
+                  runSpacing: AppTokens.space4,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      AppText.formatAdvancesHeading(
+                        data.sortedAdvancesDesc.length,
+                      ),
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    if (isActive)
+                      AppButton.tonal(
+                        key: const Key('record_detail_inline_add_advance_btn'),
+                        size: AppButtonSize.sm,
+                        leading: const Icon(
+                          AppIcons.add,
+                          size: AppTokens.iconSizeSmall,
+                        ),
+                        onPressed: () => AddAdvanceDialog.show(
+                          context,
+                          record: record,
+                          today: data.today,
+                        ),
+                        child: Text(labels.advanceActionLabel),
+                      ),
+                  ],
                 ),
                 const Gap(AppTokens.space8),
-                for (final adv in data.sortedAdvancesDesc) ...[
+                if (data.sortedAdvancesDesc.isEmpty)
                   AppGlassCard(
-                    key: ValueKey('advance_row_${adv.id}'),
-                    padding: EdgeInsets.zero,
-                    child: AppListTile(
-                      leading: AppIconBadge(
-                        icon: AppIcons.add,
-                        size: AppTokens.space40,
-                        backgroundColor: colors.partyContainer(
-                          isBorrower: record.type.isBorrower,
+                    tonal: true,
+                    padding: const EdgeInsets.all(AppTokens.space12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppText.noAdvancesYet,
+                          style: theme.textTheme.labelMedium,
                         ),
-                        foregroundColor: colors.partyAccent(
-                          isBorrower: record.type.isBorrower,
+                        const Gap(AppTokens.space2),
+                        Text(
+                          record.type.isBorrower
+                              ? AppText.advancesEmptyHintBorrower
+                              : AppText.advancesEmptyHintLender,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                      title: Text(
-                        AppText.formatAdvanceRowHeader(
-                          adv.advanceId,
-                          adv.date,
-                          adv.amount,
-                        ),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontFeatures: AppTokens.tabularFigures,
-                        ),
-                      ),
-                      subtitle: Text(
-                        [
-                          if (data.advancePeriodById[adv.advanceId] case final ap?)
-                            AppText.formatAdvancePeriodLine(
-                              ap.period,
-                              ap.halfMonths,
-                            ),
-                          if (adv.notes != null && adv.notes!.isNotEmpty)
-                            adv.notes!,
-                        ].join('\n'),
-                      ),
-                      trailing: isActive
-                          ? AppTooltip(
-                              builder: (_) =>
-                                  const Text(AppText.tooltipDeleteAdvance),
-                              child: AppIconButton.ghost(
-                                key: ValueKey('delete_advance_btn_${adv.id}'),
-                                icon: const Icon(
-                                  AppIcons.delete,
-                                  size: AppTokens.iconSizeSmall,
-                                ),
-                                onPressed: () =>
-                                    _handleDeleteAdvance(context, data, adv),
-                              ),
-                            )
-                          : null,
+                      ],
                     ),
-                  ),
-                  const Gap(AppTokens.space6),
-                ],
+                  )
+                else
+                  for (final adv in data.sortedAdvancesDesc) ...[
+                    AppGlassCard(
+                      key: ValueKey('advance_row_${adv.id}'),
+                      padding: EdgeInsets.zero,
+                      child: AppListTile(
+                        leading: AppIconBadge(
+                          icon: AppIcons.add,
+                          size: AppTokens.space40,
+                          backgroundColor: colors.partyContainer(
+                            isBorrower: record.type.isBorrower,
+                          ),
+                          foregroundColor: colors.partyAccent(
+                            isBorrower: record.type.isBorrower,
+                          ),
+                        ),
+                        title: Text(
+                          AppText.formatAdvanceRowHeader(
+                            adv.advanceId,
+                            adv.date,
+                            adv.amount,
+                          ),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontFeatures: AppTokens.tabularFigures,
+                          ),
+                        ),
+                        subtitle: Text(
+                          [
+                            if (data.advancePeriodById[adv.advanceId]
+                                case final ap?)
+                              AppText.formatAdvancePeriodLine(
+                                ap.period,
+                                ap.halfMonths,
+                              ),
+                            if (adv.notes != null && adv.notes!.isNotEmpty)
+                              adv.notes!,
+                          ].join('\n'),
+                        ),
+                        trailing: isActive
+                            ? AppTooltip(
+                                builder: (_) =>
+                                    const Text(AppText.tooltipDeleteAdvance),
+                                child: AppIconButton.ghost(
+                                  key: ValueKey('delete_advance_btn_${adv.id}'),
+                                  icon: const Icon(
+                                    AppIcons.delete,
+                                    size: AppTokens.iconSizeSmall,
+                                  ),
+                                  onPressed: () =>
+                                      _handleDeleteAdvance(context, data, adv),
+                                ),
+                              )
+                            : null,
+                      ),
+                    ),
+                    const Gap(AppTokens.space6),
+                  ],
                 const Gap(AppTokens.space16),
               ],
 
@@ -1560,7 +1662,8 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
               Text(
                 AppText.formatRecordPlaceholder(record.id),
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+                  color: theme.colorScheme.onSurfaceVariant
+                      .withValues(alpha: 0.55),
                 ),
               ),
             ],
@@ -1627,45 +1730,93 @@ class _RecordDetailScreenState extends ConsumerState<RecordDetailScreen> {
                     horizontal: AppTokens.space16,
                     vertical: AppTokens.space12,
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AppButton(
-                          key: const Key('record_detail_add_payment_btn'),
-                          onPressed: () => PaymentModal.show(
-                            context,
-                            record: viewData!.record,
-                            today: viewData.today,
-                          ),
-                          leading: const Icon(
-                            AppIcons.add,
-                            size: AppTokens.iconSizeSmall,
-                          ),
-                          child: const Text(
-                            AppText.actionAddPayment,
-                            softWrap: true,
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                      const Gap(AppTokens.space12),
-                      Expanded(
-                        child: AppButton.outline(
-                          key: const Key('record_detail_settle_btn'),
-                          onPressed: () => _handleSettle(context, viewData!),
-                          leading: const Icon(
-                            AppIcons.check,
-                            size: AppTokens.iconSizeSmall,
-                          ),
-                          child: const Text(
-                            AppText.actionSettle,
-                            softWrap: true,
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: () {
+                    final firstAction = viewData!.record.status.isActive
+                        ? AppButton(
+                            key: const Key('record_detail_add_payment_btn'),
+                            onPressed: () => PaymentModal.show(
+                              context,
+                              record: viewData.record,
+                              today: viewData.today,
+                            ),
+                            leading: const Icon(
+                              AppIcons.add,
+                              size: AppTokens.iconSizeSmall,
+                            ),
+                            child: const Text(
+                              AppText.actionAddPayment,
+                              softWrap: true,
+                              textAlign: TextAlign.center,
+                            ),
+                          )
+                        : AppButton.outline(
+                            key: const Key('record_detail_reopen_btn'),
+                            onPressed: () =>
+                                _handleReopen(context, viewData.record),
+                            leading: const Icon(
+                              AppIcons.history,
+                              size: AppTokens.iconSizeSmall,
+                            ),
+                            child: const Text(
+                              AppText.actionReopen,
+                              softWrap: true,
+                              textAlign: TextAlign.center,
+                            ),
+                          );
+                    final secondAction = viewData.record.status.isActive
+                        ? AppButton.outline(
+                            key: const Key('record_detail_settle_btn'),
+                            onPressed: () => _handleSettle(context, viewData),
+                            leading: const Icon(
+                              AppIcons.check,
+                              size: AppTokens.iconSizeSmall,
+                            ),
+                            child: const Text(
+                              AppText.actionSettle,
+                              softWrap: true,
+                              textAlign: TextAlign.center,
+                            ),
+                          )
+                        : AppButton(
+                            key: const Key(
+                              'record_detail_settlement_receipt_btn',
+                            ),
+                            onPressed: _isExportingPdf
+                                ? null
+                                : () => _handlePrintSettlementReceipt(
+                                      context,
+                                      viewData.record,
+                                      viewData: viewData,
+                                    ),
+                            leading: const Icon(
+                              AppIcons.pdf,
+                              size: AppTokens.iconSizeSmall,
+                            ),
+                            child: const Text(
+                              AppText.actionSettlementReceiptPdf,
+                              softWrap: true,
+                              textAlign: TextAlign.center,
+                            ),
+                          );
+                    if (highScale) {
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          firstAction,
+                          const Gap(AppTokens.space8),
+                          secondAction,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: firstAction),
+                        const Gap(AppTokens.space12),
+                        Expanded(child: secondAction),
+                      ],
+                    );
+                  }(),
                 ),
               ),
             )

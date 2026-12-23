@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/domain/party.dart';
 import '../../../core/domain/photo_store.dart';
+import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
 import '../../../core/ui/app_text.dart';
@@ -108,45 +109,73 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                         size: AppTokens.iconSizeSmall,
                       ),
                       onPressed: () => AddEditBorrowerDialog.show(context),
-                      child: const Text(AppText.actionNew),
+                      child: const Text(AppText.reportColBorrower),
                     ),
                   ],
                 ),
                 const Gap(AppTokens.space8),
                 Wrap(
-                  spacing: AppTokens.space8,
+                  spacing: AppTokens.space6,
                   runSpacing: AppTokens.space4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   alignment: WrapAlignment.spaceBetween,
                   children: [
-                    FilterChip(
-                      key: const Key('borrowers_sort_toggle_chip'),
-                      avatar: const Icon(
-                        AppIcons.history,
-                        size: AppTokens.iconSizeSmall,
-                      ),
-                      label: Text(
-                        filter.newestFirst
-                            ? AppText.sortNewestToOldest
-                            : AppText.sortOldestToNewest,
-                      ),
-                      selected: false,
-                      onSelected: (_) => filterNotifier.toggleSortOrder(),
-                      showCheckmark: false,
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppTokens.space6,
-                        vertical: AppTokens.space2,
-                      ),
-                      labelPadding: const EdgeInsets.symmetric(
-                        horizontal: AppTokens.space4,
-                      ),
+                    Wrap(
+                      spacing: AppTokens.space6,
+                      runSpacing: AppTokens.space4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        FilterChip(
+                          key: const Key('borrowers_sort_toggle_chip'),
+                          avatar: const Icon(
+                            AppIcons.sort,
+                            size: AppTokens.iconSizeSmall,
+                          ),
+                          label: Text(
+                            filter.newestFirst
+                                ? AppText.sortNewestToOldest
+                                : AppText.sortOldestToNewest,
+                          ),
+                          selected: false,
+                          onSelected: (_) => filterNotifier.toggleSortOrder(),
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space6,
+                            vertical: AppTokens.space2,
+                          ),
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space4,
+                          ),
+                        ),
+                        FilterChip(
+                          key: const Key('borrowers_active_only_chip'),
+                          label: const Text(AppText.filterActiveOnly),
+                          selected: filter.activeOnly,
+                          onSelected: (_) => filterNotifier.toggleActiveOnly(),
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space6,
+                            vertical: AppTokens.space2,
+                          ),
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space4,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      AppText.formatBorrowerCount(totalCount),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
+                    AppBadge.secondary(
+                      child: Text(
+                        AppText.formatBorrowerCount(totalCount),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
                       ),
                     ),
                   ],
@@ -172,6 +201,17 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                         : AppText.formatNoBorrowersMatched(
                             filter.searchQuery.trim(),
                           ),
+                    action: filter.hasActiveFilters
+                        ? AppButton.tonal(
+                            key: const Key('borrowers_clear_filters_btn'),
+                            size: AppButtonSize.sm,
+                            onPressed: () {
+                              _searchController.clear();
+                              filterNotifier.clearFilters();
+                            },
+                            child: const Text(AppText.actionClearFilters),
+                          )
+                        : null,
                   )
                 : ListView.separated(
                     padding: EdgeInsets.fromLTRB(
@@ -186,6 +226,10 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                       final row = data.rows[index];
                       final b = row.borrower;
                       final isSelected = b.id == widget.selectedBorrowerId;
+                      final hasActive = row.activeCount > 0;
+                      final highScale = MediaQuery.textScalerOf(context)
+                              .scale(AppTokens.space12) >
+                          AppTokens.space16 + AppTokens.space2;
 
                       final String dateSpanLabel;
                       if (row.latestDate != null && row.firstDate != null) {
@@ -200,6 +244,30 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                             AppText.formatPartyAddedDate(row.createdDate);
                       }
 
+                      final dueWidget = hasActive
+                          ? Column(
+                              crossAxisAlignment: highScale
+                                  ? CrossAxisAlignment.start
+                                  : CrossAxisAlignment.end,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  AppText.partyActiveDueLabel,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                                Text(
+                                  formatCurrency(row.activeDue),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: semantic.borrowerAccent,
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : null;
+
                       return RepaintBoundary(
                         child: AppGlassCard(
                           padding: EdgeInsets.zero,
@@ -207,92 +275,147 @@ class _BorrowerListScreenState extends ConsumerState<BorrowerListScreen> {
                               ? colors.primary
                               : semantic.partyBorder(
                                   isBorrower: true,
-                                  alpha: 0.22,
+                                  alpha: hasActive ? 0.28 : 0.16,
                                 ),
-                          child: AppListTile(
+                          onTap: () => openDetail(
+                            context,
+                            AppRoute.borrowerDetail(b.id),
+                          ),
+                          child: Padding(
                             key: ValueKey('borrower_row_${b.id}'),
-                            selected: isSelected,
-                            leading: BorrowerThumbnailAvatar(
-                              borrower: b,
-                              photoStore: photoStore,
-                            ),
-                            title: Text(
-                              b.name,
-                              style: theme.textTheme.titleSmall,
-                            ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            padding: const EdgeInsets.all(AppTokens.space12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(
-                                  AppText.formatPartyIdWithPhone(
-                                    b.displayId,
-                                    b.phone,
-                                  ),
-                                ),
-                                Text(
-                                  dateSpanLabel,
-                                  key: ValueKey('borrower_row_dates_${b.id}'),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                                if (row.activeCount > 0) ...[
-                                  const Gap(AppTokens.space4),
-                                  Wrap(
-                                    spacing: AppTokens.space6,
-                                    runSpacing: AppTokens.space4,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      AppBadge(
-                                        backgroundColor:
-                                            semantic.borrowerContainer,
-                                        foregroundColor:
-                                            semantic.borrowerAccent,
-                                        child: Text(
-                                          AppText.formatPartyActiveDue(
-                                            row.activeCount,
-                                            row.activeDue,
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    BorrowerThumbnailAvatar(
+                                      borrower: b,
+                                      photoStore: photoStore,
+                                    ),
+                                    const Gap(AppTokens.space12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            b.name,
+                                            maxLines: highScale ? 2 : 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.titleSmall,
                                           ),
+                                          const Gap(AppTokens.space2),
+                                          Text(
+                                            AppText.formatPartyIdWithPhone(
+                                              b.displayId,
+                                              b.phone,
+                                            ),
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (!highScale && dueWidget != null) ...[
+                                      const Gap(AppTokens.space8),
+                                      dueWidget,
+                                    ],
+                                    const Gap(AppTokens.space4),
+                                    AppTooltip(
+                                      builder: (_) => const Text(
+                                        AppText.tooltipEditBorrower,
+                                      ),
+                                      child: AppIconButton.ghost(
+                                        key: ValueKey('borrower_edit_${b.id}'),
+                                        icon: const Icon(
+                                          AppIcons.edit,
+                                          size: AppTokens.iconSizeSmall,
+                                        ),
+                                        onPressed: () =>
+                                            AddEditBorrowerDialog.show(
+                                          context,
+                                          borrower: b,
                                         ),
                                       ),
+                                    ),
+                                  ],
+                                ),
+                                if (highScale && dueWidget != null) ...[
+                                  const Gap(AppTokens.space6),
+                                  dueWidget,
+                                ],
+                                const Gap(AppTokens.space8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppTokens.space10,
+                                    vertical: AppTokens.space8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.surfaceContainerLow,
+                                    borderRadius: BorderRadius.circular(
+                                      AppTokens.radius12,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
                                       Text(
-                                        AppText.formatBorrowerActiveInterest(
-                                          row.activeInterest,
-                                        ),
+                                        dateSpanLabel,
                                         key: ValueKey(
-                                          'borrower_row_interest_${b.id}',
+                                          'borrower_row_dates_${b.id}',
                                         ),
                                         style:
                                             theme.textTheme.bodySmall?.copyWith(
                                           color: colors.onSurfaceVariant,
-                                          fontFeatures:
-                                              AppTokens.tabularFigures,
                                         ),
                                       ),
+                                      if (hasActive) ...[
+                                        const Gap(AppTokens.space4),
+                                        Wrap(
+                                          spacing: AppTokens.space8,
+                                          runSpacing: AppTokens.space4,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: [
+                                            AppBadge(
+                                              backgroundColor:
+                                                  semantic.borrowerContainer,
+                                              foregroundColor:
+                                                  semantic.borrowerAccent,
+                                              child: Text(
+                                                AppText.formatPartyActiveDue(
+                                                  row.activeCount,
+                                                  row.activeDue,
+                                                ),
+                                              ),
+                                            ),
+                                            Text(
+                                              AppText
+                                                  .formatBorrowerActiveInterest(
+                                                row.activeInterest,
+                                              ),
+                                              key: ValueKey(
+                                                'borrower_row_interest_${b.id}',
+                                              ),
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                                fontFeatures:
+                                                    AppTokens.tabularFigures,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
                                     ],
                                   ),
-                                ],
+                                ),
                               ],
-                            ),
-                            trailing: AppTooltip(
-                              builder: (_) =>
-                                  const Text(AppText.tooltipEditBorrower),
-                              child: AppIconButton.ghost(
-                                key: ValueKey('borrower_edit_${b.id}'),
-                                icon: const Icon(
-                                  AppIcons.edit,
-                                  size: AppTokens.iconSizeSmall,
-                                ),
-                                onPressed: () => AddEditBorrowerDialog.show(
-                                  context,
-                                  borrower: b,
-                                ),
-                              ),
-                            ),
-                            onTap: () => openDetail(
-                              context,
-                              AppRoute.borrowerDetail(b.id),
                             ),
                           ),
                         ),

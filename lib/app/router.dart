@@ -52,7 +52,12 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
     initialLocation: initialLocation,
     routes: [
       // Stateful shell for the tabs (Dashboard, Ledger, Borrowers & Lenders, Reports, Settings)
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
+        navigatorContainerBuilder: (context, navigationShell, children) =>
+            _AnimatedBranchContainer(
+          currentIndex: navigationShell.currentIndex,
+          children: children,
+        ),
         builder: (context, state, navigationShell) {
           return _AppShellScaffold(
             navigationShell: navigationShell,
@@ -201,8 +206,8 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
                     path: AppRoute.overdueSubPattern,
                     pageBuilder: (context, state) => CustomTransitionPage<void>(
                       key: state.pageKey,
-                      transitionDuration: AppTokens.durationMedium,
-                      reverseTransitionDuration: AppTokens.durationFast,
+                      transitionDuration: AppTokens.durationRouteEnter,
+                      reverseTransitionDuration: AppTokens.durationRouteExit,
                       transitionsBuilder: buildSmoothRouteTransition,
                       child: const _ReportsOverdueRouteAdapter(),
                     ),
@@ -223,8 +228,8 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
                     path: AppRoute.itemRatesSubPattern,
                     pageBuilder: (context, state) => CustomTransitionPage<void>(
                       key: state.pageKey,
-                      transitionDuration: AppTokens.durationMedium,
-                      reverseTransitionDuration: AppTokens.durationFast,
+                      transitionDuration: AppTokens.durationRouteEnter,
+                      reverseTransitionDuration: AppTokens.durationRouteExit,
                       transitionsBuilder: buildSmoothRouteTransition,
                       child: const ItemRatesScreen(),
                     ),
@@ -233,8 +238,8 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
                     path: AppRoute.auditLogSubPattern,
                     pageBuilder: (context, state) => CustomTransitionPage<void>(
                       key: state.pageKey,
-                      transitionDuration: AppTokens.durationMedium,
-                      reverseTransitionDuration: AppTokens.durationFast,
+                      transitionDuration: AppTokens.durationRouteEnter,
+                      reverseTransitionDuration: AppTokens.durationRouteExit,
                       transitionsBuilder: buildSmoothRouteTransition,
                       child: const AuditLogScreen(),
                     ),
@@ -243,8 +248,8 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
                     path: AppRoute.dataCheckSubPattern,
                     pageBuilder: (context, state) => CustomTransitionPage<void>(
                       key: state.pageKey,
-                      transitionDuration: AppTokens.durationMedium,
-                      reverseTransitionDuration: AppTokens.durationFast,
+                      transitionDuration: AppTokens.durationRouteEnter,
+                      reverseTransitionDuration: AppTokens.durationRouteExit,
                       transitionsBuilder: buildSmoothRouteTransition,
                       child: const DataCheckScreen(),
                     ),
@@ -264,8 +269,8 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
           final id = state.pathParameters['id']!;
           return CustomTransitionPage<void>(
             key: state.pageKey,
-            transitionDuration: AppTokens.durationMedium,
-            reverseTransitionDuration: AppTokens.durationFast,
+            transitionDuration: AppTokens.durationRouteEnter,
+            reverseTransitionDuration: AppTokens.durationRouteExit,
             transitionsBuilder: buildSmoothRouteTransition,
             child: _RootDetailResizeWrapper(
               extra: state.extra,
@@ -281,8 +286,8 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
           final id = state.pathParameters['id']!;
           return CustomTransitionPage<void>(
             key: state.pageKey,
-            transitionDuration: AppTokens.durationMedium,
-            reverseTransitionDuration: AppTokens.durationFast,
+            transitionDuration: AppTokens.durationRouteEnter,
+            reverseTransitionDuration: AppTokens.durationRouteExit,
             transitionsBuilder: buildSmoothRouteTransition,
             child: _RootDetailResizeWrapper(
               extra: state.extra,
@@ -298,8 +303,8 @@ GoRouter createAppRouter({String initialLocation = AppRoute.dashboardPattern}) {
           final id = state.pathParameters['id']!;
           return CustomTransitionPage<void>(
             key: state.pageKey,
-            transitionDuration: AppTokens.durationMedium,
-            reverseTransitionDuration: AppTokens.durationFast,
+            transitionDuration: AppTokens.durationRouteEnter,
+            reverseTransitionDuration: AppTokens.durationRouteExit,
             transitionsBuilder: buildSmoothRouteTransition,
             child: _RootDetailResizeWrapper(
               extra: state.extra,
@@ -948,26 +953,33 @@ class _PartiesTabScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isCompact = windowClassOf(context).isCompact;
     return Scaffold(
       appBar: AppBar(
         title: const Text(AppText.tabBorrowersAndLenders),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: AppTokens.space8),
-            child: AppButton.ghost(
+            padding: const EdgeInsets.only(right: AppTokens.space12),
+            child: AppButton.tonal(
               size: AppButtonSize.sm,
-              leading: const Icon(Icons.add_rounded, size: 18),
+              leading: const Icon(
+                AppIcons.add,
+                size: AppTokens.iconSizeSmall,
+              ),
               onPressed: () => showNewRecordTypeMenuAndSheet(context),
-              child: const Text(AppText.actionNewRecord),
+              child: Text(
+                isCompact ? AppText.actionNew : AppText.actionNewRecord,
+              ),
             ),
           ),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
+          preferredSize: const Size.fromHeight(AppTokens.elevation1),
           child: Divider(
-            height: 1,
-            thickness: 1,
+            height: AppTokens.elevation1,
+            thickness: AppTokens.elevation1,
             color: colors.outlineVariant,
           ),
         ),
@@ -1111,6 +1123,95 @@ class _ReportsOverdueRouteAdapter extends ConsumerWidget {
         openOnOverdue: true,
         onBack: handleBack,
       ),
+    );
+  }
+}
+
+/// GPU-smooth directional transition container for top-level shell branches
+/// that preserves each branch's navigator state and scroll offsets while
+/// keeping inactive tabs strictly `Offstage` (Skia & widget-test safe).
+class _AnimatedBranchContainer extends StatefulWidget {
+  const _AnimatedBranchContainer({
+    required this.currentIndex,
+    required this.children,
+  });
+
+  final int currentIndex;
+  final List<Widget> children;
+
+  @override
+  State<_AnimatedBranchContainer> createState() =>
+      _AnimatedBranchContainerState();
+}
+
+class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late Animation<double> _curved;
+  int _direction = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: AppTokens.durationFast,
+      value: 1.0,
+    );
+    _curved = CurvedAnimation(
+      parent: _controller,
+      curve: AppTokens.easeExpressive,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedBranchContainer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.currentIndex != oldWidget.currentIndex) {
+      _direction = widget.currentIndex > oldWidget.currentIndex ? 1 : -1;
+      _controller.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final slideTween = Tween<Offset>(
+      begin: Offset(0.04 * _direction, 0.0),
+      end: Offset.zero,
+    );
+    final scaleTween = Tween<double>(begin: 0.988, end: 1.0);
+
+    return IndexedStack(
+      index: widget.currentIndex,
+      children: [
+        for (var i = 0; i < widget.children.length; i++)
+          () {
+            final isActive = i == widget.currentIndex;
+            return SlideTransition(
+              position: isActive
+                  ? slideTween.animate(_curved)
+                  : const AlwaysStoppedAnimation<Offset>(Offset.zero),
+              child: ScaleTransition(
+                scale: isActive
+                    ? scaleTween.animate(_curved)
+                    : const AlwaysStoppedAnimation<double>(1.0),
+                child: Offstage(
+                  offstage: !isActive,
+                  child: TickerMode(
+                    enabled: isActive,
+                    child: widget.children[i],
+                  ),
+                ),
+              ),
+            );
+          }(),
+      ],
     );
   }
 }

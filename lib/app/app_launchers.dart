@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/domain/party_option.dart';
 import '../core/navigation/entry_callbacks.dart';
+import '../core/ui/app_ui.dart';
 import '../features/borrowers/ui/add_edit_borrower_dialog.dart';
 import '../features/lenders/ui/add_edit_lender_dialog.dart';
 import '../features/record_entry/ui/add_edit_record_sheet.dart';
@@ -18,12 +19,14 @@ void ensureAppLaunchersRegistered() {
   if (_launchersRegistered) return;
   _launchersRegistered = true;
 
-  AppEntryCallbacks.openRecordSheet = (context, {recordId, initialType}) =>
-      AddEditRecordBottomSheet.show(
-        context,
-        recordId: recordId,
-        initialType: initialType,
-      );
+  AppEntryCallbacks.openRecordSheet =
+      (context, {recordId, initialType, initialPartyId}) =>
+          AddEditRecordBottomSheet.show(
+            context,
+            recordId: recordId,
+            initialType: initialType,
+            initialPartyId: initialPartyId,
+          );
 
   AppEntryCallbacks.createBorrower = (context) async {
     final created = await AddEditBorrowerDialog.show(context);
@@ -54,6 +57,11 @@ void ensureAppLaunchersRegistered() {
 
   AppEntryCallbacks.openItemRates = (context) =>
       Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => const ItemRatesScreen()),
+        PageRouteBuilder<void>(
+          transitionDuration: AppTokens.durationRouteEnter,
+          reverseTransitionDuration: AppTokens.durationRouteExit,
+          pageBuilder: (ctx, _, _) => const ItemRatesScreen(),
+          transitionsBuilder: buildSmoothRouteTransition,
+        ),
       );
 }

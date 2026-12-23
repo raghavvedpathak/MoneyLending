@@ -202,6 +202,15 @@ abstract final class AppText {
   static const String ledgerDueRefundLabel = 'Refund due';
   static const String ledgerEmptyNoRecordsSubtitle =
       'Tap New to create your first lending or borrowing record.';
+  static const String filterActiveOnly = 'Active only';
+  static const String partyActiveDueLabel = 'Active due';
+  static const String actionLendMoney = 'Lend money';
+  static const String actionBorrowMoney = 'Borrow money';
+  static const String noAdvancesYet = 'No additional advances yet';
+  static const String advancesEmptyHintBorrower =
+      'Need to lend more against this record? Tap Add advance above.';
+  static const String advancesEmptyHintLender =
+      'Borrowed more under this same record? Tap Borrow more above.';
 
   static String formatRecordCount(int count) =>
       '$count ${count == 1 ? 'record' : 'records'}';
@@ -2046,6 +2055,13 @@ abstract final class AppText {
     badgePastEndDateShort,
     ledgerDueRefundLabel,
     ledgerEmptyNoRecordsSubtitle,
+    filterActiveOnly,
+    partyActiveDueLabel,
+    actionLendMoney,
+    actionBorrowMoney,
+    noAdvancesYet,
+    advancesEmptyHintBorrower,
+    advancesEmptyHintLender,
   ];
 }
 

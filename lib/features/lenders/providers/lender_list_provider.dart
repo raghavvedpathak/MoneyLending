@@ -13,18 +13,25 @@ class LenderListFilterState {
   const LenderListFilterState({
     this.searchQuery = '',
     this.newestFirst = true,
+    this.activeOnly = false,
   });
 
   final String searchQuery;
   final bool newestFirst;
+  final bool activeOnly;
+
+  bool get hasActiveFilters =>
+      activeOnly || searchQuery.trim().isNotEmpty;
 
   LenderListFilterState copyWith({
     String? searchQuery,
     bool? newestFirst,
+    bool? activeOnly,
   }) {
     return LenderListFilterState(
       searchQuery: searchQuery ?? this.searchQuery,
       newestFirst: newestFirst ?? this.newestFirst,
+      activeOnly: activeOnly ?? this.activeOnly,
     );
   }
 }
@@ -38,6 +45,12 @@ class LenderListFilterNotifier extends Notifier<LenderListFilterState> {
 
   void toggleSortOrder() =>
       state = state.copyWith(newestFirst: !state.newestFirst);
+
+  void toggleActiveOnly() =>
+      state = state.copyWith(activeOnly: !state.activeOnly);
+
+  void clearFilters() =>
+      state = LenderListFilterState(newestFirst: state.newestFirst);
 }
 
 final lenderListFilterProvider =
@@ -149,20 +162,20 @@ final lenderListProvider = Provider<UiState<LenderListViewData>>((ref) {
     UiError<List<LenderRowViewData>>(:final message) => UiState.error(message),
     UiSuccess<List<LenderRowViewData>>(data: final allRows) => () {
         final query = filter.searchQuery.trim().toLowerCase();
-        final filtered = query.isEmpty
-            ? List<LenderRowViewData>.from(allRows)
-            : [
-                for (final row in allRows)
-                  if (row.lender.name.toLowerCase().contains(query) ||
-                      row.lender.displayId.toLowerCase().contains(query) ||
-                      (row.lender.phone?.toLowerCase().contains(query) ??
-                          false) ||
-                      (row.lender.institutionDetails
-                              ?.toLowerCase()
-                              .contains(query) ??
-                          false))
-                    row,
-              ];
+        final filtered = [
+          for (final row in allRows)
+            if ((!filter.activeOnly || row.activeCount > 0) &&
+                (query.isEmpty ||
+                    row.lender.name.toLowerCase().contains(query) ||
+                    row.lender.displayId.toLowerCase().contains(query) ||
+                    (row.lender.phone?.toLowerCase().contains(query) ??
+                        false) ||
+                    (row.lender.institutionDetails
+                            ?.toLowerCase()
+                            .contains(query) ??
+                        false)))
+              row,
+        ];
 
         DateOnly activityDateFor(LenderRowViewData r) =>
             r.latestDate ?? r.createdDate;

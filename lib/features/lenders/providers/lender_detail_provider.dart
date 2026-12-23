@@ -8,6 +8,7 @@ import '../../../core/domain/date_only.dart';
 import '../../../core/domain/financials.dart';
 import '../../../core/domain/ledger_record.dart';
 import '../../../core/domain/party.dart';
+import '../../../core/domain/period.dart';
 import '../../../core/domain/record_type.dart';
 import '../../../core/domain/risk.dart';
 import '../../../core/engine/ledger_engine.dart';
@@ -23,6 +24,10 @@ class LenderRecordRowData {
     required this.profitState,
     required this.showRefundBanner,
     required this.showFullySettledBanner,
+    this.period,
+    this.isPastEndDate = false,
+    this.totalPaid = Money.zero,
+    this.hasPaid = false,
     this.linkedBorrowerLabel,
   });
 
@@ -33,6 +38,10 @@ class LenderRecordRowData {
   final ProfitState profitState;
   final bool showRefundBanner;
   final bool showFullySettledBanner;
+  final RecordPeriod? period;
+  final bool isPastEndDate;
+  final Money totalPaid;
+  final bool hasPaid;
   final String? linkedBorrowerLabel;
 }
 
@@ -183,6 +192,11 @@ final lenderDetailDataProvider =
           profitState: profitState,
           showRefundBanner: fin.overpaymentAmount > Money.zero,
           showFullySettledBanner: summary.isFullySettledByExistingPayments,
+          period: getRecordPeriod(rec, today),
+          isPastEndDate:
+              rec.status.isActive && rec.endDate != null && today > rec.endDate!,
+          totalPaid: fin.totalPaid,
+          hasPaid: fin.totalPaid > Money.zero,
           linkedBorrowerLabel: linkedLabel,
         ),
       );

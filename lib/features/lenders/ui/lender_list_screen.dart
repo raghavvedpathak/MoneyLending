@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/domain/enums.dart';
+import '../../../core/format/format.dart';
 import '../../../core/navigation/app_route.dart';
 import '../../../core/navigation/navigation_helpers.dart';
 import '../../../core/ui/app_text.dart';
@@ -105,45 +106,73 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                         size: AppTokens.iconSizeSmall,
                       ),
                       onPressed: () => AddEditLenderDialog.show(context),
-                      child: const Text(AppText.actionNew),
+                      child: const Text(AppText.reportColLender),
                     ),
                   ],
                 ),
                 const Gap(AppTokens.space8),
                 Wrap(
-                  spacing: AppTokens.space8,
+                  spacing: AppTokens.space6,
                   runSpacing: AppTokens.space4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   alignment: WrapAlignment.spaceBetween,
                   children: [
-                    FilterChip(
-                      key: const Key('lenders_sort_toggle_chip'),
-                      avatar: const Icon(
-                        AppIcons.history,
-                        size: AppTokens.iconSizeSmall,
-                      ),
-                      label: Text(
-                        filter.newestFirst
-                            ? AppText.sortNewestToOldest
-                            : AppText.sortOldestToNewest,
-                      ),
-                      selected: false,
-                      onSelected: (_) => filterNotifier.toggleSortOrder(),
-                      showCheckmark: false,
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppTokens.space6,
-                        vertical: AppTokens.space2,
-                      ),
-                      labelPadding: const EdgeInsets.symmetric(
-                        horizontal: AppTokens.space4,
-                      ),
+                    Wrap(
+                      spacing: AppTokens.space6,
+                      runSpacing: AppTokens.space4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        FilterChip(
+                          key: const Key('lenders_sort_toggle_chip'),
+                          avatar: const Icon(
+                            AppIcons.sort,
+                            size: AppTokens.iconSizeSmall,
+                          ),
+                          label: Text(
+                            filter.newestFirst
+                                ? AppText.sortNewestToOldest
+                                : AppText.sortOldestToNewest,
+                          ),
+                          selected: false,
+                          onSelected: (_) => filterNotifier.toggleSortOrder(),
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space6,
+                            vertical: AppTokens.space2,
+                          ),
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space4,
+                          ),
+                        ),
+                        FilterChip(
+                          key: const Key('lenders_active_only_chip'),
+                          label: const Text(AppText.filterActiveOnly),
+                          selected: filter.activeOnly,
+                          onSelected: (_) => filterNotifier.toggleActiveOnly(),
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space6,
+                            vertical: AppTokens.space2,
+                          ),
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space4,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      AppText.formatLenderCount(totalCount),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    AppBadge.secondary(
+                      child: Text(
+                        AppText.formatLenderCount(totalCount),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
                       ),
                     ),
                   ],
@@ -169,6 +198,17 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                         : AppText.formatNoLendersMatched(
                             filter.searchQuery.trim(),
                           ),
+                    action: filter.hasActiveFilters
+                        ? AppButton.tonal(
+                            key: const Key('lenders_clear_filters_btn'),
+                            size: AppButtonSize.sm,
+                            onPressed: () {
+                              _searchController.clear();
+                              filterNotifier.clearFilters();
+                            },
+                            child: const Text(AppText.actionClearFilters),
+                          )
+                        : null,
                   )
                 : ListView.separated(
                     padding: EdgeInsets.fromLTRB(
@@ -183,6 +223,10 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                       final row = data.rows[index];
                       final l = row.lender;
                       final isSelected = l.id == widget.selectedLenderId;
+                      final hasActive = row.activeCount > 0;
+                      final highScale = MediaQuery.textScalerOf(context)
+                              .scale(AppTokens.space12) >
+                          AppTokens.space16 + AppTokens.space2;
                       final typeLabel = l.lenderType == LenderType.institution
                           ? AppText.lenderTypeInstitution
                           : AppText.lenderTypeIndividual;
@@ -200,6 +244,30 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                             AppText.formatPartyAddedDate(row.createdDate);
                       }
 
+                      final dueWidget = hasActive
+                          ? Column(
+                              crossAxisAlignment: highScale
+                                  ? CrossAxisAlignment.start
+                                  : CrossAxisAlignment.end,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  AppText.partyActiveDueLabel,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                Text(
+                                  formatCurrency(row.activeDue),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: semantic.lenderAccent,
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : null;
+
                       return RepaintBoundary(
                         child: AppGlassCard(
                           padding: EdgeInsets.zero,
@@ -207,106 +275,166 @@ class _LenderListScreenState extends ConsumerState<LenderListScreen> {
                               ? theme.colorScheme.primary
                               : semantic.partyBorder(
                                   isBorrower: false,
-                                  alpha: 0.22,
+                                  alpha: hasActive ? 0.28 : 0.16,
                                 ),
-                          child: AppListTile(
+                          onTap: () => openDetail(
+                            context,
+                            AppRoute.lenderDetail(l.id),
+                          ),
+                          child: Padding(
                             key: ValueKey('lender_row_${l.id}'),
-                            selected: isSelected,
-                            leading: AppCircleAvatar(
-                              child: Icon(
-                                l.lenderType == LenderType.institution
-                                    ? AppIcons.lenders
-                                    : AppIcons.person,
-                              ),
-                            ),
-                            title: Wrap(
-                              spacing: AppTokens.space8,
-                              runSpacing: AppTokens.space4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
+                            padding: const EdgeInsets.all(AppTokens.space12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(
-                                  l.name,
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                                AppBadge.secondary(
-                                  key: ValueKey('lender_type_badge_${l.id}'),
-                                  child: Text(typeLabel),
-                                ),
-                              ],
-                            ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  AppText.formatPartyIdWithPhone(
-                                    l.displayId,
-                                    l.phone,
-                                  ),
-                                ),
-                                Text(
-                                  dateSpanLabel,
-                                  key: ValueKey('lender_row_dates_${l.id}'),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                if (row.activeCount > 0) ...[
-                                  const Gap(AppTokens.space4),
-                                  Wrap(
-                                    spacing: AppTokens.space6,
-                                    runSpacing: AppTokens.space4,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      AppBadge(
-                                        backgroundColor:
-                                            semantic.lenderContainer,
-                                        foregroundColor: semantic.lenderAccent,
-                                        child: Text(
-                                          AppText.formatPartyActiveDue(
-                                            row.activeCount,
-                                            row.activeDue,
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    AppCircleAvatar(
+                                      child: Icon(
+                                        l.lenderType == LenderType.institution
+                                            ? AppIcons.lenders
+                                            : AppIcons.person,
+                                      ),
+                                    ),
+                                    const Gap(AppTokens.space12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Wrap(
+                                            spacing: AppTokens.space6,
+                                            runSpacing: AppTokens.space4,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            children: [
+                                              Text(
+                                                l.name,
+                                                style:
+                                                    theme.textTheme.titleSmall,
+                                              ),
+                                              AppBadge.secondary(
+                                                key: ValueKey(
+                                                  'lender_type_badge_${l.id}',
+                                                ),
+                                                child: Text(typeLabel),
+                                              ),
+                                            ],
                                           ),
+                                          const Gap(AppTokens.space2),
+                                          Text(
+                                            AppText.formatPartyIdWithPhone(
+                                              l.displayId,
+                                              l.phone,
+                                            ),
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                              color: theme
+                                                  .colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (!highScale && dueWidget != null) ...[
+                                      const Gap(AppTokens.space8),
+                                      dueWidget,
+                                    ],
+                                    const Gap(AppTokens.space4),
+                                    AppTooltip(
+                                      builder: (_) =>
+                                          const Text(AppText.tooltipEditLender),
+                                      child: AppIconButton.ghost(
+                                        key: ValueKey('lender_edit_${l.id}'),
+                                        icon: const Icon(
+                                          AppIcons.edit,
+                                          size: AppTokens.iconSizeSmall,
+                                        ),
+                                        onPressed: () =>
+                                            AddEditLenderDialog.show(
+                                          context,
+                                          lender: l,
                                         ),
                                       ),
+                                    ),
+                                  ],
+                                ),
+                                if (highScale && dueWidget != null) ...[
+                                  const Gap(AppTokens.space6),
+                                  dueWidget,
+                                ],
+                                const Gap(AppTokens.space8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppTokens.space10,
+                                    vertical: AppTokens.space8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        theme.colorScheme.surfaceContainerLow,
+                                    borderRadius: BorderRadius.circular(
+                                      AppTokens.radius12,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
                                       Text(
-                                        AppText.formatLenderActiveInterest(
-                                          row.activeInterest,
-                                        ),
+                                        dateSpanLabel,
                                         key: ValueKey(
-                                          'lender_row_interest_${l.id}',
+                                          'lender_row_dates_${l.id}',
                                         ),
                                         style:
                                             theme.textTheme.bodySmall?.copyWith(
                                           color: theme
                                               .colorScheme.onSurfaceVariant,
-                                          fontFeatures:
-                                              AppTokens.tabularFigures,
                                         ),
                                       ),
+                                      if (hasActive) ...[
+                                        const Gap(AppTokens.space4),
+                                        Wrap(
+                                          spacing: AppTokens.space8,
+                                          runSpacing: AppTokens.space4,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: [
+                                            AppBadge(
+                                              backgroundColor:
+                                                  semantic.lenderContainer,
+                                              foregroundColor:
+                                                  semantic.lenderAccent,
+                                              child: Text(
+                                                AppText.formatPartyActiveDue(
+                                                  row.activeCount,
+                                                  row.activeDue,
+                                                ),
+                                              ),
+                                            ),
+                                            Text(
+                                              AppText
+                                                  .formatLenderActiveInterest(
+                                                row.activeInterest,
+                                              ),
+                                              key: ValueKey(
+                                                'lender_row_interest_${l.id}',
+                                              ),
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                color: theme.colorScheme
+                                                    .onSurfaceVariant,
+                                                fontFeatures:
+                                                    AppTokens.tabularFigures,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
                                     ],
                                   ),
-                                ],
+                                ),
                               ],
-                            ),
-                            trailing: AppTooltip(
-                              builder: (_) =>
-                                  const Text(AppText.tooltipEditLender),
-                              child: AppIconButton.ghost(
-                                key: ValueKey('lender_edit_${l.id}'),
-                                icon: const Icon(
-                                  AppIcons.edit,
-                                  size: AppTokens.iconSizeSmall,
-                                ),
-                                onPressed: () => AddEditLenderDialog.show(
-                                  context,
-                                  lender: l,
-                                ),
-                              ),
-                            ),
-                            onTap: () => openDetail(
-                              context,
-                              AppRoute.lenderDetail(l.id),
                             ),
                           ),
                         ),

@@ -122,6 +122,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       floatingActionButton: isCompact
           ? FloatingActionButton.extended(
               key: const Key('new_record_fab'),
+              heroTag: null,
               onPressed: () => showNewRecordTypeMenuAndSheet(context),
               icon: const Icon(AppIcons.add),
               label: const Text(AppText.actionNewRecord),
@@ -1136,4 +1137,13 @@ class _DockedAboveOuterNavFabLocation extends StandardFabLocation
         kFloatingActionButtonMargin;
     return math.min(baseMaxY, aboveDockY);
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _DockedAboveOuterNavFabLocation &&
+          other.outerBottomPadding == outerBottomPadding;
+
+  @override
+  int get hashCode => outerBottomPadding.hashCode;
 }

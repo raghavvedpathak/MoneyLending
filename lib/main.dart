@@ -436,10 +436,13 @@ class _MoneyLendingAppState extends ConsumerState<MoneyLendingApp>
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(appSettingsProvider).asData?.value;
-    final lockState = ref.watch(appLockControllerProvider);
-    final shouldSecure =
-        kReleaseMode || (settings?.appLockEnabled ?? false) || lockState.enabled;
+    final settingsEnabled = ref.watch(
+      appSettingsProvider.select((v) => v.asData?.value.appLockEnabled ?? false),
+    );
+    final lockEnabled = ref.watch(
+      appLockControllerProvider.select((s) => s.enabled),
+    );
+    final shouldSecure = kReleaseMode || settingsEnabled || lockEnabled;
     if (_lastAppliedSecureFlag != shouldSecure) {
       _lastAppliedSecureFlag = shouldSecure;
       ref
