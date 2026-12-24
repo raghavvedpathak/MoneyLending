@@ -646,8 +646,9 @@ class ReportsProfitTab extends ConsumerWidget {
           )
         else if (windowClassOf(context).isCompact) ...[
           for (final row in rows) ...[
-            AppGlassCard(
-              key: ValueKey('profit_deal_row_${row.deal.primaryRecord.id}'),
+            RepaintBoundary(
+              child: AppGlassCard(
+                key: ValueKey('profit_deal_row_${row.deal.primaryRecord.id}'),
               padding: const EdgeInsets.all(AppTokens.space16),
               onTap: () => context.push(
                 AppRoute.recordDetail(row.deal.primaryRecord.id).path,
@@ -733,6 +734,7 @@ class ReportsProfitTab extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
             ),
             const Gap(AppTokens.space8),
           ],

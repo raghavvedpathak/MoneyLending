@@ -32,6 +32,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // Package Android APKs for 64-bit arm64-v8a only (remove before multi-ABI Play Store AAB builds).
+    packaging {
+        jniLibs {
+            excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
+        }
+    }
+
     signingConfigs {
         create("release") {
             if (keystorePropertiesFile.exists()) {

@@ -111,6 +111,7 @@ class _LazyPhotoThumbnailState extends State<LazyPhotoThumbnail> {
       width: widget.width,
       height: widget.height,
       fit: BoxFit.cover,
+      filterQuality: FilterQuality.medium,
       errorBuilder: (_, _, _) => widget.placeholder,
     );
 

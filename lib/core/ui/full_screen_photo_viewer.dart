@@ -161,30 +161,33 @@ class _FullScreenPhotoViewerState extends ConsumerState<FullScreenPhotoViewer> {
                           widget.photoStore
                               .resolveFullPath(widget.relativePaths[index]),
                         );
-                        return Center(
-                          child: InteractiveViewer(
-                            minScale: 0.5,
-                            maxScale: 4,
-                            child: Image.file(
-                              fullFile,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) => Column(
-                                key: const Key('photo_viewer_error_placeholder'),
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    AppIcons.photo,
-                                    color: AppTokens.mediaForegroundSubtle,
-                                    size: 64,
-                                  ),
-                                  const Gap(AppTokens.space12),
-                                  Text(
-                                    AppText.photoCannotBeShown,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: AppTokens.mediaForegroundMuted,
+                        return RepaintBoundary(
+                          child: Center(
+                            child: InteractiveViewer(
+                              minScale: 0.5,
+                              maxScale: 4,
+                              child: Image.file(
+                                fullFile,
+                                fit: BoxFit.contain,
+                                filterQuality: FilterQuality.high,
+                                errorBuilder: (_, _, _) => Column(
+                                  key: const Key('photo_viewer_error_placeholder'),
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      AppIcons.photo,
+                                      color: AppTokens.mediaForegroundSubtle,
+                                      size: 64,
                                     ),
-                                  ),
-                                ],
+                                    const Gap(AppTokens.space12),
+                                    Text(
+                                      AppText.photoCannotBeShown,
+                                      style: theme.textTheme.bodyMedium?.copyWith(
+                                        color: AppTokens.mediaForegroundMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),

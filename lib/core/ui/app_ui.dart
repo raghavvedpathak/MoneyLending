@@ -163,6 +163,9 @@ abstract final class AppTokens {
   static const double iconSizeLarge = 32.0;
 
   // Motion Durations & Curves
+  static const double frostedBarBlurSigma = 12.0;
+  static const int detailAvatarMinDecodePx = 256;
+  static const int detailAvatarMaxDecodePx = 512;
   static const Duration durationShort = Duration(milliseconds: 150);
   static const Duration durationFast = Duration(milliseconds: 200);
   static const Duration durationDialog = Duration(milliseconds: 220);
@@ -979,7 +982,10 @@ class AppGlassBar extends StatelessWidget {
         child: ClipRRect(
           borderRadius: radius,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            filter: ImageFilter.blur(
+              sigmaX: AppTokens.frostedBarBlurSigma,
+              sigmaY: AppTokens.frostedBarBlurSigma,
+            ),
             child: surfaceDecor,
           ),
         ),
@@ -3319,7 +3325,7 @@ class AppBrandLogo extends StatelessWidget {
         width: size,
         height: size,
         fit: BoxFit.cover,
-        filterQuality: FilterQuality.medium,
+        filterQuality: FilterQuality.high,
         errorBuilder: (_, _, _) => AppIconBadge(
           icon: AppIcons.lenders,
           size: size,

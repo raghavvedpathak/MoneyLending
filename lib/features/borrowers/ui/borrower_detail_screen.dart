@@ -263,6 +263,11 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
         : baseRows;
     const avatarDiameter = AppTokens.space40 + AppTokens.space32;
     const avatarRadius = avatarDiameter / 2;
+    final targetAvatarPx =
+        (avatarDiameter * MediaQuery.devicePixelRatioOf(context)).round().clamp(
+              AppTokens.detailAvatarMinDecodePx,
+              AppTokens.detailAvatarMaxDecodePx,
+            );
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -297,12 +302,13 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                         child: Image(
                           image: ResizeImage(
                             FileImage(fullFile),
-                            width: 256,
-                            height: 256,
+                            width: targetAvatarPx,
+                            height: targetAvatarPx,
                           ),
                           width: avatarDiameter,
                           height: avatarDiameter,
                           fit: BoxFit.cover,
+                          filterQuality: FilterQuality.high,
                           errorBuilder: (_, _, _) => BorrowerThumbnailAvatar(
                             borrower: borrower,
                             photoStore: photoStore,
