@@ -1540,9 +1540,9 @@ class PackagePdfGenerator implements PdfGenerator {
           theme.sourceFonts.rasterizedDevanagari[PdfFonts.rasterKey(seg, bold: false)];
       if (raster != null && raster.pixelHeight > 0 && raster.pixelWidth > 0) {
         final scaledHeight =
-            (raster.logicalHeightPt * (size / 10.0)).clamp(7.0, 48.0).toDouble();
+            (raster.logicalHeightPt * (size / 10.0)).clamp(7.0, 48.0);
         final aspect = raster.pixelWidth / raster.pixelHeight;
-        final scaledWidth = (scaledHeight * aspect).toDouble();
+        final scaledWidth = scaledHeight * aspect;
         children.add(
           pw.Image(
             pw.MemoryImage(raster.pngBytes),

@@ -62,19 +62,19 @@ void main() {
       );
       expect(getRecordPeriod(settledNoDate, const DateOnly(2026, 6, 1)), isNull);
 
-      final rec = LedgerRecord(
+      const rec = LedgerRecord(
         id: 'r1',
         transactionId: 'TRAN012602',
         type: RecordType.borrower,
         borrowerId: 'b1',
-        startDate: const DateOnly(2026, 1, 1),
-        endDate: const DateOnly(2026, 5, 1),
-        principalAmount: const Money(1000000),
+        startDate: DateOnly(2026, 1, 1),
+        endDate: DateOnly(2026, 5, 1),
+        principalAmount: Money(1000000),
         interestRate: 200,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
-        advances: const [
+        advances: [
           Advance(
             id: 'a2',
             recordId: 'r1',
@@ -112,18 +112,18 @@ void main() {
   group('Rev 6.43 Engine — D92 / D94 / D98 Layered Advances', () {
     test('Advance vectors, top-up, and computeFinancialsSummary', () {
       const start = DateOnly(2025, 1, 1);
-      final rec = LedgerRecord(
+      const rec = LedgerRecord(
         id: 'rec-adv',
         transactionId: 'TRAN012501',
         type: RecordType.borrower,
         borrowerId: 'b1',
         startDate: start,
-        principalAmount: const Money(1000000), // ₹10,000.00
+        principalAmount: Money(1000000), // ₹10,000.00
         interestRate: 200, // 2%/mo
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
-        advances: const [
+        advances: [
           Advance(
             id: 'adv-1',
             recordId: 'rec-adv',
@@ -163,18 +163,18 @@ void main() {
     });
 
     test('Pre-advance payment overpays principalAsOf by ₹200.00 and earliestSettleDate', () {
-      final rec = LedgerRecord(
+      const rec = LedgerRecord(
         id: 'rec-prepay',
         transactionId: 'TRAN012601',
         type: RecordType.borrower,
         borrowerId: 'b1',
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(1000000), // ₹10,000
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(1000000), // ₹10,000
         interestRate: 200,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
-        advances: const [
+        advances: [
           Advance(
             id: 'a1',
             recordId: 'rec-prepay',
@@ -201,19 +201,19 @@ void main() {
     });
 
     test('checkAdvanceInsert exact order & D98 refundDependency on 1 April 2026', () {
-      final base = LedgerRecord(
+      const base = LedgerRecord(
         id: 'rec-chk',
         transactionId: 'TRAN012601',
         type: RecordType.borrower,
         borrowerId: 'b1',
-        startDate: const DateOnly(2026, 1, 1),
-        endDate: const DateOnly(2026, 6, 1),
-        principalAmount: const Money(1000000), // ₹10,000
+        startDate: DateOnly(2026, 1, 1),
+        endDate: DateOnly(2026, 6, 1),
+        principalAmount: Money(1000000), // ₹10,000
         interestRate: 0,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
-        payments: const [
+        payments: [
           Payment(
             id: 'p1',
             recordId: 'rec-chk',
@@ -333,18 +333,18 @@ void main() {
         effectiveDate: DateOnly(2026, 5, 1),
         updatedAt: 0,
       );
-      final rec = LedgerRecord(
+      const rec = LedgerRecord(
         id: 'r1',
         transactionId: 'TRAN012601',
         type: RecordType.borrower,
         borrowerId: 'b1',
-        startDate: const DateOnly(2026, 5, 1),
-        principalAmount: const Money(3000000), // ₹30,000
+        startDate: DateOnly(2026, 5, 1),
+        principalAmount: Money(3000000), // ₹30,000
         interestRate: 0,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
-        items: const [
+        items: [
           LedgerItem(
             id: 'i1',
             recordId: 'r1',
@@ -410,20 +410,20 @@ void main() {
           updatedAt: 0,
         ),
       };
-      final lActive = LedgerRecord(
+      const lActive = LedgerRecord(
         id: 'lRec1',
         transactionId: 'TRAN022601',
         txnSeq: 1,
         type: RecordType.lender,
         lenderId: 'l1',
         linkedRecordId: 'bRec1',
-        startDate: const DateOnly(2026, 2, 1),
-        principalAmount: const Money(500000),
+        startDate: DateOnly(2026, 2, 1),
+        principalAmount: Money(500000),
         interestRate: 0,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
-        items: const [
+        items: [
           LedgerItem(
             id: 'li1',
             recordId: 'lRec1',
@@ -709,20 +709,20 @@ void main() {
         createdAt: 0,
         updatedAt: 0,
       );
-      final badRec = LedgerRecord(
+      const badRec = LedgerRecord(
         id: 'r1',
         transactionId: 'TRAN012601',
         txnSeq: 1,
         type: RecordType.borrower,
         borrowerId: 'b1',
-        startDate: const DateOnly(2026, 2, 1),
-        endDate: const DateOnly(2026, 5, 1),
-        principalAmount: const Money(100000),
+        startDate: DateOnly(2026, 2, 1),
+        endDate: DateOnly(2026, 5, 1),
+        principalAmount: Money(100000),
         interestRate: 0,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
-        advances: const [
+        advances: [
           Advance(
             id: 'a1',
             recordId: 'r1',

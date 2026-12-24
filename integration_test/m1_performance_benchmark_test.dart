@@ -18,7 +18,7 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   const int budgetMs = 300;
-  final today = const DateOnly(2026, 9, 20);
+  const today = DateOnly(2026, 9, 20);
 
   late Directory tempDir;
   late File dbFile;
@@ -99,13 +99,16 @@ void main() {
         swMonthly.stop();
         expect(monthly, isNotEmpty);
 
-        // 6. getOverdue() + computeCollateralOverdue()
+        // 6. getPastEndDateOverdue() + computeCollateralOverdue()
         final swOverdue = Stopwatch()..start();
-        final activityOverdue = getOverdue(activeRecords, today);
+        final pastEndOverdue = getPastEndDateOverdue(activeRecords, today);
         final collateralOverdue =
             computeCollateralOverdue(activeRecords, currentRates, today);
-        final mergedOverdue =
-            mergeOverdueRecords(activityOverdue, collateralOverdue);
+        final mergedOverdue = mergeOverdueRecords(
+          pastEndOverdue,
+          collateralOverdue,
+          rates: currentRates,
+        );
         swOverdue.stop();
         expect(mergedOverdue, isNotNull);
 

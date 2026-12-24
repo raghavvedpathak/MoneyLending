@@ -12,6 +12,9 @@ import 'package:money_lending/core/data/repositories/drift_lender_repository.dar
 import 'package:money_lending/core/data/repositories/drift_record_repository.dart';
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/domain/enums.dart';
+import 'package:money_lending/core/domain/ledger_record.dart';
+import 'package:money_lending/core/domain/party.dart' as domain_party;
+import 'package:money_lending/core/domain/payment.dart' as domain_payment;
 import 'package:money_lending/core/domain/record_draft.dart';
 import 'package:money_lending/core/domain/record_type.dart';
 import 'package:money_lending/core/domain/risk.dart' as domain_risk;
@@ -24,9 +27,7 @@ void main() {
     Clock.setTestDateTime(DateTime(2026, 9, 20, 10, 0, 0));
   });
 
-  tearDown(() {
-    Clock.reset();
-  });
+  tearDown(Clock.reset);
 
   group('§4 Step 4 Gate: Repository Providers keepAlive Verification', () {
     test('Every repository provider stays keepAlive across watch calls with a dispose gap', () async {
@@ -120,7 +121,7 @@ void main() {
       final rateRepo2 = DriftItemRateRepository(db2);
 
       // 1. Concurrent borrower inserts across db1 and db2
-      final borrowerFutures = <Future<dynamic>>[];
+      final borrowerFutures = <Future<domain_party.Borrower>>[];
       for (int i = 0; i < 6; i++) {
         final repo = i.isEven ? bRepo1 : bRepo2;
         borrowerFutures.add(repo.insertBorrowerWithSequence(
@@ -129,7 +130,7 @@ void main() {
         ));
       }
       final borrowers = await Future.wait(borrowerFutures);
-      final borrowerIds = borrowers.map((b) => (b as dynamic).displayId as String).toSet();
+      final borrowerIds = borrowers.map((b) => b.displayId).toSet();
       expect(borrowerIds.length, equals(6));
       expect(
         borrowerIds,
@@ -144,7 +145,7 @@ void main() {
       );
 
       // 2. Concurrent lender inserts across db1 and db2
-      final lenderFutures = <Future<dynamic>>[];
+      final lenderFutures = <Future<domain_party.Lender>>[];
       for (int i = 0; i < 4; i++) {
         final repo = i.isEven ? lRepo1 : lRepo2;
         lenderFutures.add(repo.insertLenderWithSequence(
@@ -154,12 +155,12 @@ void main() {
         ));
       }
       final lenders = await Future.wait(lenderFutures);
-      final lenderIds = lenders.map((l) => (l as dynamic).displayId as String).toSet();
+      final lenderIds = lenders.map((l) => l.displayId).toSet();
       expect(lenderIds.length, equals(4));
 
       // 3. Concurrent record inserts across db1 and db2
-      final borrowerId = (borrowers.first as dynamic).id as String;
-      final recordFutures = <Future<dynamic>>[];
+      final borrowerId = borrowers.first.id;
+      final recordFutures = <Future<LedgerRecord>>[];
       for (int i = 0; i < 8; i++) {
         final repo = i.isEven ? rRepo1 : rRepo2;
         recordFutures.add(repo.insertRecordWithSequence(
@@ -174,7 +175,7 @@ void main() {
         ));
       }
       final records = await Future.wait(recordFutures);
-      final txIds = records.map((r) => (r as dynamic).transactionId as String).toSet();
+      final txIds = records.map((r) => r.transactionId).toSet();
       expect(txIds.length, equals(8));
       expect(
         txIds,
@@ -191,19 +192,19 @@ void main() {
       );
 
       // 4. Concurrent payment inserts on separate records sharing prefix PAY0926
-      final payFutures = <Future<dynamic>>[];
+      final payFutures = <Future<domain_payment.Payment>>[];
       for (int i = 0; i < 6; i++) {
         final repo = i.isEven ? rRepo1 : rRepo2;
         final rec = records[i];
         payFutures.add(repo.addPayment(
-          recordId: rec.id as String,
+          recordId: rec.id,
           amount: const Money(10000),
           date: const DateOnly(2026, 9, 20),
-          loadedUpdatedAt: rec.updatedAt as int,
+          loadedUpdatedAt: rec.updatedAt,
         ));
       }
       final payments = await Future.wait(payFutures);
-      final payIds = payments.map((p) => (p as dynamic).paymentId as String).toSet();
+      final payIds = payments.map((p) => p.paymentId).whereType<String>().toSet();
       expect(payIds.length, equals(6));
 
       // 5. Concurrent rate upserts on same category + date

@@ -82,8 +82,8 @@ void main() {
 
     test('Number is freed when highest under prefix is deleted without retired_ids entry', () {
       // Create 01 and 02
-      var liveRows = ['CUST26-27-01', 'CUST26-27-02'];
-      var retired = <String>[];
+      final liveRows = ['CUST26-27-01', 'CUST26-27-02'];
+      final retired = <String>[];
 
       // Delete 02 (unlinked, regular delete does not write retired_ids)
       liveRows.remove('CUST26-27-02');
@@ -96,8 +96,8 @@ void main() {
 
     test('Gap below highest is NEVER refilled while a higher number exists', () {
       // Create 01, 02, 03
-      var liveRows = ['CUST26-27-01', 'CUST26-27-02', 'CUST26-27-03'];
-      var retired = <String>[];
+      final liveRows = ['CUST26-27-01', 'CUST26-27-02', 'CUST26-27-03'];
+      final retired = <String>[];
 
       // Delete 02 (gap created)
       liveRows.remove('CUST26-27-02');
@@ -109,8 +109,8 @@ void main() {
 
     test('Force-deleted ID written to retired_ids is not reused even if it was highest', () {
       // Create 01 and 02
-      var liveRows = ['CUST26-27-01', 'CUST26-27-02'];
-      var retired = <String>[];
+      final liveRows = ['CUST26-27-01', 'CUST26-27-02'];
+      final retired = <String>[];
 
       // Force-delete 02 writes to retired_ids
       liveRows.remove('CUST26-27-02');

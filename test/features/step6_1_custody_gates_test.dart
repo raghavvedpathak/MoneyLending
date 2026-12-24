@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -496,10 +497,12 @@ void main() {
 
           // Open new Lender sheet cleanly via root navigator context
           final ctx = tester.element(find.byType(Scaffold).first);
-          showAdaptiveModal<void>(
-            context: ctx,
-            builder: (_) => const AddEditRecordBottomSheet(
-              initialType: RecordType.lender,
+          unawaited(
+            showAdaptiveModal<void>(
+              context: ctx,
+              builder: (_) => const AddEditRecordBottomSheet(
+                initialType: RecordType.lender,
+              ),
             ),
           );
           await _pumpUntilSettled(tester);
@@ -755,9 +758,9 @@ void main() {
 
         // Simulate legacy backup JSON (omits 'sourceItemId' key completely) -> defaults to null
         final legacyDecoded = jsonDecode(exportedJson) as Map<String, Object?>;
-        for (final recObj in (legacyDecoded['records'] as List<Object?>)) {
+        for (final recObj in legacyDecoded['records']! as List<Object?>) {
           final recMap = recObj! as Map<String, Object?>;
-          for (final itemObj in (recMap['items'] as List<Object?>)) {
+          for (final itemObj in recMap['items']! as List<Object?>) {
             (itemObj! as Map<String, Object?>).remove('sourceItemId');
           }
         }

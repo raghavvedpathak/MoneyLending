@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
@@ -1074,7 +1073,9 @@ class BackupRestoreService {
       if (await tmpPlainFile.exists()) {
         try {
           await tmpPlainFile.delete();
-        } on Object {}
+        } on Object {
+          // Best-effort safety temp cleanup.
+        }
       }
     }
 
@@ -1289,7 +1290,9 @@ class BackupRestoreService {
             if (await tf.exists()) {
               try {
                 await tf.delete();
-              } on Object {}
+              } on Object {
+                // Best-effort staged photo cleanup.
+              }
             }
           }
         }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -232,7 +233,7 @@ class IoPhotoStore implements PhotoStore {
       } catch (_) {
         return null;
       } finally {
-        _pendingThumbs.remove(norm);
+        unawaited(_pendingThumbs.remove(norm));
       }
     });
   }

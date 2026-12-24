@@ -202,8 +202,8 @@ class _AddEditBorrowerDialogState extends ConsumerState<AddEditBorrowerDialog> {
         : (widget.borrower?.name ?? 'B');
     final initial =
         initialsSource.isNotEmpty ? initialsSource[0].toUpperCase() : 'B';
-    final avatarDiameter = AppTokens.space48 + AppTokens.space40;
-    final avatarRadius = avatarDiameter / 2;
+    const avatarDiameter = AppTokens.space48 + AppTokens.space40;
+    const avatarRadius = avatarDiameter / 2;
 
     return AppFormScope(
       hasUnsavedChanges: _hasUnsavedChanges && !_isSaving,

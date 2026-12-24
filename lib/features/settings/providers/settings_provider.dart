@@ -89,7 +89,9 @@ class PreparedRestoreJob {
       if (_tempSourceFile != null && await _tempSourceFile.exists()) {
         await _tempSourceFile.delete();
       }
-    } on Object {}
+    } on Object {
+      // Best-effort temp cache cleanup.
+    }
   }
 }
 
@@ -360,7 +362,9 @@ class SettingsActions {
         if (await sourceFile.exists()) {
           await sourceFile.delete();
         }
-      } on Object {}
+      } on Object {
+        // Best-effort restore cache cleanup.
+      }
       rethrow;
     }
   }
@@ -394,7 +398,9 @@ class SettingsActions {
         if (await sourceFile.exists()) {
           await sourceFile.delete();
         }
-      } on Object {}
+      } on Object {
+        // Best-effort restore cache cleanup.
+      }
       rethrow;
     }
   }

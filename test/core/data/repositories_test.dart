@@ -686,7 +686,7 @@ void main() {
   group('§4.3 Data-Layer Performance Gate on Seeded Database', () {
     test('Seeds 200 active records with items & payments and verifies read + engine budgets', () async {
       final b = await borrowerRepo.insertBorrowerWithSequence(name: 'Seed B', phone: '90001');
-      final today = const DateOnly(2026, 9, 20);
+      const today = DateOnly(2026, 9, 20);
 
       // Batch seed 200 borrower records with items & payments cleanly
       await db.transactionWithDataRevision(() async {

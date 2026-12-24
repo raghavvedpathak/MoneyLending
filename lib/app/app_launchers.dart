@@ -19,14 +19,7 @@ void ensureAppLaunchersRegistered() {
   if (_launchersRegistered) return;
   _launchersRegistered = true;
 
-  AppEntryCallbacks.openRecordSheet =
-      (context, {recordId, initialType, initialPartyId}) =>
-          AddEditRecordBottomSheet.show(
-            context,
-            recordId: recordId,
-            initialType: initialType,
-            initialPartyId: initialPartyId,
-          );
+  AppEntryCallbacks.openRecordSheet = AddEditRecordBottomSheet.show;
 
   AppEntryCallbacks.createBorrower = (context) async {
     final created = await AddEditBorrowerDialog.show(context);

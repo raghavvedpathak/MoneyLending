@@ -368,8 +368,8 @@ void main() {
           home: Scaffold(
             body: Column(
               children: [
-                DateInputField(
-                  value: const DateOnly(2026, 9, 20),
+                const DateInputField(
+                  value: DateOnly(2026, 9, 20),
                   enabled: false,
                   label: 'Locked Date',
                   helperText: AppText.dateLockedHint,

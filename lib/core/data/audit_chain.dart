@@ -256,12 +256,13 @@ class AuditChainStreamingVerifier {
 
     // D105: A non-null prevHash on the oldest kept entry is valid ONLY when
     // it matches a verified `audit_purge.lastPurgedHash`.
+    final firstId = _firstHashedId;
     if (_firstNonNullPrevHash != null &&
-        _firstHashedId != null &&
+        firstId != null &&
         !_purgedAnchorHashes.contains(_firstNonNullPrevHash) &&
-        !_modifiedIds.contains(_firstHashedId!) &&
-        !_brokenLinkIds.contains(_firstHashedId!)) {
-      _brokenLinkIds.add(_firstHashedId!);
+        !_modifiedIds.contains(firstId) &&
+        !_brokenLinkIds.contains(firstId)) {
+      _brokenLinkIds.add(firstId);
     }
 
     return AuditChainVerificationResult(

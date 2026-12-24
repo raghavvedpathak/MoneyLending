@@ -1275,7 +1275,7 @@ class AppButton extends StatelessWidget {
       ],
     );
 
-    final baseShape = const StadiumBorder();
+    const baseShape = StadiumBorder();
 
     return switch (variant) {
       AppButtonVariant.primary => FilledButton(

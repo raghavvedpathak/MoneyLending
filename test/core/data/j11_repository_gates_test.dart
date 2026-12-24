@@ -227,12 +227,12 @@ void main() {
 
     test('Gate 2 & Gate 3: Exactness (12345.67 @ 2.5% 0.5mo = 15432p), replay consistency, FIX-FINANCIALS-NET-1', () async {
       // 12,345.67 at 2.5%/mo for 0.5 mo -> 1,234,567 * 250 * 1 / 20000 = 15,432.0875 -> 15,432 paise
-      final recExact = LedgerRecord(
+      const recExact = LedgerRecord(
         id: 'exact-1',
         transactionId: 'TRAN012601',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(1234567),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(1234567),
         interestRate: 250,
         status: RecordStatus.active,
         createdAt: 0,
@@ -544,24 +544,24 @@ void main() {
     });
 
     test('Gate 9 & Gate 12: Boundary collateral separation and shouldNotify 5-row throttle table', () {
-      final today = const DateOnly(2026, 6, 1);
+      const today = DateOnly(2026, 6, 1);
 
       // Gate 9: live value != snapshot value.
       // Principal ₹1,000 (100,000) @ 5%/mo from 1 Jan 2026 -> today (1 Jun = 5 mo): interest = ₹250 -> totalDue = ₹1,250.
       // 2-month projection (1 Aug = 7 mo): interest = ₹350 -> projected = ₹1,350.
       // Make today's live value = ₹1,250 (== totalDue today -> triggers collateralDrop & collateralBreachedNow).
       // Make lending-time snapshot = ₹1,400 (> projected ₹1,350 -> NO overshoot!).
-      final recLiveMatch = LedgerRecord(
+      const recLiveMatch = LedgerRecord(
         id: 'b-live',
         transactionId: 'TRAN012601',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(100000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(100000),
         interestRate: 500,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
-        items: const [
+        items: [
           domain.LedgerItem(
             id: 'i-live',
             recordId: 'b-live',
@@ -595,17 +595,17 @@ void main() {
 
       // Now test projected == snapshot vs projected == live separately:
       // 2-month projected = ₹1,350. Snapshot = ₹1,350 (overshoot == snapshot!), Live = ₹2,000 (no drop, no projected overdue!).
-      final recSnapMatch = LedgerRecord(
+      const recSnapMatch = LedgerRecord(
         id: 'b-snap',
         transactionId: 'TRAN012602',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(100000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(100000),
         interestRate: 500,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
-        items: const [
+        items: [
           domain.LedgerItem(
             id: 'i-snap',
             recordId: 'b-snap',

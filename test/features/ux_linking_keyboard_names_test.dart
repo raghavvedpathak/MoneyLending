@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -270,7 +271,9 @@ void main() {
         );
 
         final ctx = tester.element(find.byType(LedgerScreen));
-        AddEditRecordBottomSheet.show(ctx, initialType: RecordType.lender);
+        unawaited(
+          AddEditRecordBottomSheet.show(ctx, initialType: RecordType.lender),
+        );
         await _pumpUntilSettled(tester);
 
         await tester.ensureVisible(
@@ -311,7 +314,9 @@ void main() {
         await bRepo.insertBorrowerWithSequence(name: 'Ramesh');
 
         final ctx = tester.element(find.byType(LedgerScreen));
-        AddEditRecordBottomSheet.show(ctx, initialType: RecordType.borrower);
+        unawaited(
+          AddEditRecordBottomSheet.show(ctx, initialType: RecordType.borrower),
+        );
         await _pumpUntilSettled(tester);
 
         // Select borrower so all required fields will become valid
@@ -642,7 +647,9 @@ void main() {
       addTearDown(tester.view.resetViewInsets);
       try {
         final ctx = tester.element(find.byType(LedgerScreen));
-        AddEditRecordBottomSheet.show(ctx, initialType: RecordType.borrower);
+        unawaited(
+          AddEditRecordBottomSheet.show(ctx, initialType: RecordType.borrower),
+        );
         await _pumpUntilSettled(tester);
 
         final principalField =

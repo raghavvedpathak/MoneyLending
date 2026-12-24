@@ -630,7 +630,7 @@ abstract final class BackupSerializer {
           m['items'] = flatItemsByRecord[recId];
         } else if (m['items'] is List) {
           final itemsOut = <Map<String, Object?>>[];
-          for (final item in m['items'] as List) {
+          for (final item in m['items']! as List) {
             if (item is! Map) continue;
             final im = Map<String, Object?>.from(item);
             final iid = (im['id'] as String?) ?? '';
@@ -656,15 +656,14 @@ abstract final class BackupSerializer {
           if (a is Map) Map<String, Object?>.from(a),
     ];
 
-    final hasIds = borrowersList.every(
-          (b) => b['id'] is String && (b['id'] as String).trim().isNotEmpty,
-        ) &&
-        recordsList.every(
-          (r) => r['id'] is String && (r['id'] as String).trim().isNotEmpty,
-        ) &&
-        advancesList.every(
-          (a) => a['id'] is String && (a['id'] as String).trim().isNotEmpty,
-        );
+    bool hasValidId(Map<String, Object?> row) {
+      final id = row['id'];
+      return id is String && id.trim().isNotEmpty;
+    }
+
+    final hasIds = borrowersList.every(hasValidId) &&
+        recordsList.every(hasValidId) &&
+        advancesList.every(hasValidId);
 
     final wrapperMap = <String, Object?>{
       'backupVersion': rootMap['backupVersion'],
@@ -1491,7 +1490,7 @@ abstract final class BackupSerializer {
             field: hasLender ? 'lenderId' : 'borrowerId',
           );
         }
-        if (!seenBorrowerIds.contains(rDto.borrowerId!)) {
+        if (!seenBorrowerIds.contains(rDto.borrowerId)) {
           throw BackupValidationException(
             'Borrower record references missing borrowerId ${rDto.borrowerId}',
             transactionId: txId,
@@ -1506,7 +1505,7 @@ abstract final class BackupSerializer {
             field: hasBorrower ? 'borrowerId' : 'lenderId',
           );
         }
-        if (!seenLenderIds.contains(rDto.lenderId!)) {
+        if (!seenLenderIds.contains(rDto.lenderId)) {
           throw BackupValidationException(
             'Lender record references missing lenderId ${rDto.lenderId}',
             transactionId: txId,

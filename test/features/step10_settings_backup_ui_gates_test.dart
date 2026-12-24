@@ -372,8 +372,8 @@ void main() {
               ItemRatesCompanion.insert(
                 id: 'rate-1',
                 itemCategory: 'Gold',
-                ratePerUnit: Money(600000),
-                effectiveDate: DateOnly(2026, 9, 1),
+                ratePerUnit: const Money(600000),
+                effectiveDate: const DateOnly(2026, 9, 1),
                 updatedAt: Clock.nowUtcEpoch(),
               ),
             );
@@ -442,8 +442,8 @@ void main() {
               ItemRatesCompanion.insert(
                 id: 'rate-1',
                 itemCategory: 'Silver',
-                ratePerUnit: Money(8000),
-                effectiveDate: DateOnly(2026, 9, 1),
+                ratePerUnit: const Money(8000),
+                effectiveDate: const DateOnly(2026, 9, 1),
                 updatedAt: Clock.nowUtcEpoch(),
               ),
             );
@@ -491,8 +491,8 @@ void main() {
                 transactionId: 'TRAN072601',
                 type: RecordType.borrower,
                 borrowerId: const Value('b-loc'),
-                startDate: DateOnly(2026, 2, 1),
-                principalAmount: Money(200000),
+                startDate: const DateOnly(2026, 2, 1),
+                principalAmount: const Money(200000),
                 interestRate: 200,
                 status: RecordStatus.active,
                 createdAt: Clock.nowUtcEpoch(),
@@ -606,9 +606,9 @@ void main() {
         final decoded = jsonDecode(recordJson) as Map<String, Object?>;
         expect(decoded['v'], equals(2));
         expect(decoded['alg'], equals('pbkdf2-hmac-sha256'));
-        expect((decoded['iter'] as num).toInt(), greaterThanOrEqualTo(210000));
-        expect(base64Decode(decoded['salt'] as String).length, equals(16));
-        expect(base64Decode(decoded['hash'] as String).length, equals(32));
+        expect((decoded['iter']! as num).toInt(), greaterThanOrEqualTo(210000));
+        expect(base64Decode(decoded['salt']! as String).length, equals(16));
+        expect(base64Decode(decoded['hash']! as String).length, equals(32));
         expect(await PinHasher.verifyPin('2468', recordJson), isTrue);
         expect(await PinHasher.verifyPin('0000', recordJson), isFalse);
       },

@@ -58,7 +58,7 @@ class _FakePdfDeliveryService implements PdfDeliveryService {
       return pendingCompleter!.future;
     }
     if (nextError != null) {
-      throw nextError!;
+      Error.throwWithStackTrace(nextError!, StackTrace.current);
     }
     return nextReturnPath;
   }

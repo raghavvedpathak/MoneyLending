@@ -564,7 +564,9 @@ class BackupCoordinator {
         AppText.formatBackupSavedNotification(dateTimeText),
         AppRoute.settings.path,
       );
-    } on Object {}
+    } on Object {
+      // Best-effort notification delivery.
+    }
   }
 
   Future<void> _postBackupFailedNotification(String reason) async {
@@ -578,7 +580,9 @@ class BackupCoordinator {
         AppText.formatBackupFailedNotification(reason),
         AppRoute.settings.path,
       );
-    } on Object {}
+    } on Object {
+      // Best-effort notification delivery.
+    }
   }
 
   Future<FolderBackupResult?> _runAutoBackup({
@@ -689,7 +693,9 @@ class BackupCoordinator {
         if (await tempFile.exists()) {
           await tempFile.delete();
         }
-      } on Object {}
+      } on Object {
+        // Best-effort temp cleanup.
+      }
     }
   }
 
@@ -1034,7 +1040,9 @@ class BackupCoordinator {
           } catch (_) {
             try {
               await fileExchange.delete(folder, 'Backups', partBase);
-            } on Object {}
+            } on Object {
+              // Best-effort partial cleanup.
+            }
             rethrow;
           }
 
@@ -1093,7 +1101,9 @@ class BackupCoordinator {
             if (await tf.exists()) {
               try {
                 await tf.delete();
-              } on Object {}
+              } on Object {
+                // Best-effort stage cleanup.
+              }
             }
           }
         }
@@ -1153,7 +1163,9 @@ class BackupCoordinator {
           if (await tempFile.exists()) {
             await tempFile.delete();
           }
-        } on Object {}
+        } on Object {
+          // Best-effort export temp cleanup.
+        }
       }
     } finally {
       _isRunning = false;

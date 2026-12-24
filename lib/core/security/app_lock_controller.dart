@@ -43,7 +43,7 @@ class AppLockState {
     if (lockoutUntilUtcMs == null) return 0;
     final diffMs = lockoutUntilUtcMs! - nowUtcMs;
     if (diffMs <= 0) return 0;
-    return ((diffMs + 999) ~/ 1000);
+    return (diffMs + 999) ~/ 1000;
   }
 
   AppLockState copyWith({
@@ -236,7 +236,7 @@ class AppLockController extends Notifier<AppLockState> {
         0;
 
     if (storedLockout != null && nowEpoch < storedLockout) {
-      final remSec = ((storedLockout - nowEpoch + 999) ~/ 1000);
+      final remSec = (storedLockout - nowEpoch + 999) ~/ 1000;
       state = state.copyWith(
         failedAttempts: storedFailed,
         lockoutUntilUtcMs: storedLockout,

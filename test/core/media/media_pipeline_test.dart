@@ -7,13 +7,17 @@ import 'package:money_lending/core/clock/clock.dart';
 import 'package:money_lending/core/data/database/database.dart';
 import 'package:money_lending/core/data/repositories/drift_borrower_repository.dart';
 import 'package:money_lending/core/data/repositories/drift_record_repository.dart';
+import 'package:money_lending/core/domain/caps.dart';
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/domain/exceptions.dart';
 import 'package:money_lending/core/domain/photo_store.dart';
 import 'package:money_lending/core/domain/record_draft.dart';
 import 'package:money_lending/core/domain/record_type.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
+import 'package:money_lending/core/media/image_header_parser.dart';
 import 'package:money_lending/core/media/io_photo_store.dart';
+import 'package:money_lending/core/media/photo_pipeline.dart';
+import 'package:money_lending/core/ui/app_text.dart';
 import 'package:path/path.dart' as p;
 
 Uint8List _createValidTestPng({int r = 200, int g = 100, int b = 50}) {
@@ -23,34 +27,233 @@ Uint8List _createValidTestPng({int r = 200, int g = 100, int b = 50}) {
 }
 
 void main() {
-  late Directory tempDir;
-  late AppDatabase db;
-  late IoPhotoStore photoStore;
-  late DriftBorrowerRepository borrowerRepo;
-  late DriftRecordRepository recordRepo;
+  group('ImageHeaderParser header extraction', () {
+    test('Parses PNG header correctly', () {
+      final bytes = Uint8List(24);
+      bytes.setRange(0, 8, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      bytes.setRange(12, 16, [0x49, 0x48, 0x44, 0x52]);
+      bytes[16] = 0x00; bytes[17] = 0x00; bytes[18] = 0x07; bytes[19] = 0x80;
+      bytes[20] = 0x00; bytes[21] = 0x00; bytes[22] = 0x04; bytes[23] = 0x38;
 
-  setUp(() async {
-    Clock.reset();
-    Clock.setTestDateTime(DateTime(2026, 9, 20, 10, 0, 0));
-    tempDir = await Directory.systemTemp.createTemp('ml_photostore_');
-    db = AppDatabase.inMemory();
-    photoStore = IoPhotoStore(
-      imagesRootPath: p.join(tempDir.path, 'images'),
-      loadReferencedPaths: db.getReferencedPhotoPaths,
-    );
-    borrowerRepo = DriftBorrowerRepository(db, photoStore: photoStore);
-    recordRepo = DriftRecordRepository(db, photoStore: photoStore);
+      final info = ImageHeaderParser.parseHeader(bytes);
+      expect(info.format, SupportedImageFormat.png);
+      expect(info.width, 1920);
+      expect(info.height, 1080);
+      expect(info.pixelCount, 1920 * 1080);
+    });
+
+    test('Parses GIF header correctly', () {
+      final bytes = Uint8List(12);
+      bytes.setRange(0, 6, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+      bytes[6] = 0x20; bytes[7] = 0x03;
+      bytes[8] = 0x58; bytes[9] = 0x02;
+
+      final info = ImageHeaderParser.parseHeader(bytes);
+      expect(info.format, SupportedImageFormat.gif);
+      expect(info.width, 800);
+      expect(info.height, 600);
+    });
+
+    test('Parses BMP header correctly', () {
+      final bytes = Uint8List(26);
+      bytes[0] = 0x42; bytes[1] = 0x4D;
+      bytes[18] = 0x00; bytes[19] = 0x04; bytes[20] = 0x00; bytes[21] = 0x00;
+      bytes[22] = 0x00; bytes[23] = 0x03; bytes[24] = 0x00; bytes[25] = 0x00;
+
+      final info = ImageHeaderParser.parseHeader(bytes);
+      expect(info.format, SupportedImageFormat.bmp);
+      expect(info.width, 1024);
+      expect(info.height, 768);
+    });
+
+    test('Parses JPEG header with SOF0 marker correctly', () {
+      final bytes = Uint8List(30);
+      bytes[0] = 0xFF; bytes[1] = 0xD8;
+      bytes[2] = 0xFF; bytes[3] = 0xC0;
+      bytes[4] = 0x00; bytes[5] = 0x11;
+      bytes[6] = 0x08;
+      bytes[7] = 0x04; bytes[8] = 0x38;
+      bytes[9] = 0x07; bytes[10] = 0x80;
+
+      final info = ImageHeaderParser.parseHeader(bytes);
+      expect(info.format, SupportedImageFormat.jpeg);
+      expect(info.width, 1920);
+      expect(info.height, 1080);
+    });
+
+    test('Rejects unsupported formats with exact error message', () {
+      final bytes = Uint8List.fromList([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]);
+      expect(
+        () => ImageHeaderParser.parseHeader(bytes),
+        throwsA(
+          isA<ImageValidationException>().having(
+            (e) => e.detail,
+            'detail',
+            AppText.errorUnsupportedPhotoFormat,
+          ),
+        ),
+      );
+    });
   });
 
-  tearDown(() async {
-    await db.close();
-    Clock.reset();
-    if (await tempDir.exists()) {
-      await tempDir.delete(recursive: true);
-    }
+  group('validatePickedImage caps enforcement', () {
+    test('Refuses image when pixel count exceeds 40 megapixels with exact error message', () {
+      final bytes = Uint8List(24);
+      bytes.setRange(0, 8, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      bytes.setRange(12, 16, [0x49, 0x48, 0x44, 0x52]);
+      bytes[16] = 0x00; bytes[17] = 0x00; bytes[18] = 0x1F; bytes[19] = 0x40;
+      bytes[20] = 0x00; bytes[21] = 0x00; bytes[22] = 0x17; bytes[23] = 0x70;
+
+      expect(
+        () => ImageHeaderParser.validatePickedImage(
+          bytes: bytes,
+          fileSizeBytes: 10 * 1024 * 1024,
+        ),
+        throwsA(
+          isA<ImageValidationException>().having(
+            (e) => e.detail,
+            'detail',
+            AppText.errorPhotoTooLarge,
+          ),
+        ),
+      );
+    });
+
+    test('Refuses image when file size exceeds 25 MB byte cap', () {
+      final bytes = Uint8List(24);
+      bytes.setRange(0, 8, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      bytes.setRange(12, 16, [0x49, 0x48, 0x44, 0x52]);
+      bytes[16] = 0x00; bytes[17] = 0x00; bytes[18] = 0x03; bytes[19] = 0xE8;
+      bytes[20] = 0x00; bytes[21] = 0x00; bytes[22] = 0x03; bytes[23] = 0xE8;
+
+      expect(
+        () => ImageHeaderParser.validatePickedImage(
+          bytes: bytes,
+          fileSizeBytes: 26 * 1024 * 1024,
+        ),
+        throwsA(
+          isA<ImageValidationException>().having(
+            (e) => e.detail,
+            'detail',
+            contains('25 MB'),
+          ),
+        ),
+      );
+    });
+
+    test('Accepts valid image within all caps', () {
+      final bytes = Uint8List(24);
+      bytes.setRange(0, 8, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      bytes.setRange(12, 16, [0x49, 0x48, 0x44, 0x52]);
+      bytes[16] = 0x00; bytes[17] = 0x00; bytes[18] = 0x07; bytes[19] = 0x80;
+      bytes[20] = 0x00; bytes[21] = 0x00; bytes[22] = 0x04; bytes[23] = 0x38;
+
+      final info = ImageHeaderParser.validatePickedImage(
+        bytes: bytes,
+        fileSizeBytes: 2 * 1024 * 1024,
+      );
+      expect(info.width, 1920);
+      expect(info.height, 1080);
+      expect(info.format, SupportedImageFormat.png);
+    });
+  });
+
+  group('§1.1 & §3 processPhoto pure Dart media pipeline', () {
+    test('Converts PNG to JPEG, resizes to <=1600px long edge and 256px thumbnail', () {
+      final testImg = img.Image(width: 2000, height: 1000);
+      img.fill(testImg, color: img.ColorRgb8(255, 0, 0));
+      final pngBytes = Uint8List.fromList(img.encodePng(testImg));
+
+      final result = processPhoto(pngBytes);
+
+      final decodedFull = img.decodeJpg(result.fullJpeg);
+      expect(decodedFull, isNotNull);
+      expect(decodedFull!.width, equals(PhotoCaps.maxStoredImageLongEdge)); // 1600
+      expect(decodedFull.height, equals(800));
+
+      final decodedThumb = img.decodeJpg(result.thumbJpeg);
+      expect(decodedThumb, isNotNull);
+      expect(decodedThumb!.width, equals(PhotoCaps.thumbnailSize)); // 256
+      expect(decodedThumb.height, equals(128));
+    });
+
+    test('Refuses unsupported format (e.g. HEIC / TIFF / text) with exact message', () {
+      final bogusBytes = Uint8List.fromList(List.filled(100, 42));
+      expect(
+        () => processPhoto(bogusBytes),
+        throwsA(isA<ImageValidationException>().having(
+          (e) => e.detail,
+          'detail',
+          AppText.errorUnsupportedPhotoFormat,
+        )),
+      );
+    });
+
+    test('Header reporting > 40 megapixels is refused with megapixel message without decoding', () {
+      final header = Uint8List(33);
+      header.setRange(0, 8, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      header[11] = 13;
+      header.setRange(12, 16, [0x49, 0x48, 0x44, 0x52]);
+      header[16] = 0x00;
+      header[17] = 0x00;
+      header[18] = 0x1F;
+      header[19] = 0x40;
+      header[20] = 0x00;
+      header[21] = 0x00;
+      header[22] = 0x17;
+      header[23] = 0x70;
+
+      expect(
+        () => processPhoto(header),
+        throwsA(isA<ImageValidationException>().having(
+          (e) => e.detail,
+          'detail',
+          AppText.errorPhotoTooLarge,
+        )),
+      );
+    });
+
+    test('File over 25 MB is rejected with byte cap error', () {
+      final oversizeBytes = Uint8List(PhotoCaps.maxFileSizeBytes + 10);
+      expect(
+        () => processPhoto(oversizeBytes),
+        throwsA(isA<ImageValidationException>().having(
+          (e) => e.detail,
+          'detail',
+          contains('25 MB limit'),
+        )),
+      );
+    });
   });
 
   group('§4 PhotoStore D30 / D37 / R614-10 Gates', () {
+    late Directory tempDir;
+    late AppDatabase db;
+    late IoPhotoStore photoStore;
+    late DriftBorrowerRepository borrowerRepo;
+    late DriftRecordRepository recordRepo;
+
+    setUp(() async {
+      Clock.reset();
+      Clock.setTestDateTime(DateTime(2026, 9, 20, 10, 0, 0));
+      tempDir = await Directory.systemTemp.createTemp('ml_photostore_');
+      db = AppDatabase.inMemory();
+      photoStore = IoPhotoStore(
+        imagesRootPath: p.join(tempDir.path, 'images'),
+        loadReferencedPaths: db.getReferencedPhotoPaths,
+      );
+      borrowerRepo = DriftBorrowerRepository(db, photoStore: photoStore);
+      recordRepo = DriftRecordRepository(db, photoStore: photoStore);
+    });
+
+    tearDown(() async {
+      await db.close();
+      Clock.reset();
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
     test('Folders and D37 naming work cleanly and derive thumbnail via part after last /', () async {
       final png = _createValidTestPng();
       final savedB = await photoStore.save(
@@ -99,7 +302,6 @@ void main() {
       expect(fullFile.existsSync(), isTrue);
       expect(thumbFile.existsSync(), isTrue);
 
-      // Failing borrower insert (empty name -> throws DomainValidationException / rolls back)
       await expectLater(
         borrowerRepo.insertBorrowerWithSequence(
           name: '   ',
@@ -109,12 +311,10 @@ void main() {
         throwsA(isA<DomainValidationException>()),
       );
 
-      // No row in DB and BOTH full & thumb files deleted!
       expect(await borrowerRepo.getAllBorrowersOnce(), isEmpty);
       expect(fullFile.existsSync(), isFalse);
       expect(thumbFile.existsSync(), isFalse);
 
-      // Also verify record insert failure (missing borrower FK / invalid principal) cleans up item photos
       final savedItemPhoto = await photoStore.save(
         png,
         folder: PhotoFolder.ornaments,
@@ -129,7 +329,7 @@ void main() {
         recordRepo.insertRecordWithSequence(
           const RecordDraft(
             type: RecordType.borrower,
-            borrowerId: 'non-existent-borrower-id', // FK constraint failure inside tx!
+            borrowerId: 'non-existent-borrower-id',
             startDate: DateOnly(2026, 9, 20),
             principalAmount: Money(100000),
             interestRate: 200,
@@ -175,7 +375,6 @@ void main() {
       final oldThumb = File(photoStore.resolveThumbPath(photo1.relativePath));
       expect(oldFull.existsSync(), isTrue);
 
-      // 1. Failing update with new photo must keep old files AND clean up new photo
       final badPhoto = await photoStore.save(
         png2,
         folder: PhotoFolder.borrowers,
@@ -183,15 +382,14 @@ void main() {
       );
       await expectLater(
         borrowerRepo.updateBorrower(
-          b.copyWith(name: ''), // empty name throws -> fails update!
+          b.copyWith(name: ''),
           photo: badPhoto,
         ),
         throwsA(isA<DomainValidationException>()),
       );
-      expect(oldFull.existsSync(), isTrue); // OLD photo preserved!
+      expect(oldFull.existsSync(), isTrue);
       expect(File(photoStore.resolveFullPath(badPhoto.relativePath)).existsSync(), isFalse);
 
-      // 2. Valid update replacing photo deletes old files ONLY AFTER commit
       final photo2 = await photoStore.save(
         png2,
         folder: PhotoFolder.borrowers,
@@ -207,7 +405,6 @@ void main() {
     test('sweepOrphans deletes unreferenced files older than 10 minutes and keeps younger or referenced ones', () async {
       final png = _createValidTestPng();
 
-      // Referenced borrower photo (even if old -> KEPT)
       final refPhoto = await photoStore.save(
         png,
         folder: PhotoFolder.borrowers,
@@ -219,7 +416,6 @@ void main() {
         photo: refPhoto,
       );
 
-      // Old unreferenced ornament photo (15 minutes ago -> DELETED, along with its orphan thumb)
       final oldOrphan = await photoStore.save(
         png,
         folder: PhotoFolder.ornaments,
@@ -231,13 +427,11 @@ void main() {
       await oldOrphanFull.setLastModified(oldTime);
       await oldOrphanThumb.setLastModified(oldTime);
 
-      // Old referenced photo mtime -> must still be KEPT!
       final refFull = File(photoStore.resolveFullPath(refPhoto.relativePath));
       final refThumb = File(photoStore.resolveThumbPath(refPhoto.relativePath));
       await refFull.setLastModified(oldTime);
       await refThumb.setLastModified(oldTime);
 
-      // Young unreferenced ornament photo (2 minutes ago -> KEPT!)
       final youngOrphan = await photoStore.save(
         png,
         folder: PhotoFolder.ornaments,
@@ -250,17 +444,14 @@ void main() {
       await youngOrphanThumb.setLastModified(youngTime);
 
       final deleted = await photoStore.sweepOrphans();
-      expect(deleted, equals(2)); // oldOrphan full + thumb deleted
+      expect(deleted, equals(2));
 
-      // Referenced kept
       expect(refFull.existsSync(), isTrue);
       expect(refThumb.existsSync(), isTrue);
 
-      // Old unreferenced deleted
       expect(oldOrphanFull.existsSync(), isFalse);
       expect(oldOrphanThumb.existsSync(), isFalse);
 
-      // Young unreferenced kept
       expect(youngOrphanFull.existsSync(), isTrue);
       expect(youngOrphanThumb.existsSync(), isTrue);
     });
@@ -300,7 +491,6 @@ void main() {
         ],
       );
 
-      // Copy item via ItemPhotoInput.copyFrom(sourcePath) onto another record (e.g. re-pledge / copied)
       final b2 = await borrowerRepo.insertBorrowerWithSequence(name: 'B2', phone: '2');
       final r2 = await recordRepo.insertRecordWithSequence(
         RecordDraft(
@@ -333,14 +523,12 @@ void main() {
       expect(copyFull.existsSync(), isTrue);
       expect(copyThumb.existsSync(), isTrue);
 
-      // Delete r2 -> only copied files disappear; original files remain intact!
       await recordRepo.deleteRecord(r2.id);
       expect(copyFull.existsSync(), isFalse);
       expect(copyThumb.existsSync(), isFalse);
       expect(origFull.existsSync(), isTrue);
       expect(origThumb.existsSync(), isTrue);
 
-      // Delete r1 -> original files now disappear
       await recordRepo.deleteRecord(r1.id);
       expect(origFull.existsSync(), isFalse);
       expect(origThumb.existsSync(), isFalse);

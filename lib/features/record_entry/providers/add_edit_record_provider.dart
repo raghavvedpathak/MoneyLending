@@ -441,9 +441,8 @@ class AddEditRecordState {
       linkedRecordTransactionId: clearLinkedRecord
           ? null
           : (linkedRecordTransactionId ?? this.linkedRecordTransactionId),
-      linkedRecordIsReadOnlySettled: clearLinkedRecord
-          ? false
-          : (linkedRecordIsReadOnlySettled ??
+      linkedRecordIsReadOnlySettled: !clearLinkedRecord &&
+          (linkedRecordIsReadOnlySettled ??
               this.linkedRecordIsReadOnlySettled),
       linkedRecordItems: clearLinkedRecord
           ? const []

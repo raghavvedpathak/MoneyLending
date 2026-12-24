@@ -127,32 +127,32 @@ void main() {
   group('§Step 7 ProfitState unit & Lender screen Gates', () {
     test('ProfitState 4 unit tests (NoProfit unlinked, NoProfit missing, InterimProfit active, NetProfit settled)', () {
       const today = DateOnly(2026, 9, 20);
-      final bRecActive = LedgerRecord(
+      const bRecActive = LedgerRecord(
         id: 'b1',
         transactionId: 'TRAN082601',
         type: RecordType.borrower,
         borrowerId: 'cust1',
-        startDate: const DateOnly(2026, 8, 20),
-        principalAmount: const Money(1000000), // ₹10,000 @ 2%/mo -> ₹200 interest
+        startDate: DateOnly(2026, 8, 20),
+        principalAmount: Money(1000000), // ₹10,000 @ 2%/mo -> ₹200 interest
         interestRate: 200,
         status: RecordStatus.active,
         createdAt: 1,
         updatedAt: 1,
       );
-      final bRecSettled = LedgerRecord(
+      const bRecSettled = LedgerRecord(
         id: 'b2',
         transactionId: 'TRAN082602',
         type: RecordType.borrower,
         borrowerId: 'cust1',
-        startDate: const DateOnly(2026, 8, 20),
-        principalAmount: const Money(1000000),
+        startDate: DateOnly(2026, 8, 20),
+        principalAmount: Money(1000000),
         interestRate: 200,
         status: RecordStatus.settled,
-        settledDate: const DateOnly(2026, 9, 20),
-        calculatedInterest: const Money(25000), // ₹250
+        settledDate: DateOnly(2026, 9, 20),
+        calculatedInterest: Money(25000), // ₹250
         createdAt: 1,
         updatedAt: 1,
-        payments: const [
+        payments: [
           Payment(
             id: 'p_b2',
             recordId: 'b2',
@@ -165,13 +165,13 @@ void main() {
         ],
       );
 
-      final lUnlinked = LedgerRecord(
+      const lUnlinked = LedgerRecord(
         id: 'l0',
         transactionId: 'TRAN082603',
         type: RecordType.lender,
         lenderId: 'lend1',
-        startDate: const DateOnly(2026, 8, 20),
-        principalAmount: const Money(800000),
+        startDate: DateOnly(2026, 8, 20),
+        principalAmount: Money(800000),
         interestRate: 100, // ₹80 interest
         status: RecordStatus.active,
         createdAt: 1,
@@ -214,21 +214,21 @@ void main() {
       );
 
       // 5. D74: Both Borrower AND Lender SETTLED (no write-off) -> NetProfit(₹170)
-      final lBothSettled = LedgerRecord(
+      const lBothSettled = LedgerRecord(
         id: 'l0',
         transactionId: 'TRAN082603',
         type: RecordType.lender,
         lenderId: 'lend1',
         linkedRecordId: 'b2',
-        startDate: const DateOnly(2026, 8, 20),
-        principalAmount: const Money(800000),
+        startDate: DateOnly(2026, 8, 20),
+        principalAmount: Money(800000),
         interestRate: 100,
         status: RecordStatus.settled,
-        settledDate: const DateOnly(2026, 9, 20),
-        calculatedInterest: const Money(8000),
+        settledDate: DateOnly(2026, 9, 20),
+        calculatedInterest: Money(8000),
         createdAt: 1,
         updatedAt: 1,
-        payments: const [
+        payments: [
           Payment(
             id: 'p_l0',
             recordId: 'l0',

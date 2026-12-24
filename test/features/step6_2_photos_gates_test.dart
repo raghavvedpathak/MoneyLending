@@ -30,7 +30,6 @@ import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
 import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
-import 'package:money_lending/core/ui/full_screen_photo_viewer.dart';
 import 'package:money_lending/features/record_entry/ui/add_edit_record_sheet.dart';
 import 'package:money_lending/platform/android/android_photo_picker_service.dart';
 import 'package:money_lending/platform/android/android_screen_security_service.dart';

@@ -25,7 +25,6 @@ import 'package:money_lending/core/platform/platform_interfaces.dart';
 import 'package:money_lending/core/platform/platform_providers.dart';
 import 'package:money_lending/core/ui/app_text.dart';
 import 'package:money_lending/core/ui/app_ui.dart';
-import 'package:money_lending/core/ui/full_screen_photo_viewer.dart';
 import 'package:money_lending/features/record_entry/ui/add_edit_record_sheet.dart';
 import 'package:path/path.dart' as p;
 
@@ -289,7 +288,7 @@ void main() {
           await tester.tap(find.byKey(const Key('record_save_btn')));
           await _pumpUntilSettled(tester);
 
-          var reloadedB = (await rRepo.getRecordById(bRec.id))!;
+          final reloadedB = (await rRepo.getRecordById(bRec.id))!;
           expect(reloadedB.borrowerId, equals(b2.id));
           final auditsAfterParty = (await tester.runAsync(
             () => container
@@ -301,11 +300,11 @@ void main() {
               .where((a) => a.action == AuditAction.record_edit)
               .first;
           expect(
-            jsonDecode(partyAudit.oldValue!)['borrowerDisplayId'],
+            (jsonDecode(partyAudit.oldValue!) as Map<String, Object?>)['borrowerDisplayId'],
             equals(b1.displayId),
           );
           expect(
-            jsonDecode(partyAudit.newValue!)['borrowerDisplayId'],
+            (jsonDecode(partyAudit.newValue!) as Map<String, Object?>)['borrowerDisplayId'],
             equals(b2.displayId),
           );
 
@@ -427,7 +426,7 @@ void main() {
                 ),
               );
 
-          var rec = await rRepo.insertRecordWithSequence(
+          final rec = await rRepo.insertRecordWithSequence(
             RecordDraft(
               type: RecordType.borrower,
               borrowerId: b.id,
@@ -501,7 +500,7 @@ void main() {
           final removeButtons = find.byWidgetPredicate(
             (w) =>
                 w.key is ValueKey<String> &&
-                (w.key as ValueKey<String>).value.startsWith('remove_photo_'),
+                (w.key! as ValueKey<String>).value.startsWith('remove_photo_'),
           );
           await scrollAndTap(tester, removeButtons.last);
           expect(find.text('Item photos (4/5)'), findsOneWidget);

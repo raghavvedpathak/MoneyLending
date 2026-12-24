@@ -257,7 +257,9 @@ final auditPurgeStatusProvider =
           );
         }
       }
-    } on Object {}
+    } on Object {
+      // Ignore malformed legacy purge payload JSON.
+    }
   }
 
   AuditPurgeSkipNotice? skipNotice;

@@ -608,7 +608,7 @@ class ReportsProfitTab extends ConsumerWidget {
     final tabularLabel = theme.textTheme.labelLarge?.copyWith(
       fontFeatures: AppTokens.tabularFigures,
     );
-    final tableMinWidth =
+    const tableMinWidth =
         LayoutBreakpoints.maxDialogWidth + AppTokens.space48 * 4;
 
     return Column(
@@ -1585,7 +1585,7 @@ class ReportsBorrowersTab extends StatelessWidget {
     final tabularLabel = theme.textTheme.labelLarge?.copyWith(
       fontFeatures: AppTokens.tabularFigures,
     );
-    final tableMinWidth =
+    const tableMinWidth =
         LayoutBreakpoints.maxDialogWidth + AppTokens.space48 * 2;
 
     return _wrapSubTabScroll(
@@ -1808,7 +1808,7 @@ class ReportsLendersTab extends StatelessWidget {
     final tabularLabel = theme.textTheme.labelLarge?.copyWith(
       fontFeatures: AppTokens.tabularFigures,
     );
-    final tableMinWidth =
+    const tableMinWidth =
         LayoutBreakpoints.maxDialogWidth + AppTokens.space48 * 3;
 
     return _wrapSubTabScroll(

@@ -141,7 +141,7 @@ void main() {
       (tester) async {
         // Constructor assert requires recordId != null || initialType != null
         expect(
-          () => AddEditRecordBottomSheet(),
+          AddEditRecordBottomSheet.new,
           throwsAssertionError,
         );
         final (container, router) = await pumpApp(tester);
@@ -831,7 +831,7 @@ void main() {
               createdAt: 0,
               updatedAt: 0,
             ),
-            enteredAmount: Money(LedgerCaps.maxPaymentPaise + 1),
+            enteredAmount: const Money(LedgerCaps.maxPaymentPaise + 1),
             date: const DateOnly(2026, 9, 20),
             today: const DateOnly(2026, 9, 20),
           );

@@ -261,8 +261,8 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
     final visibleRows = _activeOnly
         ? [for (final r in baseRows) if (r.record.status.isActive) r]
         : baseRows;
-    final avatarDiameter = AppTokens.space40 + AppTokens.space32;
-    final avatarRadius = avatarDiameter / 2;
+    const avatarDiameter = AppTokens.space40 + AppTokens.space32;
+    const avatarRadius = avatarDiameter / 2;
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -286,7 +286,7 @@ class _BorrowerDetailScreenState extends ConsumerState<BorrowerDetailScreen> {
                       onTap: () => FullScreenPhotoViewer.show(
                         context,
                         photoStore: photoStore,
-                        relativePath: borrower.photoFile!,
+                        relativePath: borrower.photoFile,
                         title: borrower.name,
                         lockedProvider: photoViewerLockedProvider,
                         onEnforceSecure:

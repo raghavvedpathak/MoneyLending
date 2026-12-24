@@ -1,8 +1,120 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_lending/core/domain/date_only.dart';
 import 'package:money_lending/core/engine/ledger_engine.dart';
+import 'package:money_lending/core/format/date_formatter.dart';
 
 void main() {
+  group('§1.3 DateOnly model and converters', () {
+    test('Constructs from y, m, d and converts to local midnight', () {
+      const date = DateOnly(2026, 9, 20);
+      expect(date.year, 2026);
+      expect(date.month, 9);
+      expect(date.day, 20);
+
+      final midnight = date.toLocalMidnight();
+      expect(midnight.year, 2026);
+      expect(midnight.month, 9);
+      expect(midnight.day, 20);
+      expect(midnight.hour, 0);
+      expect(midnight.minute, 0);
+      expect(midnight.second, 0);
+    });
+
+    test('SQLite converter: stores and reads as TEXT yyyy-MM-dd', () {
+      const date = DateOnly(2026, 9, 20);
+      final sql = DateOnlyConverter.toSql(date);
+      expect(sql, '2026-09-20');
+
+      final fromSql = DateOnlyConverter.fromSql(sql);
+      expect(fromSql, date);
+    });
+
+    test('Backup export: writes yyyy-MM-ddT00:00:00 (no zone)', () {
+      const date = DateOnly(2026, 9, 20);
+      expect(date.toBackupString(), '2026-09-20T00:00:00');
+    });
+
+    test('Backup import: reads first 10 characters', () {
+      const backupString = '2026-09-20T00:00:00';
+      final imported = DateOnly.fromBackupString(backupString);
+      expect(imported, const DateOnly(2026, 9, 20));
+
+      // Also accepts plain 10-char date string
+      final plain = DateOnly.fromBackupString('2026-09-20');
+      expect(plain, const DateOnly(2026, 9, 20));
+    });
+
+    test('Date comparisons and day difference', () {
+      const d1 = DateOnly(2026, 9, 20);
+      const d2 = DateOnly(2026, 9, 25);
+      const d3 = DateOnly(2026, 9, 20);
+
+      expect(d1 < d2, isTrue);
+      expect(d2 > d1, isTrue);
+      expect(d1 == d3, isTrue);
+      expect(d2.differenceInDays(d1), 5);
+      expect(d1.addDays(5), d2);
+    });
+
+    test('Formatting DateOnly with hand-built formatters', () {
+      const date = DateOnly(2026, 9, 20);
+      expect(formatDateOnly(date), '20 September 2026');
+      expect(formatMonthYearOnly(date), 'September 2026');
+    });
+  });
+
+  group('§3 addMonths & daysBetween (R611-3, v1-37 §5.2)', () {
+    test('The five required addMonths tests pass exactly', () {
+      // 1. 2026-09-20 + 2 -> 2026-11-20
+      expect(
+        addMonths(const DateOnly(2026, 9, 20), 2),
+        equals(const DateOnly(2026, 11, 20)),
+      );
+
+      // 2. 2026-12-31 + 2 -> 2027-02-28
+      expect(
+        addMonths(const DateOnly(2026, 12, 31), 2),
+        equals(const DateOnly(2027, 2, 28)),
+      );
+
+      // 3. 2027-12-31 + 2 -> 2028-02-29 (Leap year)
+      expect(
+        addMonths(const DateOnly(2027, 12, 31), 2),
+        equals(const DateOnly(2028, 2, 29)),
+      );
+
+      // 4. 2026-01-31 + 1 -> 2026-02-28
+      expect(
+        addMonths(const DateOnly(2026, 1, 31), 1),
+        equals(const DateOnly(2026, 2, 28)),
+      );
+
+      // 5. 2026-03-15 + (-4) -> 2025-11-15
+      expect(
+        addMonths(const DateOnly(2026, 3, 15), -4),
+        equals(const DateOnly(2025, 11, 15)),
+      );
+    });
+
+    test('daysBetween(2026-03-07, 2026-03-09) == 2 on any timezone', () {
+      expect(
+        daysBetween(const DateOnly(2026, 3, 7), const DateOnly(2026, 3, 9)),
+        equals(2),
+      );
+    });
+
+    test('daysBetween handles month and year boundaries correctly', () {
+      expect(
+        daysBetween(const DateOnly(2026, 1, 31), const DateOnly(2026, 2, 1)),
+        equals(1),
+      );
+      expect(
+        daysBetween(const DateOnly(2026, 12, 31), const DateOnly(2027, 1, 1)),
+        equals(1),
+      );
+    });
+  });
+
   group('§3 getMonthsBetween (v1-37 §5.2)', () {
     test('3.1 getMonthsBetween test table: all 17 rows asserted digit-for-digit (R5, D9)', () {
       final table = <({DateOnly start, DateOnly end, double expected, String note})>[
@@ -163,22 +275,8 @@ void main() {
     });
 
     test('dayDiff < 0 rules with adjustedDays across different month lengths', () {
-      // Start on 31 Jan, end on 1 March 2026
-      // months = (2026-2026)*12 + (3-1) = 2. dayDiff = 1 - 31 = -30.
-      // months -= 1 (1). addMonths(start, 1) = addMonths(2026-01-31, 1) = 2026-02-28.
-      // daysInPrevMonth = 28. adjustedDays = 28 - 31 + 1 = -2 <= 0.
-      // frac = 0. Total = 1.0.
       expect(getMonthsBetween(const DateOnly(2026, 1, 31), const DateOnly(2026, 3, 1)), equals(1.0));
-
-      // Start on 20 Jan 2026, end on 5 Feb 2026
-      // months = 1. dayDiff = 5 - 20 = -15.
-      // months -= 1 (0). addMonths(2026-01-20, 0) = 2026-01-20.
-      // daysInPrevMonth = 31. adjustedDays = 31 - 20 + 5 = 16 > 15 -> +1.0.
-      // Total = 0 + 1.0 = 1.0.
       expect(getMonthsBetween(const DateOnly(2026, 1, 20), const DateOnly(2026, 2, 5)), equals(1.0));
-
-      // Start on 20 Jan 2026, end on 2 Feb 2026
-      // adjustedDays = 31 - 20 + 2 = 13 (between 1 and 15) -> +0.5.
       expect(getMonthsBetween(const DateOnly(2026, 1, 20), const DateOnly(2026, 2, 2)), equals(0.5));
     });
 

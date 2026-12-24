@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_test/flutter_test.dart';
@@ -124,7 +123,7 @@ Future<void> _seedSimpleData(
           transactionId: transactionId,
           type: RecordType.borrower,
           borrowerId: Value(borrowerId),
-          startDate: DateOnly(2026, 7, 1),
+          startDate: const DateOnly(2026, 7, 1),
           principalAmount: Money(principalPaise),
           interestRate: 200,
           status: RecordStatus.active,
@@ -268,8 +267,8 @@ void main() {
               ItemRatesCompanion.insert(
                 id: 'rate-gold',
                 itemCategory: 'Gold',
-                ratePerUnit: Money(LedgerCaps.maxItemRatePerGramPaise),
-                effectiveDate: DateOnly(2026, 9, 1),
+                ratePerUnit: const Money(LedgerCaps.maxItemRatePerGramPaise),
+                effectiveDate: const DateOnly(2026, 9, 1),
                 updatedAt: now,
               ),
             );
@@ -291,9 +290,9 @@ void main() {
                 transactionId: 'TRAN092601',
                 type: RecordType.borrower,
                 borrowerId: const Value('b-cap'),
-                startDate: DateOnly(2026, 1, 1),
+                startDate: const DateOnly(2026, 1, 1),
                 endDate: const Value(null),
-                principalAmount: Money(LedgerCaps.maxPrincipalPaise),
+                principalAmount: const Money(LedgerCaps.maxPrincipalPaise),
                 interestRate: 0,
                 status: RecordStatus.active,
                 createdAt: now,
@@ -308,8 +307,8 @@ void main() {
                 itemCategory: 'Gold',
                 weight: LedgerCaps.maxItemWeightMg,
                 purity: 10000,
-                rate: Money(LedgerCaps.maxItemRatePerGramPaise),
-                itemValue: Money(100000000000),
+                rate: const Money(LedgerCaps.maxItemRatePerGramPaise),
+                itemValue: const Money(100000000000),
                 lendPercentage: 0,
                 lendableAmount: Money.zero,
               ),
@@ -327,10 +326,10 @@ void main() {
               PaymentsCompanion.insert(
                 id: 'pay-pos',
                 recordId: 'rec-cap',
-                amount: Money(50000),
-                date: DateOnly(2026, 2, 1),
+                amount: const Money(50000),
+                date: const DateOnly(2026, 2, 1),
                 interestPaid: Money.zero,
-                principalPaid: Money(50000),
+                principalPaid: const Money(50000),
                 paymentId: 'PAY022601',
               ),
             );
@@ -338,10 +337,10 @@ void main() {
               PaymentsCompanion.insert(
                 id: 'pay-ref',
                 recordId: 'rec-cap',
-                amount: Money(-20000),
-                date: DateOnly(2026, 3, 1),
+                amount: const Money(-20000),
+                date: const DateOnly(2026, 3, 1),
                 interestPaid: Money.zero,
-                principalPaid: Money(-20000),
+                principalPaid: const Money(-20000),
                 paymentId: 'PAY032601',
               ),
             );
@@ -361,17 +360,17 @@ void main() {
         final decodedMap = jsonDecode(encoded) as Map<String, Object?>;
         expect(decodedMap['backupVersion'], equals('1.7'));
         expect(
-          (decodedMap['records'] as List).first,
+          (decodedMap['records']! as List).first,
           containsPair('endDate', ''),
         );
-        final sMap = decodedMap['settings'] as Map<String, Object?>;
+        final sMap = decodedMap['settings']! as Map<String, Object?>;
         expect(sMap.containsKey('backupFolder'), isFalse);
         expect(sMap.containsKey('dataRevision'), isFalse);
         expect(sMap.containsKey('lastBackupAt'), isFalse);
 
         final validated = BackupSerializer.prepareImport(
           encoded,
-          today: DateOnly(2026, 9, 20),
+          today: const DateOnly(2026, 9, 20),
         );
         expect(
           validated.borrowers.single.photoFile,
@@ -472,7 +471,7 @@ void main() {
         });
         final resOk = BackupSerializer.prepareImport(
           strictOk,
-          today: DateOnly(2026, 7, 10),
+          today: const DateOnly(2026, 7, 10),
         );
         expect(resOk.roundedValueCount, equals(0));
         expect(resOk.records.single.principalAmount.paise, equals(15430));
@@ -484,7 +483,7 @@ void main() {
             File('test/fixtures/legacy_backup_test.json').readAsStringSync();
         final legacyRes = BackupSerializer.prepareImport(
           legacyJson,
-          today: DateOnly(2026, 9, 20),
+          today: const DateOnly(2026, 9, 20),
         );
         expect(legacyRes.roundedValueCount, greaterThan(0));
         expect(legacyRes.hasInternalIds, isFalse);
@@ -502,7 +501,7 @@ void main() {
         final previewRes = await restoreService.preparePreviewFromJson(
           json13,
           sourceLabel: 'backup_1_3_cust_txn_test.json',
-          today: DateOnly(2026, 9, 20),
+          today: const DateOnly(2026, 9, 20),
         );
         expect(previewRes.preview.isLostCountApproximate, isTrue);
         expect(previewRes.validated.roundedValueCount, greaterThan(0));
@@ -619,7 +618,7 @@ void main() {
         });
         final prep = BackupSerializer.prepareImport(
           rawBlankIds,
-          today: DateOnly(2099, 4, 15),
+          today: const DateOnly(2099, 4, 15),
         );
         expect(prep.borrowers.single.displayId, startsWith('CUST99-00-'));
         expect(prep.lenders.single.displayId, startsWith('LEND26-27-'));
@@ -665,7 +664,7 @@ void main() {
 
         final validatedLegacy = BackupSerializer.prepareImport(
           jsonLegacyD60,
-          today: DateOnly(2026, 3, 1),
+          today: const DateOnly(2026, 3, 1),
         );
         expect(validatedLegacy.resplitActiveRecordCount, equals(1));
         expect(validatedLegacy.beforeTotalDue.paise, equals(1000000));
@@ -712,7 +711,7 @@ void main() {
 
         final validatedStrict = BackupSerializer.prepareImport(
           jsonStrictD41,
-          today: DateOnly(2026, 3, 1),
+          today: const DateOnly(2026, 3, 1),
         );
         expect(validatedStrict.settledSplitMismatchCount, equals(1));
         final settledRec = validatedStrict.records.single;

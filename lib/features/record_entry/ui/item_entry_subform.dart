@@ -646,7 +646,7 @@ class _ItemPhotoThumbTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.appColors;
-    final thumbSize = AppTokens.space48 + AppTokens.space24;
+    const thumbSize = AppTokens.space48 + AppTokens.space24;
     final placeholder = Container(
       width: thumbSize,
       height: thumbSize,

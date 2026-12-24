@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:drift/drift.dart';
@@ -10,7 +9,6 @@ import 'package:path/path.dart' as p;
 import '../../clock/clock.dart';
 import '../../domain/app_settings.dart';
 import '../../domain/audit_entry.dart';
-import '../../domain/backup_models.dart';
 import '../../domain/caps.dart';
 import '../../domain/date_only.dart';
 import '../../domain/enums.dart';
@@ -620,7 +618,9 @@ class UnwrappedBackupFile {
       if (await plainJsonFile.exists()) {
         await plainJsonFile.delete();
       }
-    } on Object {}
+    } on Object {
+      // Best-effort temp cleanup.
+    }
   }
 }
 
@@ -1038,7 +1038,7 @@ abstract final class BackupReader {
               final hasL = r.lenderId != null && r.lenderId!.isNotEmpty;
 
               if (type.isBorrower) {
-                if (!hasB || hasL || !seenBorrowerIds.contains(r.borrowerId!)) {
+                if (!hasB || hasL || !seenBorrowerIds.contains(r.borrowerId)) {
                   throw BackupValidationException(
                     'Invalid Borrower record party assignment',
                     transactionId: txId,
@@ -1054,7 +1054,7 @@ abstract final class BackupReader {
                   );
                 }
               } else {
-                if (!hasL || hasB || !seenLenderIds.contains(r.lenderId!)) {
+                if (!hasL || hasB || !seenLenderIds.contains(r.lenderId)) {
                   throw BackupValidationException(
                     'Invalid Lender record party assignment',
                     transactionId: txId,
@@ -1557,7 +1557,7 @@ abstract final class BackupReader {
     // Photo entry cap check
     final maxPhotoEntries = seenBorrowerIds.length + (5 * itemCount);
     if (rawPhotoEntryCount > maxPhotoEntries) {
-      throw BackupValidationException(
+      throw const BackupValidationException(
         'Backup exceeds maximum allowed photo entries',
         field: 'photos',
       );

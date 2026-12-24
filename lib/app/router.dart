@@ -11,7 +11,6 @@ import '../core/navigation/navigation_helpers.dart';
 import '../core/security/app_lock_controller.dart';
 import '../core/ui/app_text.dart';
 import '../core/ui/app_ui.dart';
-import '../core/ui/new_record_launcher.dart';
 import '../features/borrowers/ui/borrower_detail_screen.dart';
 import '../features/borrowers/ui/borrower_list_screen.dart';
 import '../features/dashboard/ui/dashboard_screen.dart';
@@ -568,7 +567,7 @@ class NavigationSidebar extends StatelessWidget {
               AppTokens.space12,
               AppTokens.space12,
             ),
-            child: footer!,
+            child: footer,
           ),
       ],
     );

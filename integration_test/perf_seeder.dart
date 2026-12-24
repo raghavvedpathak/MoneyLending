@@ -92,7 +92,7 @@ class PerfSeeder {
           id: id,
           displayId: displayId,
           name: 'Customer $i',
-          phone: Value('98${(10000000 + rng.nextInt(89999999)).toString()}'),
+          phone: Value('98${10000000 + rng.nextInt(89999999)}'),
           address: Value('${10 + (i % 90)} Market Road, Ward ${1 + (i % 15)}'),
           photoFile: Value('borrowers/${displayId}_photo_$i.jpg'),
           createdAt: nowEpoch - (targetBorrowers - i) * 60,
@@ -113,7 +113,7 @@ class PerfSeeder {
           displayId: 'LEND25-26-${i.toString().padLeft(2, '0')}',
           lenderType: isInst ? LenderType.institution : LenderType.individual,
           name: isInst ? 'Finance Bank $i' : 'Lender $i',
-          phone: Value('97${(10000000 + rng.nextInt(89999999)).toString()}'),
+          phone: Value('97${10000000 + rng.nextInt(89999999)}'),
           institutionDetails: Value(
             isInst ? 'Branch $i, Commercial Complex' : null,
           ),
@@ -276,7 +276,7 @@ class PerfSeeder {
         paySeqPerPrefix[payPrefix] = paySeq;
 
         final intPaid = Money(mulDivRound(principal.paise, interestRateBp, 10000));
-        final prinPaid = const Money(50000);
+        const prinPaid = Money(50000);
         final totalPay = intPaid + prinPaid;
 
         paymentCompanions.add(

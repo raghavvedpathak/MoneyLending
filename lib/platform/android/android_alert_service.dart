@@ -54,7 +54,9 @@ Future<void> dailyOverdueCallback() async {
   } finally {
     try {
       await db.close();
-    } on Object {}
+    } on Object {
+      // Best-effort database handle close before rescheduling.
+    }
     await scheduleNextTenAm();
   }
 }

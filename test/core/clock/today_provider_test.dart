@@ -8,13 +8,9 @@ import 'package:money_lending/core/domain/date_only.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
-    Clock.reset();
-  });
+  setUp(Clock.reset);
 
-  tearDown(() {
-    Clock.reset();
-  });
+  tearDown(Clock.reset);
 
   group('§1.3 Clock and UTC epoch timestamps', () {
     test('Clock.now() returns test time when mocked', () {

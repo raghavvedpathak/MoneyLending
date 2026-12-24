@@ -662,7 +662,9 @@ abstract final class BackupKeyInfoCodec {
     } on Object {
       try {
         await fileExchange.delete(folder, 'Backups', partName);
-      } on Object {}
+      } on Object {
+        // Best-effort partial keyinfo cleanup.
+      }
       rethrow;
     }
 
@@ -706,7 +708,9 @@ abstract final class BackupKeyInfoCodec {
           'Backups',
           BackupKeyInfoFile.oldFileName,
         );
-      } on Object {}
+      } on Object {
+        // Best-effort old keyinfo cleanup.
+      }
     }
   }
 }

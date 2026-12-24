@@ -222,10 +222,12 @@ void main() {
               // 3. PaymentModal
               currentContextTag = '$size scale=$textScale PaymentModal';
               final payCtx = tester.element(find.byType(Navigator).last);
-              PaymentModal.show(
-                payCtx,
-                record: latestRec,
-                today: const DateOnly(2026, 9, 20),
+              unawaited(
+                PaymentModal.show(
+                  payCtx,
+                  record: latestRec,
+                  today: const DateOnly(2026, 9, 20),
+                ),
               );
               await _pumpUntilSettled(tester);
               expect(find.byKey(const Key('payment_modal')), findsOneWidget);
@@ -239,10 +241,12 @@ void main() {
               // 4. SettleDialog
               currentContextTag = '$size scale=$textScale SettleDialog';
               final settleCtx = tester.element(find.byType(Navigator).last);
-              SettleDialog.show(
-                settleCtx,
-                record: latestRec,
-                today: const DateOnly(2026, 9, 20),
+              unawaited(
+                SettleDialog.show(
+                  settleCtx,
+                  record: latestRec,
+                  today: const DateOnly(2026, 9, 20),
+                ),
               );
               await _pumpUntilSettled(tester);
               expect(find.byKey(const Key('settle_dialog')), findsOneWidget);

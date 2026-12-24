@@ -11,7 +11,7 @@ import 'package:money_lending/core/engine/ledger_engine.dart';
 
 void main() {
   group('§3 Collateral Risks, Overdue & ProfitState', () {
-    final today = const DateOnly(2026, 6, 1);
+    const today = DateOnly(2026, 6, 1);
 
     test('usableRate and categoriesMissingRates', () {
       final rates = [
@@ -37,18 +37,18 @@ void main() {
       expect(usableRate(rates, 'Diamond'), isNull); // missing
 
       final records = [
-        LedgerRecord(
+        const LedgerRecord(
           id: 'r1',
           transactionId: 'TRAN092601',
           type: RecordType.borrower,
-          startDate: const DateOnly(2026, 1, 1),
-          principalAmount: const Money(100000),
+          startDate: DateOnly(2026, 1, 1),
+          principalAmount: Money(100000),
           interestRate: 200,
           status: RecordStatus.active,
           createdAt: 0,
           updatedAt: 0,
           items: [
-            const LedgerItem(
+            LedgerItem(
               id: 'i1',
               recordId: 'r1',
               name: 'Ring',
@@ -60,7 +60,7 @@ void main() {
               lendPercentageBp: 7500,
               lendableAmount: Money(2232750),
             ),
-            const LedgerItem(
+            LedgerItem(
               id: 'i2',
               recordId: 'r1',
               name: 'Plate',
@@ -72,7 +72,7 @@ void main() {
               lendPercentageBp: 7000,
               lendableAmount: Money(279720),
             ),
-            const LedgerItem(
+            LedgerItem(
               id: 'i3',
               recordId: 'r1',
               name: 'Gem',
@@ -116,18 +116,18 @@ void main() {
       // Live value: 0.05g @ ₹5,000/g = ₹250 (25,000 paise).
       // Principal: ₹400 (40,000 paise), 5% interest. totalDue today > ₹400 >= ₹250 (drop).
       // projectedOutstanding in 2 mo >= ₹500 (overshoot).
-      final recG1 = LedgerRecord(
+      const recG1 = LedgerRecord(
         id: 'rec-g1',
         transactionId: 'TRAN092601',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(40000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(40000),
         interestRate: 500, // 5% per month
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
         items: [
-          const LedgerItem(
+          LedgerItem(
             id: 'item-g1',
             recordId: 'rec-g1',
             name: 'Small Ring',
@@ -146,18 +146,18 @@ void main() {
       // itemValueAtLending: ₹500 (50,000 paise).
       // Live value: 1g @ ₹5,000/g = ₹5,000 (500,000 paise) > totalDue (no drop).
       // Principal: ₹400, 5% interest. projectedOutstanding >= ₹500 (overshoot).
-      final recG2 = LedgerRecord(
+      const recG2 = LedgerRecord(
         id: 'rec-g2',
         transactionId: 'TRAN092602',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(40000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(40000),
         interestRate: 500, // 5% per month
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
         items: [
-          const LedgerItem(
+          LedgerItem(
             id: 'item-g2',
             recordId: 'rec-g2',
             name: 'Gold Bar',
@@ -176,18 +176,18 @@ void main() {
       // itemValueAtLending: ₹10,000 (1,000,000 paise).
       // Live value: 0.05g @ ₹5,000/g = ₹250 (25,000 paise) <= totalDue ₹400+ (drop).
       // Principal: ₹400. projectedOutstanding in 2 mo (~₹500) < ₹10,000 (no overshoot).
-      final recG3 = LedgerRecord(
+      const recG3 = LedgerRecord(
         id: 'rec-g3',
         transactionId: 'TRAN092603',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(40000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(40000),
         interestRate: 500,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
         items: [
-          const LedgerItem(
+          LedgerItem(
             id: 'item-g3',
             recordId: 'rec-g3',
             name: 'Old Brooch',
@@ -204,18 +204,18 @@ void main() {
 
       // Group 4: Missing rate and no other alert (informational)
       // Category Silver has zero/unusable rate. itemValueAtLending high (no overshoot).
-      final recG4 = LedgerRecord(
+      const recG4 = LedgerRecord(
         id: 'rec-g4',
         transactionId: 'TRAN092604',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(40000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(40000),
         interestRate: 100,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
         items: [
-          const LedgerItem(
+          LedgerItem(
             id: 'item-g4',
             recordId: 'rec-g4',
             name: 'Silver Anklet',
@@ -234,12 +234,12 @@ void main() {
       // recG5a: startDate 1 Dec 2026, TRAN122601
       // recG5b: startDate 1 Jan 2027, TRAN012701
       // Lexicographically "TRAN012701" < "TRAN122601", but Dec 2026 < Jan 2027!
-      final recG5a = LedgerRecord(
+      const recG5a = LedgerRecord(
         id: 'rec-g5a',
         transactionId: 'TRAN122601',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 12, 1),
-        principalAmount: const Money(10000),
+        startDate: DateOnly(2026, 12, 1),
+        principalAmount: Money(10000),
         interestRate: 100,
         status: RecordStatus.active,
         createdAt: 0,
@@ -247,12 +247,12 @@ void main() {
         items: [], // no collateral -> safe
       );
 
-      final recG5b = LedgerRecord(
+      const recG5b = LedgerRecord(
         id: 'rec-g5b',
         transactionId: 'TRAN012701',
         type: RecordType.borrower,
-        startDate: const DateOnly(2027, 1, 1),
-        principalAmount: const Money(10000),
+        startDate: DateOnly(2027, 1, 1),
+        principalAmount: Money(10000),
         interestRate: 100,
         status: RecordStatus.active,
         createdAt: 0,
@@ -343,37 +343,37 @@ void main() {
     });
 
     test('ProfitState: 4 required tests pass exactly', () {
-      final borrowerRecordActive = LedgerRecord(
+      const borrowerRecordActive = LedgerRecord(
         id: 'b-active',
         transactionId: 'TRAN092601',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(1000000), // ₹10,000.00
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(1000000), // ₹10,000.00
         interestRate: 300, // 3% / mo
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
       );
 
-      final borrowerRecordSettled = LedgerRecord(
+      const borrowerRecordSettled = LedgerRecord(
         id: 'b-settled',
         transactionId: 'TRAN092602',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(1000000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(1000000),
         interestRate: 300,
         status: RecordStatus.settled,
-        calculatedInterest: const Money(60000), // ₹600.00
+        calculatedInterest: Money(60000), // ₹600.00
         createdAt: 0,
         updatedAt: 0,
       );
 
-      final lenderRecord = LedgerRecord(
+      const lenderRecord = LedgerRecord(
         id: 'l-rec',
         transactionId: 'TRAN092603',
         type: RecordType.lender,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(1000000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(1000000),
         interestRate: 200, // 2% / mo
         status: RecordStatus.active,
         linkedRecordId: 'b-active',
@@ -473,18 +473,18 @@ void main() {
         ),
       ];
 
-      final borrowerBreached = LedgerRecord(
+      const borrowerBreached = LedgerRecord(
         id: 'b-breached',
         transactionId: 'TRAN092601',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(1000000), // ₹10,000
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(1000000), // ₹10,000
         interestRate: 200,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
         items: [
-          const LedgerItem(
+          LedgerItem(
             id: 'item-b',
             recordId: 'b-breached',
             name: 'Ring',
@@ -499,18 +499,18 @@ void main() {
         ],
       );
 
-      final lenderBreached = LedgerRecord(
+      const lenderBreached = LedgerRecord(
         id: 'l-breached',
         transactionId: 'TRAN092602',
         type: RecordType.lender,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(1000000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(1000000),
         interestRate: 200,
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
         items: [
-          const LedgerItem(
+          LedgerItem(
             id: 'item-l',
             recordId: 'l-breached',
             name: 'Necklace',
@@ -540,23 +540,23 @@ void main() {
     });
 
     test('Step 3 D74 Profit vectors: two lenders, write-off, both written off, and getProfitReport', () {
-      final todayProfit = const DateOnly(2026, 3, 1);
+      const todayProfit = DateOnly(2026, 3, 1);
 
       // Deal A: Two lenders linked to one settled Borrower -> NetProfit only when ALL settle,
       // cost summed across both lenders without double-counting, lenderRecordCount == 2.
-      final dealABorrower = LedgerRecord(
+      const dealABorrower = LedgerRecord(
         id: 'deal-a-b',
         transactionId: 'TRAN032601',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(1000000), // ₹10,000
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(1000000), // ₹10,000
         interestRate: 300, // 3% -> ₹600
         status: RecordStatus.settled,
         settledDate: todayProfit,
-        calculatedInterest: const Money(60000),
+        calculatedInterest: Money(60000),
         createdAt: 0,
         updatedAt: 0,
-        payments: const [
+        payments: [
           Payment(
             id: 'dab-p',
             recordId: 'deal-a-b',
@@ -568,20 +568,20 @@ void main() {
           ),
         ],
       );
-      final dealALender1 = LedgerRecord(
+      const dealALender1 = LedgerRecord(
         id: 'deal-a-l1',
         transactionId: 'TRAN032602',
         type: RecordType.lender,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(500000), // ₹5,000
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(500000), // ₹5,000
         interestRate: 150, // 1.5% -> ₹150
         status: RecordStatus.settled,
         settledDate: todayProfit,
-        calculatedInterest: const Money(15000),
+        calculatedInterest: Money(15000),
         linkedRecordId: 'deal-a-b',
         createdAt: 0,
         updatedAt: 0,
-        payments: const [
+        payments: [
           Payment(
             id: 'dal1-p',
             recordId: 'deal-a-l1',
@@ -593,12 +593,12 @@ void main() {
           ),
         ],
       );
-      final dealALender2Active = LedgerRecord(
+      const dealALender2Active = LedgerRecord(
         id: 'deal-a-l2',
         transactionId: 'TRAN032603',
         type: RecordType.lender,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(500000), // ₹5,000
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(500000), // ₹5,000
         interestRate: 200, // 2% -> ₹200
         status: RecordStatus.active,
         linkedRecordId: 'deal-a-b',
@@ -646,19 +646,19 @@ void main() {
 
       // Deal B: Borrower write-off (principal ₹1,000 + ₹60 int; paid ₹800 -> writtenOff ₹260, accrued = 60 - 260 = -₹200)
       // plus settled Lender paid in full (cost ₹40) -> net accrued = -₹240
-      final writeOffBorrower = LedgerRecord(
+      const writeOffBorrower = LedgerRecord(
         id: 'wo-b',
         transactionId: 'TRAN032604',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(100000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(100000),
         interestRate: 300, // 2 mo = ₹60
         status: RecordStatus.settled,
         settledDate: todayProfit,
-        calculatedInterest: const Money(6000),
+        calculatedInterest: Money(6000),
         createdAt: 0,
         updatedAt: 0,
-        payments: const [
+        payments: [
           Payment(
             id: 'wob-p',
             recordId: 'wo-b',
@@ -670,20 +670,20 @@ void main() {
           ),
         ],
       );
-      final writeOffLenderPaid = LedgerRecord(
+      const writeOffLenderPaid = LedgerRecord(
         id: 'wo-l',
         transactionId: 'TRAN032605',
         type: RecordType.lender,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(100000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(100000),
         interestRate: 200, // 2 mo = ₹40
         status: RecordStatus.settled,
         settledDate: todayProfit,
-        calculatedInterest: const Money(4000),
+        calculatedInterest: Money(4000),
         linkedRecordId: 'wo-b',
         createdAt: 0,
         updatedAt: 0,
-        payments: const [
+        payments: [
           Payment(
             id: 'wol-p',
             recordId: 'wo-l',
@@ -728,23 +728,23 @@ void main() {
       );
 
       // Own-money + Unlinked borrowing in getProfitReport
-      final ownBorrower = LedgerRecord(
+      const ownBorrower = LedgerRecord(
         id: 'own-b',
         transactionId: 'TRAN032606',
         type: RecordType.borrower,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(100000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(100000),
         interestRate: 200, // ₹40 earned
         status: RecordStatus.active,
         createdAt: 0,
         updatedAt: 0,
       );
-      final unlinkedLender = LedgerRecord(
+      const unlinkedLender = LedgerRecord(
         id: 'unlinked-l',
         transactionId: 'TRAN032607',
         type: RecordType.lender,
-        startDate: const DateOnly(2026, 1, 1),
-        principalAmount: const Money(100000),
+        startDate: DateOnly(2026, 1, 1),
+        principalAmount: Money(100000),
         interestRate: 100, // ₹20 cost
         status: RecordStatus.active,
         createdAt: 0,
